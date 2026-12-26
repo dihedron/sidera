@@ -121,7 +121,7 @@ LXD has no agent on a BSD, so the plugin cannot read the host keys: the script r
 
 ## 6. The library
 
-`lib/platform.star` gains the three families, with rc.d templates. Each module then declares what it supports:
+`platform/platform.star` gains the three families, with rc.d templates. Each module then declares what it supports:
 
 | Module | FreeBSD | OpenBSD | NetBSD | Why |
 |---|---|---|---|---|
@@ -139,7 +139,7 @@ LXD has no agent on a BSD, so the plugin cannot read the host keys: the script r
 2. Refusing or fixing what is wrong without an error today: `user.user` on FreeBSD and NetBSD, `system.hostname`. Done on 2026-12-26.
 3. Services, packages, users, and the rest of section 3. Done on 2026-12-26.
 4. The manual and the README; a minor release of sidera, 0.11.0.
-5. The library: `lib/platform.star` and `openbao`, then a release; then `kafka` on FreeBSD and `iam` on FreeBSD and OpenBSD.
+5. The library: `platform/platform.star` and `openbao`, then a release (done on 2026-12-26, 0.8.0); then `kafka` on FreeBSD and `iam` on FreeBSD and OpenBSD.
 
 ## 8. Acceptance
 
