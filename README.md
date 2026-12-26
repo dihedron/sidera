@@ -10,7 +10,16 @@ The design is in [`.specs/sidera-core-engine.md`](.specs/sidera-core-engine.md).
 
 ## Status
 
-Version 0.13.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+Version 0.13.1, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+
+New in 0.13.1:
+
+- **A connection cut at the start is tried again**, up to four times, on any host: OpenBSD 8.0 now and then resets an SSH connection as it accepts it, up to one in twelve in the lab, and the run failed with the host `unreachable`. sidera does so only before the server has shown its key, when nothing has run and nothing was sent to log in.
+- The manual calls the main course of a project `main.star`.
+
+Before upgrading:
+
+- Nothing to change.
 
 New in 0.13.0:
 
@@ -19,7 +28,7 @@ New in 0.13.0:
 Before upgrading:
 
 - **Write every range again**: `">=0.12.0"` becomes `"[0.13.0,)"`, and `">=0.6.0 <0.8.0"` becomes `"[0.6.0,0.8.0)"`, in the `REQUIRES` of courses and modules and in `sdk.Plugin.Sidera`. The comparisons of 0.12.0 are refused, and 0.12.0 does not read intervals.
-- **Every plugin needs a new version**: sidera-lxd-plugin 0.6.0, sidera-vault-plugin 0.3.0 and sidera-sops-plugin 0.3.0, or your own with its range written again. Use sidera-module-library 0.6.0.
+- **Every plugin needs a new version**: sidera-lxd-plugin 0.6.0, sidera-vault-plugin 0.3.0 and sidera-sops-plugin 0.3.0, or your own with its range written again. Use sidera-module-library 0.6.0 or later.
 
 New in 0.12.0:
 
@@ -203,7 +212,7 @@ Known limits:
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
 - `re` has no backreferences or lookaround (RE2), and `re.sub` takes no function. A style applies to a whole message.
-- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.2.0). Fleet plugins cannot set jump hosts or passwords (B-9).
+- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.3.0). Fleet plugins cannot set jump hosts or passwords (B-9).
 - `file.attrs` has no `recurse` yet (B-14); there is no operation for debconf answers (a `debian` plugin is the plan): `cmd.ensure` with `secret_env` sets them meanwhile.
 - On Alpine, changing an existing user needs the `shadow` package (B-15); removing a user with `remove_home = True` may not be safe against another account that races it (B-29).
 - Targets are tested on Debian, Ubuntu, AlmaLinux, Rocky Linux, Alpine, openSUSE and Arch Linux, and on FreeBSD, OpenBSD and NetBSD (amd64). NetBSD cannot take a user out of a group. On those three, `state = "latest"` has not been tested on an outdated package.

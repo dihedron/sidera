@@ -20,6 +20,7 @@ The operations are the same as on Linux, and `facts` gives the family `freebsd`,
 * *Services.* `service.service` starts a service whether it is enabled or not. On NetBSD it enables one in `/etc/rc.conf.d`, not in `/etc/rc.conf`. A package's rc.d script on NetBSD is an example only, in `/usr/pkg/share/examples/rc.d`: copy it to `/etc/rc.d` in the course.
 * *Passwords.* The kind of hash must be one the system knows: OpenBSD takes bcrypt (`$2b$`) only, NetBSD bcrypt and argon2, FreeBSD also `$6$`. sidera refuses another, which would lock the account.
 * *Groups.* NetBSD has no tool that takes a user out of a group, so `user.user` refuses it.
+* *Connections.* OpenBSD 8.0 now and then resets an SSH connection as it accepts it, whichever the client. sidera tries a host up to five times when a connection is cut before the server shows its key: nothing has run then, and no password or key was sent.
 
 === Logging in
 

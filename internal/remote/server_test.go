@@ -57,6 +57,7 @@ type server struct {
 	conns []net.Conn
 	cmds  int
 	peak  int // sessions at once
+	reset int // connections to reset before a word
 	open  int
 }
 
@@ -99,7 +100,16 @@ func serve(t *testing.T, host ssh.Signer, password string, keys ...ssh.PublicKey
 			}
 			s.mu.Lock()
 			s.conns = append(s.conns, c)
+			reset := s.reset > 0
+			if reset {
+				s.reset--
+			}
 			s.mu.Unlock()
+			if reset {
+				_ = c.(*net.TCPConn).SetLinger(0)
+				_ = c.Close()
+				continue
+			}
 			wg.Go(func() { s.serve(c, cfg) })
 		}
 	})

@@ -182,6 +182,28 @@ func TestPool(t *testing.T) {
 
 // A host its fleet source could not reach fails as unreachable, naming
 // the reason, and nothing is dialled.
+// OpenBSD now and then resets a connection it has just accepted: the server has
+// said nothing yet, so another try is safe.
+func TestEarlyReset(t *testing.T) {
+	for _, c := range []struct {
+		resets, conns int
+		ok            bool
+	}{{1, 2, true}, {4, 5, true}, {9, 5, false}} {
+		b := newBed(t)
+		b.mu.Lock()
+		b.reset = c.resets
+		b.mu.Unlock()
+		p, _ := b.pool(t, nil)
+		_, err := run(p, b.host(), "true")
+		if (err == nil) != c.ok || err != nil && kindOf(err) != KindUnreachable {
+			t.Errorf("%d resets: %v", c.resets, err)
+		}
+		if n, _ := b.count(); n != c.conns {
+			t.Errorf("%d resets: %d connections, want %d: %v", c.resets, n, c.conns, err)
+		}
+	}
+}
+
 func TestUnreachableHost(t *testing.T) {
 	b := newBed(t)
 	p, _ := b.pool(t, nil)

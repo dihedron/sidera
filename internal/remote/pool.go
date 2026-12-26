@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -186,6 +187,13 @@ func (p *Pool) connect(ctx context.Context, c *conn) (*ssh.Client, error) {
 		}
 	}
 	client, err := p.dial(ctx, c.host)
+	for range earlyResets {
+		var early *earlyResetError
+		if !errors.As(err, &early) || ctx.Err() != nil {
+			break
+		}
+		client, err = p.dial(ctx, c.host)
+	}
 	if err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return nil, cause
@@ -205,6 +213,27 @@ func (p *Pool) connect(ctx context.Context, c *conn) (*ssh.Client, error) {
 	})
 	p.background.Go(func() { p.keepAlive(client, dead) })
 	return client, nil
+}
+
+// earlyResets is how many more times a host is tried that resets a connection
+// before its server shows its key. OpenBSD 8.0 does so to up to one in
+// twelve, when the client's first words follow close on its handshake.
+const earlyResets = 4
+
+// earlyResetError is a connection cut before the login: no key or password was
+// sent, and nothing ran.
+type earlyResetError struct{ error }
+
+func (e *earlyResetError) Unwrap() error { return e.error }
+
+func wasReset(err error) bool {
+	// Windows gives its own numbers: WSAECONNABORTED and WSAECONNRESET
+	for _, e := range []syscall.Errno{syscall.ECONNRESET, syscall.EPIPE, 10053, 10054} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
 }
 
 // permanentError is a failure that trying again does not change.
@@ -264,13 +293,18 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 		if h.Jump != nil {
 			err = fmt.Errorf("%s through %s: %w", addr, h.Jump.Name, err)
 		}
+		if wasReset(err) {
+			return nil, &earlyResetError{err}
+		}
 		return nil, err
 	}
 	var keyErr error
+	greeted := false // the server has shown its key: what follows may be a login
 	cfg := &ssh.ClientConfig{User: login, Auth: auth, ClientVersion: "SSH-2.0-sidera"}
 	if len(h.HostKeys) > 0 {
 		cfg.HostKeyAlgorithms = pinnedAlgorithms(h.HostKeys)
 		cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			greeted = true
 			keyErr = verifyPinned(h.HostKeys, addr, key)
 			return keyErr
 		}
@@ -281,6 +315,7 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 		cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			p.keysMu.Lock()
 			defer p.keysMu.Unlock()
+			greeted = true
 			keyErr = p.keys.verify(h.Name, addr, key)
 			return keyErr
 		}
@@ -305,6 +340,8 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 				notes = " (" + strings.Join(p.creds.notes, "; ") + ")"
 			}
 			return nil, fmt.Errorf("%s refuses the login of %s%s", addr, login, notes)
+		case !greeted && wasReset(err):
+			return nil, &earlyResetError{fmt.Errorf("%s: %w", addr, err)}
 		}
 		return nil, fmt.Errorf("%s: %w", addr, err)
 	}
