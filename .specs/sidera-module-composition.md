@@ -41,7 +41,7 @@ One module installs one product. A module for a whole service loads those it nee
 `keycloak(hosts, settings(...))` takes one host as today, or two or more. A cluster needs three things that one host does not:
 
 - **A PostgreSQL database**, as the embedded one belongs to one process. Any will do, such as a cluster of `patroni/`.
-- **Traffic between the members**, encrypted, for sessions and caches.
+- **Traffic between the members**, encrypted, for sessions and caches: mutual TLS on port 7800, with certificates that Keycloak makes and hands out through the database, where the members also find each other. The module checks that they reach each other.
 - **One address for clients**, in front of all of them. The module does not install a load balancer: `hostname` names the one there is.
 
 ## 6. IAM
@@ -53,7 +53,7 @@ One module installs one product. A module for a whole service loads those it nee
 3. Keycloak;
 4. the wiring: the realm, and in it the federation with every member of the directory, through an LDAP account that can only read.
 
-The wiring uses Keycloak's administration API and compares before it changes, so a second run changes nothing and a new address or password is applied. Today it is part of a realm file that Keycloak imports once, and later changes do nothing.
+The wiring uses Keycloak's administration API and compares before it changes, so a second run changes nothing and a new address or password is applied. The API never shows the stored password: Keycloak is asked to log in to the directory with it. Today it is part of a realm file that Keycloak imports once, and later changes do nothing.
 
 ## 7. Threat model
 
@@ -62,13 +62,13 @@ The wiring uses Keycloak's administration API and compares before it changes, so
 | Someone on the network changes etcd's state | Mutual TLS, with a CA that signs only for etcd if the operator gives one |
 | A stolen replication or federation account changes the directory | Accounts of their own: the federation's only reads, the replication's reads everything and writes nothing |
 | Passwords reach logs or the process list | They are secrets of the course, given through `secret_env` or files, never as arguments |
-| Members of a Keycloak cluster accept a stranger | Encrypted and authenticated traffic between members; the ports listed in the manual, for the firewall |
+| Members of a Keycloak cluster accept a stranger | Encrypted and authenticated traffic between members; the ports listed in the manual, for the firewall. Who reads Keycloak's database can join: it is reached over TLS, with a password of its own |
 
 ## 8. Order of work
 
 1. The moves and the names, with no change in what the modules do; etcd out of `patroni/`, with mutual TLS. Release 0.7.0.
 2. OpenBao on the BSDs (`sidera-bsd.md` §7), on the new layout.
-3. The clusters of OpenLDAP and of Keycloak, and the wiring. Release.
+3. The clusters of OpenLDAP and of Keycloak, and the wiring. Release 0.9.0.
 4. `kafka` and `iam` on the BSDs that have the software.
 
 ## 9. Acceptance
