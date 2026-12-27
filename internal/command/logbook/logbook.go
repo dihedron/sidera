@@ -13,7 +13,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/dihedron/sidera/internal/command/state"
 	"github.com/dihedron/sidera/internal/config"
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/event"
@@ -21,6 +20,7 @@ import (
 	rec "github.com/dihedron/sidera/internal/logbook"
 	"github.com/dihedron/sidera/internal/output"
 	"github.com/dihedron/sidera/internal/plugin"
+	"github.com/dihedron/sidera/internal/state"
 )
 
 // Stdout and Stderr are where the commands print; tests replace them.

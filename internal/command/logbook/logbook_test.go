@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dihedron/sidera/internal/command/state"
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
 	"github.com/dihedron/sidera/internal/event"
@@ -16,6 +15,7 @@ import (
 	rec "github.com/dihedron/sidera/internal/logbook"
 	"github.com/dihedron/sidera/internal/output"
 	"github.com/dihedron/sidera/internal/redact"
+	"github.com/dihedron/sidera/internal/state"
 	"github.com/jessevdk/go-flags"
 )
 

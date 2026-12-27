@@ -42,7 +42,7 @@
 ## Project Structure Overview
 * `cmd/` - Application entrypoints and main binaries (`cmd/sidera`); for details on how the application command lines are structured, see the paragraph on command line arguments.
 * `internal/` - Private application and library code; the commands live in `internal/command/<object>` and the root in `internal/command`.
-* `pkg/` - Public library code: the build metadata injected at link time (`pkg/metadata`) the versions and their ranges (`pkg/semver`), the plugin protocol (`pkg/plugin/v1`; `make proto` regenerates its Go code) and the plugin SDK (`pkg/sdk`, with its conformance harness in `pkg/sdk/sdktest`).
+* `pkg/` - Public library code: the engine as a library (`pkg/engine`: load, run and resume courses; the command line runs on it), the build metadata injected at link time (`pkg/metadata`), the versions and their ranges (`pkg/semver`), the plugin protocol (`pkg/plugin/v1`; `make proto` regenerates its Go code) and the plugin SDK (`pkg/sdk`, with its conformance harness in `pkg/sdk/sdktest`).
 * `.specs/` - Feature design documents and architectural specifications; start from `sidera-core-engine.md`, and see `sidera-ansible-builtin-assessment.md` for the operations the core ships, `sidera-plan.md` for the v1 milestones and `sidera-backlog.md` for the work agreed for later.
 * `test/lab/` - The lab of virtual machines.
 * `packaging/` - Post-install script of the Linux packages.

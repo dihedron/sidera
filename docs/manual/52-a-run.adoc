@@ -1,13 +1,13 @@
 == A run
 
-This chapter follows `sidera course apply main.star` from the command line to its logbook entry. The code is `internal/command/course/course.go`: `Apply.Execute` prepares the run, `Apply.run` makes it.
+This chapter follows `sidera course apply main.star` from the command line to its logbook entry. `Apply.Execute` in `internal/command/course` turns the command line into an `engine.Run`, and `pkg/engine` makes the run: `Project.Run` prepares it, `running.start` and `running.run` (`run.go`) carry it out. `Project.Resume` (`resume.go`) goes on with an interrupted one through the same two.
 
 === Before the first operation
 
 . *The command line.* `internal/command` parses it with go-flags into `course.Apply`; the course is `FILE[:ENTRY]`, `main` by default.
 . *The project.* `plugin.Root` finds the project's directory: the nearest one, from the course's up, that holds `sidera.lock` or `sidera.yaml`, else the course's own; `config.Load` reads its `sidera.yaml`, strictly, and the options of the command line override what they name.
-. *The output and the logbook.* `output.New` makes the renderer that `-o` asks for; `event.NewRunID` names the run; `logbook.Create` makes its entry; `redact.New` makes the run's redactor; and `event.NewBus` joins them: from now on every event goes, numbered and redacted, to the logbook, to the renderer, and to the counter of changes that `--detailed-exitcode` needs. The bus emits `run.start`.
-. *Signals and deadlines.* The run's context ends at an interrupt, at `SIGTERM` or at `--timeout`.
+. *The output and the logbook.* The command makes the renderer that `-o` asks for (`output.New`), and hands it over as `Run.Events`; `event.NewRunID` names the run; `logbook.Create` makes its entry; `redact.New` makes the run's redactor; and `event.NewBus` joins them: from now on every event goes, numbered and redacted, to the logbook, to the renderer, and to the counter of changes in the `Result`, which `--detailed-exitcode` needs. The bus emits `run.start`.
+. *Signals and deadlines.* The command ends the run's context at an interrupt or at `SIGTERM`; the engine ends it at the deadline (`--timeout`).
 . *Secrets.* The resolver of `internal/secret` reads each reference when it is first needed, and registers the value with the redactor before handing it on.
 . *Hosts.* `remote.New` makes the pool of SSH connections; it connects to nothing yet.
 . *Plugins.* `plugin.Open` starts `std` in the process and every plugin that `sidera.lock` pins, checks their pins and builds the operation registry from their manifests. Then `Loader.CheckVersions` reads the `REQUIRES` of the course and of all it loads, and a run whose versions do not fit ends here. After that, the plugins get their settings.
@@ -45,7 +45,7 @@ sequenceDiagram
 
 === The end
 
-When `main` returns, `Program.Run` gives its value, made plain; an error maps to an exit status (`internal/exitcode`): `1` for a failure, `3` for wrong parameters, `4` for the step budget, the deadline or an interrupt. Then, in this order: the fleet and the parameters are written to the logbook entry as snapshots, with every secret that the run registered masked; the plugins are stopped, which closes their endpoints; the pool releases its leases and closes its connections; the bus emits `run.end` and closes its sinks, and the entry's `summary.json` is written. The exit status is `0`, or `2` with `--detailed-exitcode` when something changed.
+When `main` returns, `Program.Run` gives its value, made plain; an error gets a kind (`engine.Kind`), which the command turns into its exit status: `1` for a failure, `3` for wrong parameters, `4` for the step budget, the deadline or an interrupt, also one that comes while the run is prepared. Then, in this order: the fleet and the parameters are written to the logbook entry as snapshots, with every secret that the run registered masked; the plugins are stopped, which closes their endpoints; the pool releases its leases and closes its connections; the bus emits `run.end` and closes its sinks, and the entry's `summary.json` is written. The exit status is `0`, or `2` with `--detailed-exitcode` when something changed.
 
 === The other verbs
 

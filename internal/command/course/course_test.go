@@ -7,16 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/dihedron/sidera/internal/config"
-	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/exitcode"
 	"github.com/dihedron/sidera/internal/logbook"
-	"github.com/dihedron/sidera/internal/redact"
 )
 
-func project(t *testing.T, files map[string]string) string {
+func projectOf(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	for name, src := range files {
@@ -72,7 +68,7 @@ func onlyRun(t *testing.T, dir string) logbook.Summary {
 }
 
 func TestRunOK(t *testing.T) {
-	dir := project(t, files())
+	dir := projectOf(t, files())
 	out := capture(t)
 	c := newRun(dir, filepath.Join(dir, "main.star"), "n=21", "who=you")
 	c.Limit = "group:web"
@@ -105,7 +101,7 @@ func TestSnapshotRedactsSecrets(t *testing.T) {
 	fs := files()
 	fs["fleet.star"] = testFile("secrets-fleet.star")
 	fs["main.star"] = testFile("secrets.star")
-	dir := project(t, fs)
+	dir := projectOf(t, fs)
 	capture(t)
 	c := newRun(dir, filepath.Join(dir, "main.star"), "api_token=ghp_supersecret", "env=prod")
 	if err := c.Execute(nil); err != nil {
@@ -165,7 +161,7 @@ func TestRunExitCodes(t *testing.T) {
 			for k, v := range tc.files {
 				fs[k] = v
 			}
-			dir := project(t, fs)
+			dir := projectOf(t, fs)
 			capture(t)
 			c := newRun(dir, filepath.Join(dir, tc.target), tc.params...)
 			if tc.mod != nil {
@@ -180,7 +176,7 @@ func TestRunExitCodes(t *testing.T) {
 }
 
 func TestRunRecordDir(t *testing.T) {
-	dir := project(t, files())
+	dir := projectOf(t, files())
 	capture(t)
 	c := newRun(dir, filepath.Join(dir, "main.star"), "who=x")
 	c.Dir = filepath.Join(dir, "main.star") // a file
@@ -207,7 +203,7 @@ func TestSplit(t *testing.T) {
 }
 
 func TestLint(t *testing.T) {
-	dir := project(t, files())
+	dir := projectOf(t, files())
 	out := capture(t)
 	c := &Preflight{}
 	c.Args.Course = filepath.Join(dir, "main.star")
@@ -233,7 +229,7 @@ func TestLintSources(t *testing.T) {
 	fs := files()
 	fs["main.star"] = strings.Replace(testFile("sources.star"), "OUTSIDE", filepath.ToSlash(filepath.Join(t.TempDir(), "outside.sh")), 1)
 	fs["there.sh"] = "true\n"
-	dir := project(t, fs)
+	dir := projectOf(t, fs)
 	capture(t)
 	c := &Preflight{}
 	c.Args.Course = filepath.Join(dir, "main.star")
@@ -249,7 +245,7 @@ func TestLintCRLF(t *testing.T) {
 	fs := files()
 	fs["main.star"] = testFile("crlf.star")
 	fs["lf.sh"], fs["crlf.sh"] = "true\n", "true\r\n"
-	dir := project(t, fs)
+	dir := projectOf(t, fs)
 	capture(t)
 	var warned bytes.Buffer
 	old := Stderr
@@ -269,7 +265,7 @@ func TestLintCRLF(t *testing.T) {
 func TestLintCalls(t *testing.T) {
 	fs := files()
 	fs["main.star"] = testFile("misspelled.star")
-	dir := project(t, fs)
+	dir := projectOf(t, fs)
 	capture(t)
 	c := &Preflight{}
 	c.Args.Course = filepath.Join(dir, "main.star")
@@ -290,7 +286,7 @@ func TestCourseTest(t *testing.T) {
 	fs["lib/web_test.star"] = tests
 	fs["lib/hello.txt"] = "hello {{.who}}\n"
 	fs[".hidden/x_test.star"] = "def test_x(ctx):\n    fail(\"hidden\")\n"
-	dir := project(t, fs)
+	dir := projectOf(t, fs)
 	out := capture(t)
 	c := &Test{}
 	c.Args.Paths = []string{dir}
@@ -339,54 +335,8 @@ func TestCourseTest(t *testing.T) {
 	}
 }
 
-// Register a value during course execution, after FleetBuilt.
-type lateSecret struct{ red *redact.Redactor }
-
-func (s lateSecret) Write(e event.Event) error {
-	if e.Type == event.Log {
-		s.red.Add("late-value")
-	}
-	return nil
-}
-func (lateSecret) Close() error { return nil }
-
-func TestLateSnapshot(t *testing.T) {
-	fs := files()
-	fs["fleet.star"] = `host("web", vars = {"note": "late-value"})`
-	dir := project(t, fs)
-	c := newRun(dir, filepath.Join(dir, "main.star"))
-	cfg, err := config.Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = c.override(cfg); err != nil {
-		t.Fatal(err)
-	}
-	const id = "20261219T080000Z-abcdef"
-	rec, err := logbook.Create(c.Dir, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	red := redact.New()
-	bus := event.NewBus(id, red, time.Now, rec, lateSecret{red})
-	file, entry := c.split()
-	_, _, err = c.run(bus, red, rec, cfg, dir, id, file, entry, map[string]string{"who": "late-value"})
-	if closeErr := bus.Close(); closeErr != nil {
-		t.Fatal(closeErr)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"params.json", "fleet.json"} {
-		data, err := os.ReadFile(filepath.Join(c.Dir, id, name))
-		if err != nil || strings.Contains(string(data), "late-value") || !strings.Contains(string(data), "***") {
-			t.Errorf("%s: expected masked late value, err=%v", name, err)
-		}
-	}
-}
-
 func TestSimulate(t *testing.T) {
-	dir := project(t, map[string]string{"main.star": testFile("simulate.star")})
+	dir := projectOf(t, map[string]string{"main.star": testFile("simulate.star")})
 	out := capture(t)
 	s := &Simulate{Apply: *newRun(dir, filepath.Join(dir, "main.star"))}
 	s.Detailed = true
