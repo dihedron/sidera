@@ -39,8 +39,8 @@ func (o *Operation) Effect() string {
 	return strings.ToLower(strings.TrimPrefix(o.Desc.GetEffect().String(), "EFFECT_"))
 }
 
-// use describes the operation for a report.
-func (o *Operation) use() Use {
+// Use describes the operation for a report.
+func (o *Operation) Use() Use {
 	u := Use{Name: o.Name(), Effect: o.Effect(), On: onController, Claimed: o.Desc.GetClaimed()}
 	switch {
 	case o.Desc.GetChangesController():
@@ -104,6 +104,12 @@ func readSource(rel string, src []byte) (*source, error) {
 	if err := resolve.File(f, Predeclared(rel).Has, starlark.Universe.Has); err != nil {
 		return nil, err
 	}
+	return newSource(f), nil
+}
+
+// newSource finds what the top level of a module binds, once resolve.File has
+// bound its names. A name that it could not bind is left out.
+func newSource(f *syntax.File) *source {
 	s := &source{file: f, spaces: map[*syntax.Ident]string{}, loads: map[*syntax.Ident]loaded{}, binds: map[*syntax.Ident][]syntax.Stmt{}, names: map[string]*syntax.Ident{}}
 	bind := func(id *syntax.Ident, st syntax.Stmt) {
 		if b := key(id); b != nil {
@@ -145,7 +151,7 @@ func readSource(rel string, src []byte) (*source, error) {
 			s.always = append(s.always, st)
 		}
 	}
-	return s, nil
+	return s
 }
 
 // hides tells whether evaluating e may change a value that another name has:
@@ -210,7 +216,7 @@ func (r *Registry) addUses(found map[string]Use, ns, name string) {
 	for _, o := range ops {
 		// connect makes an endpoint, and does nothing until an operation uses it
 		if o.Desc.GetKind() != pluginv1.OperationKind_OPERATION_KIND_CONNECT {
-			found[o.Name()] = o.use()
+			found[o.Name()] = o.Use()
 		}
 	}
 }

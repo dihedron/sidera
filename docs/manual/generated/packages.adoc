@@ -22,6 +22,9 @@
 | `internal/command/logbook`
 | Package logbook is the logbook object of the command line: sidera logbook list \| show \| diff \| discard, over the run records of spec §11.
 
+| `internal/command/lsp`
+| Package lsp is the process command "sidera lsp": the language server (.specs/sidera-language-server.md §4).
+
 | `internal/command/module`
 | Package module is the module object of the command line (.specs/sidera-git-modules.md §6): sidera module lock \| vendor \| list \| show.
 
@@ -66,6 +69,9 @@
 
 | `internal/logbook`
 | Package logbook keeps the logbook, the run records (spec §11): for each run, a private directory under the records root holding events.jsonl (the whole redacted event stream), summary.json (outcomes per host) and the snapshots the run adds (fleet, params, hashes).
+
+| `internal/lsp`
+| Package lsp is the language server of sidera (.specs/sidera-language-server.md §4): it speaks the Language Server Protocol, over JSON-RPC, on an input and an output.
 
 | `internal/module`
 | Package module keeps the modules a project loads from Git (.specs/sidera-git-modules.md): it resolves a label to a commit, pins the commit and the hash of its files in sidera.lock, fetches and vendors them, and serves a run only the bytes the lockfile pins.

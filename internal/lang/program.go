@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"go.starlark.net/starlark"
+	"go.starlark.net/starlarkstruct"
 
 	"github.com/dihedron/sidera/internal/durability"
 	"github.com/dihedron/sidera/internal/event"
@@ -303,11 +304,13 @@ func Lint(l *Loader, file, entry string, reg *Registry) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := checker{reg: reg, dir: l.dir, warn: func(msg string) { p.Warnings = append(p.Warnings, msg) }, globals: func(label string) starlark.StringDict {
+	c := checker{reg: reg, dir: l.dir, warn: func(msg string) { p.Warnings = append(p.Warnings, msg) }, spaces: func(label, name string) string {
 		if m := l.cache[label]; m != nil {
-			return m.globals
+			if ns, ok := m.globals[name].(*starlarkstruct.Module); ok && reg.reExport(ns) {
+				return ns.Name
+			}
 		}
-		return nil
+		return ""
 	}}
 	mods := map[string]*source{}
 	var errs []error

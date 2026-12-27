@@ -93,6 +93,7 @@ Version 0.18.0, a preview, for trying sidera out and commenting on it. Until 1.0
 Known limits:
 
 - `sidera serve` has no mode for production yet: no TLS, no sign-in through LDAP, OpenID Connect or SAML, and no API (steps 3 to 5 of its [spec](.specs/sidera-serve.md), and B-46). Any plugin installed on its machine can start, the events of runs are kept without a limit, and who only watches a run is signed out after 30 minutes.
+- `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. There is no extension for VS Code yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
