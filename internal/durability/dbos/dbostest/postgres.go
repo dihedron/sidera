@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -79,6 +80,9 @@ func (s *Server) wait() string {
 // Remove removes the server.
 func (s *Server) Remove() {
 	_ = exec.Command("docker", "rm", "-f", s.ID).Run() //nolint:gosec // the ID docker gave
+	// the image makes the directory its own
+	_ = exec.Command("docker", "run", "--rm", "--network", "none", "-v", s.socket+":/d", "--entrypoint", "chown", image, //nolint:gosec // a fixed command, for tests
+		"-R", strconv.Itoa(os.Getuid()), "/d").Run()
 	_ = os.RemoveAll(s.socket)
 }
 

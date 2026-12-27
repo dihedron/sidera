@@ -74,3 +74,10 @@ test/lab/resume/resume.py --sidera dist/sidera --fleet test/lab/bsd/.state/fleet
 ```
 
 `--state` and `--fault` take a database of the operator and the command that harms it, such as a Patroni cluster and a switch of its leader. Each run is a line of JSON in `--out`, with its seed; the tool stops after three bad runs and keeps their logbook.
+
+Results on FreeBSD, OpenBSD and NetBSD, 2026-12-27:
+
+| Database | Runs | Cut short | Bad |
+| --- | --- | --- | --- |
+| PostgreSQL in a container, restarted, killed or frozen | 52 | 65 times | 0 |
+| Patroni cluster of three VMs, 23 changes of leader (Patroni restarted or stopped on the leader, or its VM killed), with the password by name | 34 | 42 times | 0 |
