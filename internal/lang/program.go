@@ -38,8 +38,10 @@ type Program struct {
 	Label  string
 	Entry  string
 	Params *Params
-	fn     *starlark.Function
-	loader *Loader
+	// Warnings are what Lint found that does not stop a run.
+	Warnings []string
+	fn       *starlark.Function
+	loader   *Loader
 }
 
 // Load loads the module in file (under the loader's root), with its whole
@@ -279,7 +281,7 @@ func Lint(l *Loader, file, entry string, reg *Registry) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := checker{reg: reg, dir: l.dir, globals: func(label string) starlark.StringDict {
+	c := checker{reg: reg, dir: l.dir, warn: func(msg string) { p.Warnings = append(p.Warnings, msg) }, globals: func(label string) starlark.StringDict {
 		if m := l.cache[label]; m != nil {
 			return m.globals
 		}

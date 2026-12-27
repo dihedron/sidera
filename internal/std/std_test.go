@@ -468,6 +468,70 @@ func TestEdit(t *testing.T) {
 		`file.stat(h, path = W + "/none").out.exists`)
 }
 
+// Scripts from a Windows checkout run; every other file keeps its bytes.
+func TestCRLF(t *testing.T) {
+	b := newBench(t)
+	for name, text := range map[string]string{
+		"look.sh": "if true; then\r\n\tprintf 'a\rb'\r\nfi\r\ncase x in\r\nx) echo c ;;\r\nesac",
+		"made.sh": "check() { test -e \"$1\"; }\r\napply() { touch \"$1\"; }\r\n",
+	} {
+		if err := os.WriteFile(filepath.Join(b.env.Root, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.twice(`cmd.ensure(h, src = "made.sh", args = ["W/a"])`)
+	b.want(`["a\rbc\n", "a\rbc\n", True, True]`,
+		`cmd.query(h, src = "look.sh").out.stdout`,
+		`cmd.sh(h, src = "look.sh").out.stdout`,
+		`"\r\n" in local.read(src = "look.sh").out.content`,
+		`file.copy(h, src = "made.sh", dest = W + "/b").out.sha256 == file.stat(h, path = W + "/b", checksum = True).out.sha256 and "\r\n" in file.read(h, path = W + "/b").out.text`)
+}
+
+// A program judges a new file before it takes the place of the old one.
+func TestValidate(t *testing.T) {
+	b := newBench(t)
+	if err := os.WriteFile(filepath.Join(b.env.Root, "job.sh"), []byte("good copy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const good = `, validate = ["grep", "-q", "good", "{}"])`
+	b.twice(`file.content(h, path = "W/a", data = "good 1\n"` + good)
+	b.twice(`file.copy(h, dest = "W/b", src = "job.sh"` + good)
+	b.twice(`file.line(h, path = "W/a", line = "good 2", match = "^good"` + good)
+	b.twice(`file.block(h, path = "W/a", block = "good 3"` + good)
+	b.twice(`file.replace(h, path = "W/a", regex = "good 3", repl = "good 4"` + good)
+
+	b.write("c", "good\n")
+	refused := func(call string) string {
+		return `(lambda e: (e.kind, e.message.replace(W, "W")))(attempt(` + call + `).error)`
+	}
+	b.want(`[("invalid_content", "W/c stays as it was: sh refuses the new content, with status 3: bad line"), `+
+		`("invalid_content", "W/c stays as it was: sh refuses the new content, with status 3: what it says is left out, as the content is secret"), `+
+		`("missing_tool", "none of these tools is installed: sr-none"), `+
+		`("invalid_content", "W/c stays as it was: sh changed the new file"), "invalid_content", "invalid_content", "invalid_content", "invalid_content"]`,
+		refused(`file.content, h, path = W + "/c", data = "bad line", validate = ["sh", "-c", "cat \"$1\"; exit 3", "x", "{}"]`),
+		refused(`file.content, h, path = W + "/c", secret_data = secret("file:`+b.env.Root+`/job.sh"), validate = ["sh", "-c", "cat \"$1\"; exit 3", "x", "{}"]`),
+		refused(`file.content, h, path = W + "/c", data = "x", validate = ["sr-none", "{}"]`),
+		refused(`file.content, h, path = W + "/c", data = "x", validate = ["sh", "-c", "echo y >>\"$1\"", "x", "{}"]`),
+		`kind(file.copy, h, dest = W + "/c", src = "job.sh", validate = ["false", "{}"])`,
+		`kind(file.line, h, path = W + "/c", line = "x", validate = ["false", "{}"])`,
+		`kind(file.block, h, path = W + "/c", block = "x", validate = ["false", "{}"])`,
+		`kind(file.replace, h, path = W + "/c", regex = "good", repl = "x", validate = ["false", "{}"])`)
+	b.has("c", "good\n")
+	if left, err := filepath.Glob(b.work + "/.sr.*"); err != nil || len(left) > 0 {
+		t.Errorf("left behind: %v, %v", left, err)
+	}
+
+	// one {}, not in the program; nothing runs when the content stays
+	b.want(`["invalid_argument", "invalid_argument", "invalid_argument", "invalid_argument", False]`,
+		`kind(file.content, h, path = W + "/c", data = "x", validate = ["true"])`,
+		`kind(file.content, h, path = W + "/c", data = "x", validate = ["cmp", "{}", "{}"])`,
+		`kind(file.content, h, path = W + "/c", data = "x", validate = ["{}"])`,
+		`kind(file.copy, h, dest = W + "/c", src = "job.sh", validate = ["true"])`,
+		`file.content(h, path = W + "/c", data = "good\n", validate = ["false", "{}"]).changed`)
+	// a name of the new file inside an argument, with spaces and patterns next to it
+	b.want(`[True]`, `file.content(h, path = W + "/c", data = "good\n\n", validate = ["sh", "-c", "test \"$1\" = \"a * b\" && test -f \"${2#--file=}\"", "x", "a * b", "--file={}"]).changed`)
+}
+
 // racing changes a file after the operation has read it.
 type racing struct {
 	sdktest.Shell

@@ -1,6 +1,7 @@
 package std
 
 import (
+	"bytes"
 	"os"
 	"regexp"
 	"slices"
@@ -105,7 +106,7 @@ func (e Env) ensure(ctx sdk.Ctx, h sdk.Host, in ensureIn) (p sdk.Plan[none], _ f
 	switch {
 	case in.Src == "" && in.Check != "" && in.Script != "":
 	case in.Src != "" && in.Check == "" && in.Script == "":
-		b, err := readLocal(e.local(in.Src))
+		b, err := localScript(e.local(in.Src))
 		if err != nil {
 			return p, nil, err
 		}
@@ -154,6 +155,13 @@ func readLocal(path string) ([]byte, error) {
 	return b, nil
 }
 
+// localScript reads a script of the project. A checkout on Windows ends its
+// lines with CRLF, on which sh fails with errors that do not say so.
+func localScript(path string) ([]byte, error) {
+	b, err := readLocal(path)
+	return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")), err
+}
+
 // shell runs a script given as text or as a file, which then names it in
 // events and errors.
 func (e Env) shell(ctx sdk.Ctx, h sdk.Host, in shIn) (runOut, error) {
@@ -162,7 +170,7 @@ func (e Env) shell(ctx sdk.Ctx, h sdk.Host, in shIn) (runOut, error) {
 	}
 	what, name := "script", "cmd_sh"
 	if in.Src != "" {
-		b, err := readLocal(e.local(in.Src))
+		b, err := localScript(e.local(in.Src))
 		if err != nil {
 			return runOut{}, err
 		}

@@ -1,6 +1,6 @@
 # Safer changes: validated files, CRLF scripts, homes of removed users
 
-- **Status:** Approved, 2026-12-27
+- **Status:** Implemented, approved on 2026-12-27
 - **Backlog:** B-19, B-28, B-29
 - **Spec sections:** core engine §6 (operations), §10 (remote execution), §13 (preflight)
 
@@ -22,6 +22,8 @@ file.content(h, path = "/etc/sudoers.d/deploy", data = rules, mode = "0440",
 - `course simulate` cannot run it, as the new content is not on the host. The diff says `validated on apply by: visudo -cf {}`.
 - With `secret_data`, or a `file.line` that carries a secret, the error gives the status only: a program that complains may quote the line.
 
+With `validate`, `file.copy` takes files of at most 16 MiB, as `file.content` does; without it, it has no limit. The program must leave the new file as it is: one that changes it fails the operation too.
+
 The program sees one file alone. The manual says what this does not cover: `nginx -t` or `named-checkconf` on a file that is only a part of a configuration, and programs that want a certain file name, such as `systemd-analyze verify`.
 
 ## 2. Scripts with CRLF line endings
@@ -41,7 +43,7 @@ A Windows checkout gives scripts CRLF line endings, on which `sh` fails with err
 - The home is left, with a warning in the diff, when it is not a directory, is a mount point, does not belong to the user, or is `/` or a directory directly below it, such as `/var`.
 - `userdel -r` and `pw userdel -r` stay as they are.
 
-The race is first shown by a test on Alpine. If BusyBox does not have it, only the refusals above are added.
+The race was shown by a test on Alpine: under it, `deluser --remove-home` left the home half removed, and reported nothing. A home below a directory that another account can change is refused before the user is removed, as in `file.absent`.
 
 ## 4. Threat model
 

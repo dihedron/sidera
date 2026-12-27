@@ -154,7 +154,7 @@ func (a attributes) over(s state, mode string) attributes {
 }
 
 func set(ctx sdk.Ctx, h sdk.Host, action string, p sdk.Path, args ...string) error {
-	_, err := do(ctx, h, sdk.Script{Name: "file_set", Args: append([]string{action, string(p)}, args...)})
+	_, err := do(ctx, h, sdk.Script{Name: "file_set", Text: text("keep_out", "file_set"), Args: append([]string{action, string(p)}, args...)})
 	return err
 }
 
@@ -170,7 +170,10 @@ type fileOut struct {
 
 // write plans and makes the replacement of a file by data. old is its content
 // now, nil if it was not read; secret contents have no diff.
-func write(ctx sdk.Ctx, h sdk.Host, p sdk.Path, s state, old, data []byte, a attributes, expect string, secret bool) (sdk.Plan[fileOut], func(*fileOut) error, error) {
+func write(ctx sdk.Ctx, h sdk.Host, p sdk.Path, s state, old, data []byte, a attributes, expect string, secret bool, validate []string) (sdk.Plan[fileOut], func(*fileOut) error, error) {
+	if err := validator(validate); err != nil {
+		return sdk.Plan[fileOut]{}, nil, err
+	}
 	sum := checksum(data)
 	plan := sdk.Plan[fileOut]{Out: fileOut{Path: string(p), SHA256: sum}}
 	if s.Type == "file" {
@@ -189,6 +192,11 @@ func write(ctx sdk.Ctx, h sdk.Host, p sdk.Path, s state, old, data []byte, a att
 	default:
 		plan.Diff += diff(string(p), old, data)
 	}
+	args := []string{}
+	if len(validate) > 0 {
+		plan.Diff += fmt.Sprintf("%s: judged first by: %s\n", p, strings.Join(validate, " "))
+		args = append([]string{flag(secret)}, validate...)
+	}
 	if expect == "" { // what the diff shows is what is replaced
 		if expect = s.Sum; s.Type == "absent" {
 			expect = "absent"
@@ -199,9 +207,20 @@ func write(ctx sdk.Ctx, h sdk.Host, p sdk.Path, s state, old, data []byte, a att
 		if err := s.place(p); err != nil {
 			return err
 		}
-		_, err := do(ctx, h, sdk.Script{Name: "file_write", Args: []string{string(p), a.mode, a.chown(), sum, expect}, Stdin: data})
+		_, err := do(ctx, h, sdk.Script{Name: "file_write", Args: append([]string{string(p), a.mode, a.chown(), sum, expect}, args...), Stdin: data})
 		return err
 	}, nil
+}
+
+// validator refuses a validate that could not judge the new file.
+func validator(argv []string) error {
+	if len(argv) == 0 {
+		return nil
+	}
+	if n := strings.Count(strings.Join(argv, "\n"), "{}"); n != 1 || strings.Contains(argv[0], "{}") {
+		return invalid("validate: want a program and its arguments, one of which contains {}, the path of the new file")
+	}
+	return nil
 }
 
 // content reads the file of s; nil if there is none.
@@ -223,14 +242,16 @@ type contentIn struct {
 	Owner    string     `sidera:"owner" doc:"its owner, by name or number"`
 	Group    string     `sidera:"group" doc:"its group, by name or number"`
 	IfSHA256 string     `sidera:"if_sha256" doc:"replace it only if its content has this checksum"`
+	Validate []string   `sidera:"validate" doc:"a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays"`
 }
 
 type copyIn struct {
-	Src   string   `sidera:"src,required,project_file" doc:"a file of the project"`
-	Dest  sdk.Path `sidera:"dest,required" doc:"the file on the host; its directory must exist"`
-	Mode  string   `sidera:"mode" doc:"octal, such as \"0600\" (default: as it is; 0644 for a new file)"`
-	Owner string   `sidera:"owner" doc:"its owner, by name or number"`
-	Group string   `sidera:"group" doc:"its group, by name or number"`
+	Src      string   `sidera:"src,required,project_file" doc:"a file of the project"`
+	Dest     sdk.Path `sidera:"dest,required" doc:"the file on the host; its directory must exist"`
+	Mode     string   `sidera:"mode" doc:"octal, such as \"0600\" (default: as it is; 0644 for a new file)"`
+	Owner    string   `sidera:"owner" doc:"its owner, by name or number"`
+	Group    string   `sidera:"group" doc:"its group, by name or number"`
+	Validate []string `sidera:"validate" doc:"a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays; the file is then at most 16 MiB"`
 }
 
 type directoryIn struct {
@@ -372,7 +393,7 @@ func fileContent(ctx sdk.Ctx, h sdk.Host, in contentIn) (p sdk.Plan[fileOut], _ 
 			return p, nil, err
 		}
 	}
-	return write(ctx, h, in.Path, s, old, data, a, in.IfSHA256, in.Data == nil)
+	return write(ctx, h, in.Path, s, old, data, a, in.IfSHA256, in.Data == nil, in.Validate)
 }
 
 func (e Env) fileCopy(ctx sdk.Ctx, h sdk.Host, in copyIn) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
@@ -380,10 +401,16 @@ func (e Env) fileCopy(ctx sdk.Ctx, h sdk.Host, in copyIn) (p sdk.Plan[fileOut], 
 	if err != nil {
 		return p, nil, err
 	}
+	if err := validator(in.Validate); err != nil {
+		return p, nil, err
+	}
 	src := e.local(in.Src)
 	sum, size, err := localSum(src)
 	if err != nil {
 		return p, nil, err
+	}
+	if len(in.Validate) > 0 && size > maxContent {
+		return p, nil, sdk.Errorf("too_large", "%s: with validate, a file is at most %d bytes", in.Src, maxContent)
 	}
 	s, err := look(ctx, h, in.Dest, true)
 	if err == nil {
@@ -400,6 +427,13 @@ func (e Env) fileCopy(ctx sdk.Ctx, h sdk.Host, in copyIn) (p sdk.Plan[fileOut], 
 	p.Changed = !same || p.Diff != ""
 	if !same {
 		p.Diff += fmt.Sprintf("%s: %d bytes -> %d bytes of %s\n", in.Dest, s.Size, size, in.Src)
+	}
+	if !same && len(in.Validate) > 0 {
+		data, err := os.ReadFile(src) //nolint:gosec // the course names its files
+		if err != nil {
+			return p, nil, sdk.Errorf("local_file", "%v", err)
+		}
+		return write(ctx, h, in.Dest, s, nil, data, a, "", false, in.Validate)
 	}
 	return p, func(*fileOut) error {
 		if same {
@@ -618,7 +652,7 @@ func fileTempdir(ctx sdk.Ctx, h sdk.Host, in tempdirIn, _ sdk.Plan[pathOut]) (pa
 		return pathOut{}, fmt.Errorf("cannot make a directory in /tmp: %q", dir)
 	}
 	if !in.Keep {
-		err = h.AtEnd(ctx, sdk.Script{Name: "file_set", Text: text("file_set"), Args: []string{"absent", dir, "1"}})
+		err = h.AtEnd(ctx, sdk.Script{Name: "file_set", Text: text("keep_out", "file_set"), Args: []string{"absent", dir, "1"}})
 	}
 	return pathOut{Path: dir}, err
 }

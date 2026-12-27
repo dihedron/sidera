@@ -480,6 +480,10 @@ its owner, by name or number
 | `group`
 | `optional[string]` +
 its group, by name or number
+
+| `validate`
+| `optional[list[string]]` +
+a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays
 |===
 
 .Output
@@ -534,6 +538,10 @@ its group, by name or number
 | `if_sha256`
 | `optional[string]` +
 replace it only if its content has this checksum
+
+| `validate`
+| `optional[list[string]]` +
+a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays
 |===
 
 .Output
@@ -580,6 +588,10 @@ its owner, by name or number
 | `group`
 | `optional[string]` +
 its group, by name or number
+
+| `validate`
+| `optional[list[string]]` +
+a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays; the file is then at most 16 MiB
 |===
 
 .Output
@@ -826,6 +838,10 @@ its owner, by name or number
 | `group`
 | `optional[string]` +
 its group, by name or number
+
+| `validate`
+| `optional[list[string]]` +
+a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays
 |===
 
 .Output
@@ -936,6 +952,10 @@ regular expression (RE2); ^ and $ match at every line
 | `repl`
 | `optional[string]` +
 the replacement; $1 or ${name} is a group, $$ a dollar sign
+
+| `validate`
+| `optional[list[string]]` +
+a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays
 |===
 
 .Output

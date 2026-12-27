@@ -9,51 +9,54 @@ import (
 )
 
 type lineIn struct {
-	Path   sdk.Path `sidera:"path,required" doc:"the file"`
-	Line   string   `sidera:"line,required" doc:"the line, without its end"`
-	State  string   `sidera:"state,enum=present|absent,default=present" doc:"present makes sure the line is there; absent removes it, or the lines that match"`
-	Match  string   `sidera:"match" doc:"regular expression (RE2) of the line to replace, the last that matches; with state = \"absent\", of the lines to remove"`
-	After  string   `sidera:"after" doc:"regular expression: a new line goes after the last line that matches (default: at the end)"`
-	Create bool     `sidera:"create" doc:"make the file if there is none"`
-	Mode   string   `sidera:"mode" doc:"octal"`
-	Owner  string   `sidera:"owner" doc:"its owner, by name or number"`
-	Group  string   `sidera:"group" doc:"its group, by name or number"`
+	Path     sdk.Path `sidera:"path,required" doc:"the file"`
+	Line     string   `sidera:"line,required" doc:"the line, without its end"`
+	State    string   `sidera:"state,enum=present|absent,default=present" doc:"present makes sure the line is there; absent removes it, or the lines that match"`
+	Match    string   `sidera:"match" doc:"regular expression (RE2) of the line to replace, the last that matches; with state = \"absent\", of the lines to remove"`
+	After    string   `sidera:"after" doc:"regular expression: a new line goes after the last line that matches (default: at the end)"`
+	Create   bool     `sidera:"create" doc:"make the file if there is none"`
+	Mode     string   `sidera:"mode" doc:"octal"`
+	Owner    string   `sidera:"owner" doc:"its owner, by name or number"`
+	Group    string   `sidera:"group" doc:"its group, by name or number"`
+	Validate []string `sidera:"validate" doc:"a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays"`
 }
 
 type blockIn struct {
-	Path   sdk.Path `sidera:"path,required" doc:"the file"`
-	Block  string   `sidera:"block" doc:"the text between the markers; none removes the block"`
-	Marker string   `sidera:"marker,default=# {mark} managed by sidera" doc:"the lines around the block; {mark} becomes BEGIN and END"`
-	After  string   `sidera:"after" doc:"regular expression: a new block goes after the last line that matches (default: at the end)"`
-	Create bool     `sidera:"create" doc:"make the file if there is none"`
-	Mode   string   `sidera:"mode" doc:"octal"`
-	Owner  string   `sidera:"owner" doc:"its owner, by name or number"`
-	Group  string   `sidera:"group" doc:"its group, by name or number"`
+	Path     sdk.Path `sidera:"path,required" doc:"the file"`
+	Block    string   `sidera:"block" doc:"the text between the markers; none removes the block"`
+	Marker   string   `sidera:"marker,default=# {mark} managed by sidera" doc:"the lines around the block; {mark} becomes BEGIN and END"`
+	After    string   `sidera:"after" doc:"regular expression: a new block goes after the last line that matches (default: at the end)"`
+	Create   bool     `sidera:"create" doc:"make the file if there is none"`
+	Mode     string   `sidera:"mode" doc:"octal"`
+	Owner    string   `sidera:"owner" doc:"its owner, by name or number"`
+	Group    string   `sidera:"group" doc:"its group, by name or number"`
+	Validate []string `sidera:"validate" doc:"a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays"`
 }
 
 type replaceIn struct {
-	Path  sdk.Path `sidera:"path,required" doc:"the file"`
-	Regex string   `sidera:"regex,required" doc:"regular expression (RE2); ^ and $ match at every line"`
-	Repl  string   `sidera:"repl" doc:"the replacement; $1 or ${name} is a group, $$ a dollar sign"`
+	Path     sdk.Path `sidera:"path,required" doc:"the file"`
+	Regex    string   `sidera:"regex,required" doc:"regular expression (RE2); ^ and $ match at every line"`
+	Repl     string   `sidera:"repl" doc:"the replacement; $1 or ${name} is a group, $$ a dollar sign"`
+	Validate []string `sidera:"validate" doc:"a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays"`
 }
 
 func editOps() []sdk.Operation {
 	return []sdk.Operation{
 		planned("line", "Make sure a file has, or does not have, a line", func(ctx sdk.Ctx, h sdk.Host, in lineIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
-			return edit(ctx, h, in.Path, in.Create, in.Mode, in.Owner, in.Group, func(s string) (string, error) { return editLine(s, in) })
+			return edit(ctx, h, in.Path, in.Create, in.Mode, in.Owner, in.Group, in.Validate, func(s string) (string, error) { return editLine(s, in) })
 		}),
 		planned("block", "Make sure a file has a block of lines between two markers", func(ctx sdk.Ctx, h sdk.Host, in blockIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
-			return edit(ctx, h, in.Path, in.Create, in.Mode, in.Owner, in.Group, func(s string) (string, error) { return editBlock(s, in) })
+			return edit(ctx, h, in.Path, in.Create, in.Mode, in.Owner, in.Group, in.Validate, func(s string) (string, error) { return editBlock(s, in) })
 		}),
 		planned("replace", "Replace what matches a regular expression in a file", func(ctx sdk.Ctx, h sdk.Host, in replaceIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
-			return edit(ctx, h, in.Path, false, "", "", "", func(s string) (string, error) { return editReplace(s, in) })
+			return edit(ctx, h, in.Path, false, "", "", "", in.Validate, func(s string) (string, error) { return editReplace(s, in) })
 		}),
 	}
 }
 
 // edit reads a file, changes its text here and writes it back, unless someone
 // changed it in the meantime.
-func edit(ctx sdk.Ctx, h sdk.Host, path sdk.Path, create bool, mode, owner, group string, f func(string) (string, error)) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
+func edit(ctx sdk.Ctx, h sdk.Host, path sdk.Path, create bool, mode, owner, group string, validate []string, f func(string) (string, error)) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
 	a, err := attrsOf(mode, owner, group)
 	if err != nil {
 		return p, nil, err
@@ -83,7 +86,7 @@ func edit(ctx sdk.Ctx, h sdk.Host, path sdk.Path, create bool, mode, owner, grou
 		p.Out = fileOut{Path: string(path)} // nothing to remove from nothing
 		return p, nil, nil
 	}
-	return write(ctx, h, path, s, old, []byte(text), a, "", false)
+	return write(ctx, h, path, s, old, []byte(text), a, "", false, validate)
 }
 
 // pattern compiles a regular expression of a course.
