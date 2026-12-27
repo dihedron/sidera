@@ -1,0 +1,125 @@
+package lang
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// TestReadDocs reads documentation that is complete: every part is in its
+// place, and nothing is reported.
+func TestReadDocs(t *testing.T) {
+	d, problems, err := ReadDocs("a.star", []byte(testFile("docs-good.star")))
+	if err != nil || len(problems) > 0 {
+		t.Fatalf("%v %v", problems, err)
+	}
+	if d.Summary != "Keeps a service on hosts." || !strings.HasSuffix(d.Text, "\n\nStart with deploy().") {
+		t.Errorf("module: %q %q", d.Summary, d.Text)
+	}
+	if got, want := fmt.Sprintf("%+v", d.Params), "[{Name:size Type:int Default:3 Required:false Doc:how many} {Name:kind Type:enum{a,b} Default: Required:true Doc:which one} {Name:names Type:list[string] Default:[] Required:false Doc:the names}]"; got != want {
+		t.Errorf("params:\n%s\n%s", got, want)
+	}
+	if len(d.Constants) != 1 || d.Constants[0].Name != "PORT" || d.Constants[0].Doc != "The port that the service listens on." {
+		t.Errorf("constants: %+v", d.Constants)
+	}
+	if len(d.Functions) != 3 || d.Functions[1].Name != "quiet" || d.Functions[2].Returns == nil {
+		t.Fatalf("functions: %+v", d.Functions)
+	}
+	f := d.Functions[0]
+	if f.Signature != `deploy(hosts, name, *rest, force = "a, b", mode = {"x": [1, 2]}, **more)` {
+		t.Errorf("signature: %s", f.Signature)
+	}
+	if got, want := fmt.Sprintf("%+v", f.Args[0]), "{Name:hosts Type:list[host] Default: Required:true Doc:where it goes; a text that goes on.}"; got != want {
+		t.Errorf("args: %s", got)
+	}
+	if f.Returns.Type != "dict" || f.Returns.Doc != "from each host to its state." || f.Fails != "When it cannot.\n\nOr when it does not want to." || f.Example != "if True:\n    deploy([], \"x\")" {
+		t.Errorf("sections: %+v %q %q", f.Returns, f.Fails, f.Example)
+	}
+	if _, _, err := ReadDocs("a.star", []byte("def")); err == nil {
+		t.Error("a file that does not parse: no error")
+	}
+}
+
+// TestReadDocsProblems reads documentation with every mistake there is.
+func TestReadDocsProblems(t *testing.T) {
+	_, problems, err := ReadDocs("a.star", []byte(testFile("docs-bad.star")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range problems {
+		got = append(got, fmt.Sprintf("%d: %s", p.Line, p.Text))
+	}
+	if s, want := strings.Join(got, "\n"), strings.TrimSpace(testFile("docs-bad.txt")); s != want {
+		t.Errorf("got\n%s\nwant\n%s", s, want)
+	}
+	_, problems, _ = ReadDocs("a.star", []byte("\"\"\"A module.\"\"\"\nPARAMS = 1\n"))
+	if len(problems) != 1 || !strings.Contains(problems[0].Text, "not a call of params()") {
+		t.Errorf("PARAMS that is no call: %v", problems)
+	}
+}
+
+func TestDocTypes(t *testing.T) {
+	for _, s := range []string{"string", "list[host]", "map[string, optional[int]]", "enum{a,b}", "Settings", "tuple", " any "} {
+		if err := checkDocType(s); err != nil {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+	for _, s := range []string{"", "str", "list", "list[", "map[int, int]", "map[string]", "int or None", "list[str]", strings.Repeat("list[", 20)} {
+		if err := checkDocType(s); err == nil {
+			t.Errorf("%q: no error", s)
+		}
+	}
+}
+
+// TestFunctionUses follows the calls into other modules, and says so when one
+// is not there.
+func TestFunctionUses(t *testing.T) {
+	files := map[string]string{"//a.star": "docs-good.star", "//lib/other.star": "docs/other.star"}
+	read := func(label string) ([]byte, error) {
+		if f, ok := files[label]; ok {
+			return []byte(testFile(f)), nil
+		}
+		return nil, errors.New("not here")
+	}
+	by, err := FunctionUses("//a.star", read, usesRegistry(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"_seen":  "only reads on hosts (h.query*); *: as its author says",
+		"quiet":  "unknown (//lib/missing.star); reads on hosts (h.look)",
+		"deploy": "acts on hosts (h.run); reads on hosts (h.query*); *: as its author says",
+		"main":   "acts on hosts (h.run); reads on hosts (h.query*); *: as its author says",
+	} {
+		if got := Summary(by[name], true); got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
+	for _, label := range []string{"//none.star", "//bad.star"} {
+		files["//bad.star"] = "docs-bad.txt"
+		if _, err := FunctionUses(label, read, usesRegistry(t)); err == nil {
+			t.Errorf("%s: no error", label)
+		}
+	}
+}
+
+// FuzzReadDocs reads any source: it gives an error or documentation whose
+// problems are on lines that exist, and never panics.
+func FuzzReadDocs(f *testing.F) {
+	f.Add(testFile("docs-good.star"))
+	f.Add(testFile("docs-bad.star"))
+	f.Add("def f(a = \"\"\"x\ny\"\"\", *, b):\n    \"\"\"\n\n Args:\n\n\n\"\"\"\n")
+	f.Fuzz(func(t *testing.T, src string) {
+		_, problems, err := ReadDocs("a.star", []byte(src))
+		if err != nil {
+			return
+		}
+		for _, p := range problems {
+			if p.Line < 1 || p.Text == "" {
+				t.Fatalf("problem %+v", p)
+			}
+		}
+	})
+}

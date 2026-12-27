@@ -1,0 +1,22 @@
+1: the module has no docstring
+2: PARAMS: the parameter size has no doc
+3: PARAMS: want name = param.type(...): its documentation cannot be read
+6: the constant PORT has no comment above it
+8: none has no docstring
+11: _none has no docstring
+14: shape: Args does not have the parameter e
+15: shape: the first line of its docstring must be a sentence that ends with a full stop
+19: shape: want "name (type): what it is", got "a: no type"
+20: shape: the type of b: unknown type "strin"
+21: shape: the type of c: expected ']' at column 12
+23: shape: Args has d twice
+23: shape: Args says nothing about d
+24: shape: Args has x, which is not a parameter
+26: shape: unknown section Notes: want one of Args, Returns, Fails, Example
+29: shape: Returns: want "type: what it is"
+30: shape: text after the sections: indent it, or put it before Args
+31: shape: the section Fails is empty
+32: shape: the section Args is repeated or out of order: want Args, Returns, Fails, Example
+35: shape: the example is not Starlark: example:1:7: got end of file, want ')'
+39: silent: Args does not have the parameter a
+39: silent: it returns a value, and has no Returns

@@ -460,7 +460,7 @@ List the pinned modules and whether their files are here and match.
 
 ==== sidera module show
 
-Show what a module needs and provides, its REQUIRES and its TOOLS, and what it may do.
+Show what a module needs and provides, its documentation, and what each of its functions may do.
 
 `sidera module show [OPTIONS] MODULE`
 
@@ -469,13 +469,16 @@ Show what a module needs and provides, its REQUIRES and its TOOLS, and what it m
 | Argument or option | Meaning
 
 | `MODULE`
-| A file of the project, or a label @git//HOST/OWNER/REPO:PATH@REF pinned in sidera.lock
+| A file of the project, or a label @git//HOST/OWNER/REPO:PATH@REF pinned in sidera.lock; several with `--strict` only
 
 | `-o`, `--output=plain\|json`
 | Rendering: plain or json (default: plain)
 
 | `--offline`
 | Fetch no module from Git: use the vendored copies and the cache only
+
+| `--strict`
+| Show nothing: check that the documentation of each module is complete, and fail if it is not
 |===
 
 ==== sidera serve
