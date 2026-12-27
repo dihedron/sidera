@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -43,7 +43,7 @@ func poolConfig(raw, password string) (*pgxpool.Config, error) {
 		targets = append(targets, target{f.Host, f.TLSConfig != nil && !f.TLSConfig.InsecureSkipVerify && f.TLSConfig.ServerName != ""})
 	}
 	for _, t := range targets {
-		if !t.verified && !filepath.IsAbs(t.host) {
+		if network, _ := pgconn.NetworkAddress(t.host, 0); !t.verified && network != "unix" {
 			return nil, errors.New("state.url: want sslmode=verify-full, or a Unix socket: the connection carries the run's records and the password")
 		}
 	}

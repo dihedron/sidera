@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -28,8 +29,8 @@ func postgres(t testing.TB) *server {
 	if testing.Short() {
 		t.Skip("needs a PostgreSQL in a container")
 	}
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("needs docker")
+	if _, err := exec.LookPath("docker"); err != nil || runtime.GOOS != "linux" {
+		t.Skip("needs docker, and a socket shared with its container")
 	}
 	once.Do(func() { shared, failed = startServer() })
 	if failed != "" {
