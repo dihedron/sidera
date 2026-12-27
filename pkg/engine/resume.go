@@ -24,7 +24,6 @@ import (
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/redact"
 	"github.com/dihedron/sidera/internal/remote"
-	"github.com/dihedron/sidera/internal/state"
 )
 
 // header is what a run records of itself, to be started again as it was. It
@@ -172,7 +171,7 @@ type Resume struct {
 	// safe to repeat (InFlightError).
 	RerunInFlight bool
 	// Params are the masked parameters of the run, which the database does not
-	// hold, and no other.
+	// hold. Another may be there only with the value that it had.
 	Params   map[string]string
 	Logbook  Logbook // these as in Run
 	Dir      string
@@ -190,7 +189,7 @@ func (p *Project) Resume(ctx context.Context, o Resume) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	database, err := (state.Option{State: p.o.State}).Resolve(ctx, p.root, cfg, true)
+	database, err := p.database(ctx, cfg)
 	if err != nil {
 		return nil, usage(err)
 	}
@@ -211,8 +210,8 @@ func (p *Project) Resume(ctx context.Context, o Resume) (*Result, error) {
 		}
 		params[name] = v
 	}
-	for name := range o.Params {
-		if !slices.Contains(h.Masked, name) {
+	for name, v := range o.Params {
+		if was, ok := h.Params[name]; !slices.Contains(h.Masked, name) && (!ok || was != v) {
 			return nil, usage(fmt.Errorf("-p %s: a resumed run keeps its parameters, and this one is not masked", name))
 		}
 	}

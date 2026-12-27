@@ -420,3 +420,39 @@ func (l *ends) Write(e Event) error {
 }
 func (*ends) WriteFile(string, []byte) error { return nil }
 func (*ends) Close() error                   { return nil }
+
+// A program can name a run, and give the database without sidera.yaml.
+func TestNamedRun(t *testing.T) {
+	pg := dbostest.Shared(t)
+	p := open(t)
+	o := Options{State: pg.URL(), StateKey: bytes.Repeat([]byte{7}, dbos.KeySize)}
+	p, err := Open(p.Root(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := NewRunID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Resume(t.Context(), Resume{RunID: id}); !errors.Is(err, ErrUnknownRun) {
+		t.Errorf("a run that did not begin: %v", err)
+	}
+	r := Run{ID: id, File: filepath.Join(p.Root(), "main.star"), Params: map[string]string{"who": "x"}, Fleet: []string{filepath.Join(p.Root(), "w0.star")}}
+	if res, err := p.Run(t.Context(), r); err != nil || res.RunID != id {
+		t.Errorf("%+v, %v", res, err)
+	}
+	if _, err := p.Resume(t.Context(), Resume{RunID: id}); !errors.Is(err, ErrRunEnded) {
+		t.Errorf("a run that ended: %v", err)
+	}
+	r.ID = "../x"
+	if _, err := p.Run(t.Context(), r); kindOf(err) != Usage {
+		t.Errorf("an invalid ID: %v", err)
+	}
+	r.ID = ""
+	if p, err = Open(p.Root(), Options{StateKey: o.StateKey}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Run(t.Context(), r); kindOf(err) != Usage {
+		t.Errorf("a key without a database: %v", err)
+	}
+}

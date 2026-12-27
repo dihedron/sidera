@@ -1,0 +1,307 @@
+// Package worker does the runs that people ask "sidera serve" for: each is a
+// child process, whose events go to the database (.specs/sidera-serve.md
+// §4.2).
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/dihedron/sidera/internal/serve/store"
+)
+
+// Options say what a worker does.
+type Options struct {
+	Store   *store.Store
+	Account string
+	// Command starts a child, which calls Child.
+	Command []string
+	// AtOnce is how many runs go on at once.
+	AtOnce int
+	// State is the database that records runs, so that they can be resumed.
+	State, Password string
+	Key             []byte
+	Log             *slog.Logger
+	Stderr          io.Writer // of the children
+}
+
+const (
+	poll   = time.Second            // for new runs, and for a request to cancel
+	flush  = 250 * time.Millisecond // of events to the database
+	rescue = 5 * time.Second        // for the runs of workers that are gone
+	most   = 1000                   // events that wait; then the run does
+)
+
+// Run does runs until ctx ends. It stops those that still go on, and leaves
+// them to be resumed by the next worker.
+func Run(ctx context.Context, o Options) error {
+	for {
+		err := o.serve(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		o.Log.Error("the worker lost its database, and starts again", "error", err)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(poll):
+		}
+	}
+}
+
+// serve is the life of one store.Worker. Its runs have stopped when it
+// returns.
+func (o Options) serve(ctx context.Context) error {
+	w, err := o.Store.Worker(ctx)
+	if err != nil {
+		return err
+	}
+	defer w.Close()
+	var runs sync.WaitGroup
+	defer runs.Wait()
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	slots := make(chan struct{}, o.AtOnce)
+	tick := time.NewTicker(poll)
+	defer tick.Stop()
+	var recovered time.Time
+	for {
+		if err := alive(ctx, w); err != nil {
+			return err
+		}
+		if time.Since(recovered) >= rescue {
+			n, err := w.Recover(ctx, o.Account)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				o.Log.Warn("took over the runs of a worker that is gone", "runs", n)
+			}
+			recovered = time.Now()
+		}
+		for free := true; free; {
+			select {
+			case slots <- struct{}{}:
+			default:
+				free = false
+				continue
+			}
+			j, err := w.Take(ctx, o.Account)
+			if err != nil {
+				return err
+			}
+			if j == nil {
+				<-slots
+				break
+			}
+			runs.Go(func() {
+				defer func() { <-slots }()
+				o.follow(ctx, w, j)
+			})
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
+func alive(ctx context.Context, w *store.Worker) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return w.Alive(ctx)
+}
+
+// follow does one run and records it.
+func (o Options) follow(ctx context.Context, w *store.Worker, j *store.Job) {
+	log := o.Log.With("run", j.ID, "run_id", j.RunID, "part", j.Part)
+	run, stop := context.WithCancel(ctx)
+	defer stop()
+	lines, err := o.child(run, j)
+	if err != nil {
+		if ctx.Err() == nil {
+			o.end(ctx, w, j, &end{State: store.Failed, Message: "the run did not start: " + err.Error()}, nil, log)
+		}
+		return
+	}
+	log.Info("a run starts", "voyage", j.Voyage, "mode", j.Mode, "by", j.AskedName)
+	var events []store.Event
+	var ended *end
+	tick := time.NewTicker(flush)
+	defer tick.Stop()
+	last := time.Now()
+	for ended == nil {
+		in := lines
+		if len(events) >= most {
+			in = nil
+		}
+		select {
+		case l := <-in:
+			if l.End != nil {
+				ended = l.End
+				break
+			}
+			var e struct{ Seq int64 }
+			if err := json.Unmarshal(l.Event, &e); err != nil {
+				log.Error("an event is not JSON", "error", err)
+				continue
+			}
+			events = append(events, store.Event{Part: j.Part, Seq: e.Seq, Event: l.Event})
+		case <-tick.C:
+			if len(events) == 0 && time.Since(last) < poll {
+				continue
+			}
+			last = time.Now()
+			cancel, err := w.Append(context.WithoutCancel(ctx), o.Account, j.ID, events)
+			switch {
+			case errors.Is(err, store.ErrState):
+				log.Error("the run is another worker's now")
+				stop()
+				for l := range lines { // until its end
+					if l.End != nil {
+						return
+					}
+				}
+			case err != nil:
+				log.Error("events are not recorded yet", "error", err)
+				if ctx.Err() != nil {
+					events = nil // nobody will take them: the run can still stop
+				}
+			default:
+				events = nil
+			}
+			if cancel {
+				stop()
+			}
+		}
+	}
+	o.end(ctx, w, j, ended, events, log)
+}
+
+// end records the end of a run, however long the database takes to answer; a
+// worker that stops waits for half a minute.
+func (o Options) end(ctx context.Context, w *store.Worker, j *store.Job, e *end, events []store.Event, log *slog.Logger) {
+	for left := 30; !o.finish(ctx, w, j, e, events, log) && left > 0; {
+		time.Sleep(poll)
+		if ctx.Err() != nil {
+			left--
+		}
+	}
+}
+
+// finish says whether there is nothing left to do for a run that ended.
+func (o Options) finish(ctx context.Context, w *store.Worker, j *store.Job, e *end, events []store.Event, log *slog.Logger) bool {
+	on := context.WithoutCancel(ctx)
+	if ctx.Err() != nil && (e.State == store.Interrupted || j.Mode == store.Simulate && e.State == store.Aborted) {
+		// the worker stopped it, not a person: it stays this worker's, and
+		// so the next one resumes it
+		if _, err := w.Append(on, o.Account, j.ID, events); err != nil {
+			log.Error("the last events of a run are lost", "error", err)
+		}
+		log.Info("a run waits for the next worker")
+		return true
+	}
+	err := w.Finish(on, o.Account, j.ID, e.State, e.Message, e.Changed, events)
+	switch {
+	case err == nil:
+		log.Info("a run ended", "state", e.State, "changed", e.Changed)
+		if e.State != store.Interrupted {
+			if err := errors.Join(os.RemoveAll(filepath.Join(o.dir(j), j.RunID)), os.RemoveAll(o.hosts(j))); err != nil {
+				log.Error("files of a run stay", "error", err)
+			}
+		}
+		return true
+	case errors.Is(err, store.ErrState):
+		log.Error("the run is another worker's now")
+		return true
+	default:
+		log.Error("the end of a run is not recorded yet", "error", err)
+		return false
+	}
+}
+
+// dir has the files of the runs of a project. A resumed run finds them again,
+// also on another machine that has the project at another place.
+func (Options) dir(j *store.Job) string { return filepath.Join(j.Directory, ".sidera", "serve") }
+
+func (o Options) hosts(j *store.Job) string { return filepath.Join(o.dir(j), j.RunID+".json") }
+
+// child starts a process for a run. The channel gives what it writes, always
+// with an end; it stops when ctx ends.
+func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
+	s := spec{Job: j, Dir: o.dir(j), State: o.State, Password: o.Password, Key: o.Key}
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	if j.Hosts != nil {
+		s.Hosts = o.hosts(j)
+		// a run that goes on keeps the hosts that it began with
+		if _, err := os.Stat(s.Hosts); err != nil {
+			if err := os.WriteFile(s.Hosts, j.Hosts, 0o600); err != nil {
+				return nil, err
+			}
+		}
+	}
+	cmd := exec.CommandContext(ctx, o.Command[0], o.Command[1:]...) //nolint:gosec // this binary
+	cmd.Stderr = o.Stderr
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	// the end of its input stops it, here and when this process dies
+	cmd.Cancel = stdin.Close
+	cmd.WaitDelay = grace + 5*time.Second
+	r, out := io.Pipe()
+	cmd.Stdout = out
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	waited := make(chan error, 1)
+	go func() {
+		err := json.NewEncoder(stdin).Encode(s) //nolint:gosec // to our own child, and nowhere else
+		err = errors.Join(err, cmd.Wait())
+		waited <- err
+		_ = out.Close()
+	}()
+	lines := make(chan line)
+	go func() {
+		defer close(lines)
+		d := json.NewDecoder(r)
+		for {
+			var l line
+			err := d.Decode(&l)
+			if err != nil {
+				_, _ = io.Copy(io.Discard, r) // until it ends
+				l.End = lost(j, <-waited, err)
+			}
+			lines <- l
+			if l.End != nil {
+				_, _ = io.Copy(io.Discard, r)
+				return
+			}
+		}
+	}()
+	return lines, nil
+}
+
+// lost is the end of a run whose process did not tell of it.
+func lost(j *store.Job, exit, read error) *end {
+	if exit == nil && !errors.Is(read, io.EOF) {
+		exit = read
+	}
+	e := &end{State: store.Interrupted, Message: fmt.Sprintf("the process of the run ended before the run: %v", exit)}
+	if j.Mode == store.Simulate {
+		e.State = store.Failed
+	}
+	return e
+}

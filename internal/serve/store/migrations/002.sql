@@ -74,7 +74,8 @@ CREATE TABLE runs (
     cancel      boolean     NOT NULL DEFAULT false,
     resume      boolean     NOT NULL DEFAULT false,
     rerun       boolean     NOT NULL DEFAULT false, -- operations cut short, too
-    run_id      text        NOT NULL DEFAULT '', -- of the logbook
+    run_id      text        NOT NULL DEFAULT '', -- of the engine, from its first start
+    worker      bigint      NOT NULL DEFAULT 0, -- the advisory lock of the one that has it
     part        integer     NOT NULL DEFAULT 0, -- grows with each start of a process
     started_at  timestamptz,
     ended_at    timestamptz,
@@ -90,7 +91,7 @@ CREATE TABLE events (
     run     bigint  NOT NULL,
     part    integer NOT NULL,
     seq     bigint  NOT NULL,
-    event   jsonb   NOT NULL,
+    event   json    NOT NULL, -- jsonb refuses \u0000, which a host may print
     PRIMARY KEY (account, run, part, seq),
     FOREIGN KEY (account, run) REFERENCES runs (account, id) ON DELETE CASCADE
 );

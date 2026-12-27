@@ -36,6 +36,9 @@ const (
 
 // Run is a run of a course.
 type Run struct {
+	// ID names the run, as NewRunID makes it; empty for a new one. A program
+	// that records it first can resume the run whatever happens to it.
+	ID     string
 	File   string
 	Entry  string // empty: "main"
 	Mode   Mode   // empty: Apply
@@ -126,18 +129,28 @@ func (p *Project) Run(ctx context.Context, spec Run) (*Result, error) {
 	r := &running{Project: p, cfg: cfg, spec: spec, now: time.Now(), secret: lang.NewSecret()}
 	r.defaults()
 	if spec.Mode == Apply {
-		switch d, err := (state.Option{State: p.o.State}).Resolve(ctx, p.root, cfg, true); {
+		switch d, err := p.database(ctx, cfg); {
 		case err == nil:
 			r.database = &d
 		case !errors.Is(err, state.ErrNone):
 			return nil, usage(err)
 		}
 	}
-	if r.id, err = event.NewRunID(r.now); err != nil {
+	if spec.ID != "" {
+		if !event.ValidRunID(spec.ID) {
+			return nil, usage(fmt.Errorf("invalid run ID %q", spec.ID))
+		}
+		r.id = spec.ID
+		return r.start(ctx, logbook.Resume) // which makes one, if there is none
+	}
+	if r.id, err = NewRunID(); err != nil {
 		return nil, &Error{Kind: Failed, Err: err}
 	}
 	return r.start(ctx, logbook.Create)
 }
+
+// NewRunID makes an ID for a run.
+func NewRunID() (string, error) { return event.NewRunID(time.Now()) }
 
 func (r *running) defaults() {
 	if r.spec.Entry == "" {

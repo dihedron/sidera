@@ -16,6 +16,17 @@ type world struct {
 	admin, bob     Actor
 	project, fleet int64
 	voyage         int64
+	w              *Worker
+}
+
+// worker is the one worker of the world.
+func (w *world) worker(t *testing.T) *Worker {
+	t.Helper()
+	if w.w == nil {
+		w.w = must[*Worker](t)(w.s.Worker(t.Context()))
+		t.Cleanup(w.w.Close)
+	}
+	return w.w
 }
 
 func must[T any](t *testing.T) func(T, error) T {
@@ -169,7 +180,7 @@ func TestRuns(t *testing.T) {
 	}
 	run := must[int64](t)(s.Ask(ctx, w.account, w.bob, w.voyage, Apply, map[string]string{"release": "1.4", "api_token": "env:TOKEN"}))
 	want(t, "group", s.PutGroup(ctx, w.account, w.admin, w.fleet, []byte(`{"name": "web"}`)), nil)
-	j, err := s.Take(ctx, w.account)
+	j, err := w.worker(t).Take(ctx, w.account)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,34 +188,35 @@ func TestRuns(t *testing.T) {
 		j.Course.Limit != "group:web" || !strings.Contains(string(j.Hosts), `"web"`) || j.Part != 1 || j.State != Running {
 		t.Errorf("%+v", j)
 	}
-	if other, err := s.Take(ctx, w.account); other != nil || err != nil {
+	first := j.RunID
+	if other, err := w.worker(t).Take(ctx, w.account); other != nil || err != nil {
 		t.Errorf("a second job: %+v, %v", other, err)
 	}
 	event := func(part int, seq int64) Event {
 		return Event{part, seq, json.RawMessage(fmt.Sprintf(`{"seq": %d}`, seq))}
 	}
-	if stop, err := s.Append(ctx, w.account, run, "RUN", []Event{event(1, 1), event(1, 2)}); stop || err != nil {
+	if stop, err := w.worker(t).Append(ctx, w.account, run, []Event{event(1, 1), event(1, 2)}); stop || err != nil {
 		t.Errorf("append: %v, %v", stop, err)
 	}
 	want(t, "resume a run that goes on", s.Resume(ctx, w.account, w.bob, run, false), ErrState)
 	want(t, "cancel", s.Cancel(ctx, w.account, w.bob, run), nil)
-	if stop, err := s.Append(ctx, w.account, run, "", []Event{event(1, 3)}); !stop || err != nil {
+	if stop, err := w.worker(t).Append(ctx, w.account, run, []Event{event(1, 3)}); !stop || err != nil {
 		t.Errorf("append after a cancel: %v, %v", stop, err)
 	}
-	want(t, "interrupted", s.Finish(ctx, w.account, run, Interrupted, "stopped", 0), nil)
-	want(t, "ended twice", s.Finish(ctx, w.account, run, Failed, "", 0), ErrState)
-	_, err = s.Append(ctx, w.account, run, "", nil)
+	want(t, "interrupted", w.worker(t).Finish(ctx, w.account, run, Interrupted, "stopped", 0, nil), nil)
+	want(t, "ended twice", w.worker(t).Finish(ctx, w.account, run, Failed, "", 0, nil), ErrState)
+	_, err = w.worker(t).Append(ctx, w.account, run, nil)
 	want(t, "an event after the end", err, ErrState)
 	want(t, "cancel an ended one", s.Cancel(ctx, w.account, w.bob, run), ErrState)
 
 	want(t, "resume", s.Resume(ctx, w.account, w.admin, run, true), nil)
-	if j, err = s.Take(ctx, w.account); err != nil || !j.Resume || !j.Rerun || j.RunID != "RUN" || j.Part != 2 || j.AskedBy != w.admin.ID || j.Cancel {
+	if j, err = w.worker(t).Take(ctx, w.account); err != nil || !j.Resume || !j.Rerun || j.RunID != first || j.Part != 2 || j.AskedBy != w.admin.ID || j.Cancel {
 		t.Fatalf("%+v, %v", j, err)
 	}
-	if _, err := s.Append(ctx, w.account, run, "RUN", []Event{event(2, 1)}); err != nil {
+	if _, err := w.worker(t).Append(ctx, w.account, run, []Event{event(2, 1)}); err != nil {
 		t.Error(err)
 	}
-	want(t, "succeeded", s.Finish(ctx, w.account, run, Succeeded, "", 7), nil)
+	want(t, "succeeded", w.worker(t).Finish(ctx, w.account, run, Succeeded, "", 7, nil), nil)
 	events := must[[]Event](t)(s.Events(ctx, w.account, w.bob, run, 1, 2, 10))
 	if len(events) != 2 || events[0].Seq != 3 || events[1].Part != 2 {
 		t.Errorf("%v", events)
@@ -243,7 +255,7 @@ func TestRightsAtTheStart(t *testing.T) {
 	first := must[int64](t)(s.Ask(ctx, w.account, w.bob, w.voyage, Apply, nil))
 	second := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
 	want(t, "revoke", s.Revoke(ctx, w.account, w.admin, Subject{User: w.bob.ID}, Operator, on), nil)
-	j, err := s.Take(ctx, w.account)
+	j, err := w.worker(t).Take(ctx, w.account)
 	if err != nil || j.ID != second {
 		t.Fatalf("%+v, %v", j, err)
 	}
@@ -262,13 +274,14 @@ func TestTakeAtOnce(t *testing.T) {
 	for range n {
 		must[int64](t)(w.s.Ask(t.Context(), w.account, w.admin, w.voyage, Simulate, nil))
 	}
+	w.worker(t)
 	var mu sync.Mutex
 	got := map[int64]int{}
 	var wg sync.WaitGroup
 	for range 6 {
 		wg.Go(func() {
 			for {
-				j, err := w.s.Take(t.Context(), w.account)
+				j, err := w.worker(t).Take(t.Context(), w.account)
 				if err != nil {
 					t.Error(err)
 				}
@@ -290,5 +303,73 @@ func TestTakeAtOnce(t *testing.T) {
 		}
 	})) != 1 {
 		t.Errorf("%v", got)
+	}
+}
+
+// The runs of a worker that is gone go back to the queue, and those of one
+// that lives do not.
+func TestRecover(t *testing.T) {
+	w := newWorld(t)
+	ctx, s := t.Context(), w.s
+	take := func(of *Worker) *Job { return must[*Job](t)(of.Take(ctx, w.account)) }
+	apply := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
+	simulate := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Simulate, nil))
+	cancelled := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
+	gone, lives := must[*Worker](t)(s.Worker(ctx)), w.worker(t)
+	id := take(gone).RunID
+	take(gone)
+	take(gone)
+	want(t, "cancel", s.Cancel(ctx, w.account, w.admin, cancelled), nil)
+	if n, err := lives.Recover(ctx, w.account); n != 0 || err != nil {
+		t.Errorf("the worker lives: %d, %v", n, err)
+	}
+	gone.Close()
+	if n, err := lives.Recover(ctx, w.account); n != 3 || err != nil {
+		t.Errorf("the worker is gone: %d, %v", n, err)
+	}
+	if j := take(lives); j.ID != apply || !j.Resume || j.RunID != id || j.Part != 2 {
+		t.Errorf("%+v", j)
+	}
+	if j := take(lives); j.ID != simulate || j.Resume || j.Part != 2 {
+		t.Errorf("%+v", j)
+	}
+	if r := must[*Run](t)(s.Run(ctx, w.account, w.admin, cancelled)); r.State != Interrupted || r.EndedAt == nil {
+		t.Errorf("%+v", r)
+	}
+	_, err := gone.Append(ctx, w.account, apply, nil)
+	want(t, "events of the worker that lost it", err, ErrState)
+	want(t, "its end", gone.Finish(ctx, w.account, apply, Failed, "", 0, nil), ErrState)
+
+	// a run that ends its workers does not go on for ever
+	for part := 2; part < maxParts; part++ {
+		w.w.Close()
+		w.w = must[*Worker](t)(s.Worker(ctx))
+		_ = must[int64](t)(w.w.Recover(ctx, w.account))
+		take(w.w)
+		take(w.w)
+	}
+	w.w.Close()
+	w.w = must[*Worker](t)(s.Worker(ctx))
+	_ = must[int64](t)(w.w.Recover(ctx, w.account))
+	for id, state := range map[int64]string{apply: Interrupted, simulate: Aborted} {
+		if r := must[*Run](t)(s.Run(ctx, w.account, w.admin, id)); r.State != state || !strings.Contains(r.Message, "too often") {
+			t.Errorf("%+v", r)
+		}
+	}
+}
+
+// PostgreSQL refuses a NUL in text, and hosts print what they like.
+func TestNUL(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	run := must[int64](t)(w.s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
+	_ = must[*Job](t)(w.worker(t).Take(ctx, w.account))
+	raw := json.RawMessage(`{"seq":1,"out":"a\u0000b\ud800"}`)
+	want(t, "finish", w.w.Finish(ctx, w.account, run, Failed, "a\x00b\xff", 0, []Event{{1, 1, raw}}), nil)
+	if e := must[[]Event](t)(w.s.Events(ctx, w.account, w.admin, run, 0, 0, 9)); len(e) != 1 || string(e[0].Event) != string(raw) {
+		t.Errorf("%v", e)
+	}
+	if r := must[*Run](t)(w.s.Run(ctx, w.account, w.admin, run)); r.Message != "a\uFFFDb\uFFFD" {
+		t.Errorf("%q", r.Message)
 	}
 }

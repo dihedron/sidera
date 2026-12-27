@@ -91,6 +91,9 @@
 | `internal/serve/store`
 | Package store keeps what "sidera serve" knows in PostgreSQL: people, their rights and the audit log (.specs/sidera-serve.md §5).
 
+| `internal/serve/worker`
+| Package worker does the runs that people ask "sidera serve" for: each is a child process, whose events go to the database (.specs/sidera-serve.md §4.2).
+
 | `internal/state`
 | Package state reads where the commands record runs: state.* of sidera.yaml and `--state` (.specs/sidera-durability.md §5).
 
