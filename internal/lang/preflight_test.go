@@ -6,6 +6,7 @@ import (
 
 	"go.starlark.net/resolve"
 	"go.starlark.net/starlark"
+	"go.starlark.net/starlarkstruct"
 	"go.starlark.net/syntax"
 
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
@@ -39,11 +40,11 @@ func preflightCheck(t testing.TB, reg *Registry, body string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := checker{reg: reg, dir: t.TempDir(), globals: func(label string) starlark.StringDict {
-		if label == "//ops.star" {
-			return starlark.StringDict{"t": ns["t"], "n": starlark.MakeInt(1)}
+	c := checker{reg: reg, dir: t.TempDir(), spaces: func(label, name string) string {
+		if m, ok := ns["t"].(*starlarkstruct.Module); ok && label == "//ops.star" && name == "t" && reg.reExport(m) {
+			return "t"
 		}
-		return nil
+		return ""
 	}}
 	src := "load(\"@op//t\", \"t\")\n\ndef g(*a):\n    pass\n\n" + body
 	var out []string

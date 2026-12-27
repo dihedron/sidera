@@ -57,6 +57,8 @@ include::manual/27b-from-a-go-program.adoc[]
 
 include::manual/27c-the-server.adoc[]
 
+include::manual/27d-the-editor.adoc[]
+
 include::manual/28-troubleshooting.adoc[]
 
 include::manual/29-reference.adoc[]

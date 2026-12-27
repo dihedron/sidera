@@ -418,6 +418,20 @@ Compare the operation outcomes of two runs.
 | Exit with status 1 when the runs differ
 |===
 
+==== sidera lsp
+
+Speak with an editor: the language server.
+
+`sidera lsp [OPTIONS]`
+
+[cols="3,5"]
+|===
+| Argument or option | Meaning
+
+| `--stdio`
+| Speak on the standard input and output: the only way there is, for the editors that say it
+|===
+
 ==== sidera module lock
 
 Pin in sidera.lock the modules from Git that the project loads.

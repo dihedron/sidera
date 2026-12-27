@@ -9,6 +9,7 @@ import (
 	"github.com/dihedron/sidera/internal/command/course"
 	"github.com/dihedron/sidera/internal/command/fleet"
 	"github.com/dihedron/sidera/internal/command/logbook"
+	"github.com/dihedron/sidera/internal/command/lsp"
 	"github.com/dihedron/sidera/internal/command/module"
 	"github.com/dihedron/sidera/internal/command/operation"
 	"github.com/dihedron/sidera/internal/command/plugin"
@@ -25,6 +26,7 @@ type Commands struct {
 	Course     course.Course       `command:"course" description:"Apply and preflight courses"`
 	Plugin     plugin.Plugin       `command:"plugin" description:"Install, pin and list plugins"`
 	Logbook    logbook.Logbook     `command:"logbook" description:"Inspect the logbook of past runs"`
+	LSP        lsp.LSP             `command:"lsp" description:"Speak with an editor: the language server"`
 	Module     module.Module       `command:"module" description:"Pin, vendor and list the modules from Git"`
 	Serve      serve.Serve         `command:"serve" description:"Serve the pages from which people run courses (preview)"`
 	Version    version.Version     `command:"version" description:"Show the version and exit"`

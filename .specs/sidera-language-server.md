@@ -73,7 +73,7 @@ def stop_leader(lx, hosts, s):
 | Completion | Names in scope, operations of a namespace, keyword arguments with their types and defaults, values of an enum, labels in `load`, names that a module offers |
 | Signature help | While a call is written |
 | Go to definition, references, symbols | In the project and in the modules it loads, those from Git included |
-| Diagnostics | Those of `course preflight`, on the text as it is in the editor |
+| Diagnostics | Those of `course preflight`, on the text as it is in the editor, but for what only running the top level of a module shows |
 | Highlighting | Semantic tokens: operations by mark, hosts, secrets, builtins, futures |
 | Formatting | Not in the first version: `buildifier` does it |
 
@@ -95,8 +95,8 @@ def stop_leader(lx, hosts, s):
 
 1. The format, its parser, `module show` with functions, and `--strict`: done, for 0.17.0.
 2. The documentation: std operations, builtins and `@std` in sidera (done, for 0.17.0); the modules of the library, one pull request for a group of modules.
-3. `sidera lsp`: diagnostics, hover, completion, signature help and definitions.
-4. Semantic tokens and the VS Code extension.
+3. `sidera lsp`: diagnostics, hover, completion, signature help, definitions, references, symbols and semantic tokens: done, after 0.18.0.
+4. The VS Code extension.
 
 The comments of sidera's own Go code do not wait for this: every function that is not trivial gets one, private ones too, and `AGENTS.md` of both repositories gets the rule.
 

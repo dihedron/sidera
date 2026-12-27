@@ -71,6 +71,12 @@ type docReader struct {
 	problems []DocProblem
 }
 
+// sourceLines splits a source where the parser does: a carriage return ends a
+// line too, alone or before a line feed.
+func sourceLines(src []byte) []string {
+	return strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(string(src)), "\n")
+}
+
 // ReadDocs reads the documentation of a module, and lists what is missing from
 // it or malformed: a module, a public function, each of its parameters and its
 // result, a parameter of the course and a public constant all need a text, and
@@ -80,7 +86,7 @@ func ReadDocs(rel string, src []byte) (*ModuleDoc, []DocProblem, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	r := &docReader{lines: strings.Split(strings.ReplaceAll(string(src), "\r\n", "\n"), "\n")}
+	r := &docReader{lines: sourceLines(src)}
 	d := &ModuleDoc{Params: []ValueDoc{}, Constants: []ValueDoc{}, Functions: []FuncDoc{}}
 	if text, line := docstring(f.Stmts); text == "" {
 		r.problem(1, "the module has no docstring")

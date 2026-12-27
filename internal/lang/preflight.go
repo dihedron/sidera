@@ -30,13 +30,13 @@ type finding struct {
 
 // checker holds what the checks of a module need from outside it.
 type checker struct {
-	reg     *Registry                              // nil: no operation is checked
-	globals func(label string) starlark.StringDict // a loaded module's globals
-	dir     string                                 // the project, or the module from Git, for src
-	git     bool                                   // the module comes from Git
-	tools   *Tools                                 // the module's TOOLS
-	checked bool                                   // the module answers for its TOOLS
-	warn    func(string)                           // what does not stop a run
+	reg     *Registry                       // nil: no operation is checked
+	spaces  func(label, name string) string // the operation namespace that a name of another module is, or ""
+	dir     string                          // the project, or the module from Git, for src
+	git     bool                            // the module comes from Git
+	tools   *Tools                          // the module's TOOLS
+	checked bool                            // the module answers for its TOOLS
+	warn    func(string)                    // what does not stop a run
 }
 
 // checkModule reports what is wrong with a module, in the order of its lines.
@@ -48,6 +48,16 @@ func (c checker) checkModule(rel string, src []byte) []error {
 	if err := resolve.File(f, Predeclared(rel).Has, starlark.Universe.Has); err != nil {
 		return []error{err}
 	}
+	var errs []error
+	for _, x := range c.findings(f, rel, src) {
+		errs = append(errs, fmt.Errorf("%s: %s", x.pos, x.msg))
+	}
+	return errs
+}
+
+// findings runs the static checks on a module that was parsed and resolved,
+// and gives what they find in the order of its lines.
+func (c checker) findings(f *syntax.File, rel string, src []byte) []finding {
 	var fs []finding
 	if c.reg != nil {
 		fs = c.calls(f)
@@ -70,11 +80,7 @@ func (c checker) checkModule(rel string, src []byte) []error {
 	slices.SortStableFunc(fs, func(x, y finding) int {
 		return cmp.Or(cmp.Compare(x.pos.Line, y.pos.Line), cmp.Compare(x.pos.Col, y.pos.Col))
 	})
-	errs := make([]error, len(fs))
-	for i, x := range fs {
-		errs[i] = fmt.Errorf("%s: %s", x.pos, x.msg)
-	}
-	return errs
+	return fs
 }
 
 func binding(id *syntax.Ident) *resolve.Binding {
@@ -112,11 +118,11 @@ func (c checker) namespaces(f *syntax.File) map[*syntax.Ident]string {
 				}
 				continue
 			}
-			if c.globals == nil {
+			if c.spaces == nil {
 				continue
 			}
-			if m, ok := c.globals(label)[from].(*starlarkstruct.Module); ok && c.reExport(m) {
-				ns[b] = m.Name
+			if n := c.spaces(label, from); n != "" {
+				ns[b] = n
 			}
 		}
 	}
@@ -124,8 +130,11 @@ func (c checker) namespaces(f *syntax.File) map[*syntax.Ident]string {
 }
 
 // reExport tells whether m is what load("@op//ns", "ns") gives.
-func (c checker) reExport(m *starlarkstruct.Module) bool {
-	ops := c.reg.namespaces[m.Name]
+func (r *Registry) reExport(m *starlarkstruct.Module) bool {
+	if r == nil {
+		return false
+	}
+	ops := r.namespaces[m.Name]
 	if ops == nil || len(m.Members) == 0 {
 		return false
 	}
