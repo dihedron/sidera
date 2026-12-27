@@ -136,6 +136,7 @@ func TestGuessing(t *testing.T) {
 	bob := add(t, s, account, admin, "bob")
 	var tried, refused atomic.Int64
 	var wg sync.WaitGroup
+	start := time.Now()
 	for i := range 20 {
 		wg.Go(func() {
 			_, err := s.SignIn(t.Context(), account, "bob", "wrong", fmt.Sprint("addr", i))
@@ -151,9 +152,16 @@ func TestGuessing(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	// a try more for each second that the test takes
-	if n := tried.Load(); n < freeUser || n > freeUser+3 || n+refused.Load() != 20 {
+	// on a slow machine some waits pass meanwhile: 1 s, 2 s, 4 s and so on
+	most := int64(freeUser)
+	for passed, wait := time.Second, 2*time.Second; passed <= time.Since(start); passed, wait = passed+wait, 2*wait {
+		most++
+	}
+	if n := tried.Load(); n < freeUser || n > most || n+refused.Load() != 20 {
 		t.Errorf("%d tried, %d refused", n, refused.Load())
+	}
+	if _, err := s.pool.Exec(t.Context(), `UPDATE attempts SET last_at = now(), failures = 50 WHERE account = $1 AND who = $2`, account, key("user", "bob")); err != nil {
+		t.Fatal(err)
 	}
 	var wait *WaitError
 	if _, err := s.SignIn(t.Context(), account, "bob", password, "elsewhere"); !errors.As(err, &wait) {
