@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -82,8 +83,12 @@ func TestKey(t *testing.T) {
 	// a relative path is as none
 	t.Setenv("XDG_STATE_HOME", "state")
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	if _, err := key(); err != nil {
 		t.Error(err)
+	}
+	if runtime.GOOS == "windows" {
+		return // no mode says who can read a file
 	}
 	file = filepath.Join(dir, ".local", "state", "sidera", "serve.key")
 	if err := os.Chmod(file, 0o644); err != nil {
