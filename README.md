@@ -10,7 +10,24 @@ The design is in [`.specs/sidera-core-engine.md`](.specs/sidera-core-engine.md).
 
 ## Status
 
-Version 0.13.2, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+Version 0.14.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+
+New in 0.14.0:
+
+- **Runs that stopped can go on** ([spec](.specs/sidera-durability.md)): with `state.url` in `sidera.yaml`, sidera records each step of a run in PostgreSQL. After a crash, a Ctrl-C or a lost connection, `sidera course resume RUN` repeats nothing that was recorded, and names the operations that were under way. `sidera logbook list` shows the runs that can go on, and `sidera logbook discard` drops one. The records are sealed with `state.key`. Without `state.url`, nothing changes.
+- **Files are judged before they replace the old ones** ([spec](.specs/sidera-safe-changes.md)): `validate = ["visudo", "-cf", "{}"]` in `file.content`, `copy`, `line`, `block` and `replace`. If the program refuses the new file, the old one stays.
+- **`h.as_user("root")`** ([spec](.specs/sidera-conveniences.md)): the same host, whose operations run as that user, instead of `_become` on every call. Host sets have it too.
+- **Templates in files, with functions**: `template.render(src = "templates/app.conf.tmpl", ...)`, and `default`, `join`, `indent`, `toYaml`, `shquote` and others, with the names and the order of arguments of Sprig.
+- **`@std//net.star`, `@std//version.star` and `@std//path.star`**: networks and addresses, versions that software reports, and paths.
+- **`file.attrs(recurse = True)`** sets the modes and the owner of a tree, safely against an account that swaps directories for links meanwhile.
+- **`pkg.package(names = [...])`** installs or removes several packages in one transaction; **`service.service(masked = True)`** masks a systemd unit; `facts.gather` gives the `options` of each mount.
+- **Fleet plugins may name jump hosts and secrets**: a host's `password` and `become_password` as references, and only those that `sources.NAME.secrets` in `sidera.yaml` allows.
+- **Fixed**: scripts with CRLF line endings, from a checkout on Windows, reach the host with LF. Removing a user's home on Alpine is safe against that user. `mode` on a setgid directory settles, where every run reported a change. `course preflight` and the run check the tools of `cmd.run` when `argv` is a tuple.
+
+Before upgrading:
+
+- Nothing to change in courses. To resume runs, sidera needs a PostgreSQL that it can reach, and makes its tables there.
+- A fleet plugin whose source has a setting of its own named `secrets` is refused: the name is sidera's now. None of the published plugins has one.
 
 New in 0.13.2:
 
@@ -220,9 +237,9 @@ Known limits:
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
 - `re` has no backreferences or lookaround (RE2), and `re.sub` takes no function. A style applies to a whole message.
-- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.3.0). Fleet plugins cannot set jump hosts or passwords (B-9).
-- `file.attrs` has no `recurse` yet (B-14); there is no operation for debconf answers (a `debian` plugin is the plan): `cmd.ensure` with `secret_env` sets them meanwhile.
-- On Alpine, changing an existing user needs the `shadow` package (B-15); removing a user with `remove_home = True` may not be safe against another account that races it (B-29).
+- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.3.0).
+- There is no operation for debconf answers (a `debian` plugin is the plan): `cmd.ensure` with `secret_env` sets them meanwhile.
+- On Alpine, changing an existing user needs the `shadow` package (B-15).
 - Targets are tested on Debian, Ubuntu, AlmaLinux, Rocky Linux, Alpine, openSUSE and Arch Linux, and on FreeBSD, OpenBSD and NetBSD (amd64). NetBSD cannot take a user out of a group. On those three, `state = "latest"` has not been tested on an outdated package.
 - As root, file operations refuse directories that another account can change, such as a home directory: use `_become = "user"` there.
 
