@@ -83,7 +83,7 @@ func Child(in io.Reader, out io.Writer) error {
 		}
 		return enc.Encode(line{Course: b, End: &end{State: store.Succeeded}})
 	}
-	e := s.run(ctx, func(e engine.Event) error {
+	e := s.run(ctx, func(_ context.Context, e engine.Event) error {
 		b, err := json.Marshal(e)
 		if err != nil {
 			return err
@@ -108,7 +108,7 @@ func describe(ctx context.Context, q *store.Question) ([]byte, error) {
 }
 
 // run runs the job and turns the result into the state of the run.
-func (s *spec) run(ctx context.Context, events func(engine.Event) error) end {
+func (s *spec) run(ctx context.Context, events func(context.Context, engine.Event) error) end {
 	r, err := s.start(ctx, events)
 	out := end{State: store.Succeeded}
 	if r != nil {
@@ -136,10 +136,15 @@ func (s *spec) run(ctx context.Context, events func(engine.Event) error) end {
 	return out
 }
 
+// untimed is the EventTimeout of a run: its worker reads the events as fast as
+// the database takes them, and a run whose events are lost is worse than one
+// that waits.
+const untimed = -1
+
 // start runs the course, or resumes it. A run may be asked to resume before
 // it ever began: then it starts. One that another process still holds is
 // waited for, as a worker that was lost may take a while to let go.
-func (s *spec) start(ctx context.Context, events func(engine.Event) error) (*engine.Result, error) {
+func (s *spec) start(ctx context.Context, events func(context.Context, engine.Event) error) (*engine.Result, error) {
 	j := s.Job
 	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key}
 	p, err := engine.Open(j.Directory, o)
@@ -148,7 +153,7 @@ func (s *spec) start(ctx context.Context, events func(engine.Event) error) (*eng
 	}
 	agent := os.Getenv("SSH_AUTH_SOCK")
 	if j.Resume && j.Mode == store.Apply {
-		r := engine.Resume{RunID: j.RunID, RerunInFlight: j.Rerun, Params: j.Params, Dir: s.Dir, SSHAgent: agent, Events: events}
+		r := engine.Resume{RunID: j.RunID, RerunInFlight: j.Rerun, Params: j.Params, Dir: s.Dir, SSHAgent: agent, Events: events, EventTimeout: untimed}
 		for until := time.Now().Add(busy); ; {
 			res, err := p.Resume(ctx, r)
 			switch {
@@ -163,7 +168,7 @@ func (s *spec) start(ctx context.Context, events func(engine.Event) error) (*eng
 	}
 	r := engine.Run{
 		ID: j.RunID, File: filepath.Join(j.Directory, filepath.FromSlash(j.Course.File)), Entry: j.Course.Entry, Mode: engine.Apply, Params: j.Params,
-		Fleet: []string{s.fleet()}, Limit: j.Course.Limit, Dir: s.Dir, SSHAgent: agent, Events: events,
+		Fleet: []string{s.fleet()}, Limit: j.Course.Limit, Dir: s.Dir, SSHAgent: agent, Events: events, EventTimeout: untimed,
 	}
 	if j.Mode == store.Simulate {
 		r.Mode = engine.Simulate

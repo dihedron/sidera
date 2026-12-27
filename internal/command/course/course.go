@@ -169,22 +169,26 @@ func (c *Apply) Execute([]string) error {
 	if err != nil {
 		return exit(err)
 	}
-	return follow(c.Output, c.Detailed, c.Dir, c.State, func(ctx context.Context, events func(engine.Event) error) (*engine.Result, error) {
-		r.Events = events
+	return follow(c.Output, c.Detailed, c.Dir, c.State, func(ctx context.Context, events func(context.Context, engine.Event) error) (*engine.Result, error) {
+		r.Events, r.EventTimeout = events, untimed
 		return p.Run(ctx, r)
 	})
 }
 
+// untimed is the EventTimeout of the output: a terminal that is paused, or a
+// pager, holds it up for as long as its reader likes.
+const untimed = -1
+
 // follow shows a run as it goes, and turns what became of it into an exit
 // status. Ctrl-C and SIGTERM stop the run.
-func follow(rendering string, detailed bool, dir, state string, run func(context.Context, func(engine.Event) error) (*engine.Result, error)) error {
+func follow(rendering string, detailed bool, dir, state string, run func(context.Context, func(context.Context, engine.Event) error) (*engine.Result, error)) error {
 	sink, err := output.New(rendering, Stdout)
 	if err != nil {
 		return usage(err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	r, err := run(ctx, sink.Write)
+	r, err := run(ctx, func(_ context.Context, e engine.Event) error { return sink.Write(e) })
 	if cerr := sink.Close(); err == nil && cerr != nil {
 		return cerr
 	}

@@ -14,6 +14,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,7 +79,7 @@ func TestTwoAtOnce(t *testing.T) {
 			r, err := p.Run(t.Context(), Run{
 				File: filepath.Join(p.Root(), "main.star"), Params: map[string]string{"who": who, "times": "20"}, Dir: dir,
 				Fleet:  []string{filepath.Join(p.Root(), who+".star")},
-				Events: func(e Event) error { fmt.Fprintln(&seen, e.RunID, e.Type, e.Attrs); return nil },
+				Events: func(_ context.Context, e Event) error { fmt.Fprintln(&seen, e.RunID, e.Type, e.Attrs); return nil },
 			})
 			if err != nil {
 				t.Error(err)
@@ -150,7 +151,7 @@ func TestRunEnds(t *testing.T) {
 func TestEventsRefused(t *testing.T) {
 	p := open(t)
 	n := 0
-	r, err := p.Run(t.Context(), Run{File: filepath.Join(p.Root(), "main.star"), Params: map[string]string{"who": "x"}, Events: func(Event) error { n++; return errors.New("full") }})
+	r, err := p.Run(t.Context(), Run{File: filepath.Join(p.Root(), "main.star"), Params: map[string]string{"who": "x"}, Events: func(context.Context, Event) error { n++; return errors.New("full") }})
 	if n != 1 || r == nil || r.Value != "x 2" || kindOf(err) != Failed || !strings.Contains(err.Error(), "full") {
 		t.Errorf("%d events, %+v, %v", n, r, err)
 	}
@@ -274,8 +275,8 @@ func TestResume(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	ends := func(on string) func(Event) error {
-		return func(e Event) error {
+	ends := func(on string) func(context.Context, Event) error {
+		return func(_ context.Context, e Event) error {
 			if e.Type == event.OpEnd && e.Attrs["op"] == on {
 				cancel()
 			}
@@ -290,7 +291,7 @@ func TestResume(t *testing.T) {
 		t.Errorf("another parameter: %v", err)
 	}
 	replayed := 0
-	again, err := p.Resume(t.Context(), Resume{RunID: r.RunID, Events: func(e Event) error {
+	again, err := p.Resume(t.Context(), Resume{RunID: r.RunID, Events: func(_ context.Context, e Event) error {
 		if e.Attrs["replayed"] == true {
 			replayed++
 		}
@@ -385,7 +386,7 @@ func TestEventsInTheirOwnGoroutine(t *testing.T) {
 	ended := make(chan struct{})
 	var seqs []uint64
 	r := Run{File: filepath.Join(p.Root(), "main.star"), Params: map[string]string{"who": "x"}, Logbook: &ends{ended: ended}}
-	r.Events = func(e Event) error {
+	r.Events = func(_ context.Context, e Event) error {
 		if e.Type == RunStart {
 			select {
 			case <-ended:
@@ -407,6 +408,44 @@ func TestEventsInTheirOwnGoroutine(t *testing.T) {
 	if len(seqs) < 5 {
 		t.Errorf("events are missing: %v", seqs)
 	}
+}
+
+// A handler that never returns, or gives up when its context ends, does not
+// hold the run: it gets no more events, and the run says so at its end.
+func TestEventTimeout(t *testing.T) {
+	p := open(t)
+	never := make(chan struct{})
+	defer close(never)
+	for name, wait := range map[string]func(context.Context) error{
+		"ignores its context": func(context.Context) error { <-never; return nil },
+		"heeds its context":   func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() },
+	} {
+		var calls atomic.Int32
+		m := &memory{files: map[string]string{}}
+		res, err := p.Run(t.Context(), Run{File: filepath.Join(p.Root(), "main.star"), Params: map[string]string{"who": "x"}, Logbook: m,
+			EventTimeout: 20 * time.Millisecond, Events: func(ctx context.Context, _ Event) error { calls.Add(1); return wait(ctx) }})
+		if kindOf(err) != Failed || !errors.Is(err, context.DeadlineExceeded) || res == nil || res.Value == nil {
+			t.Errorf("%s: %+v, %v", name, res, err)
+		}
+		if n := calls.Load(); n != 1 {
+			t.Errorf("%s: %d calls", name, n)
+		}
+		if n := len(m.types); n == 0 || m.types[n-1] != string(RunEnd) {
+			t.Errorf("%s: the logbook lacks events: %v", name, m.types)
+		}
+	}
+	// no limit, and a run that is cancelled: the handler's context goes on
+	h := handle(cancelled(), -1, func(ctx context.Context, _ Event) error { time.Sleep(30 * time.Millisecond); return ctx.Err() })
+	_ = h.Write(Event{})
+	if err := h.Close(); err != nil {
+		t.Error(err)
+	}
+}
+
+func cancelled() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
 }
 
 // ends is a logbook that says when the last event of a run is written.

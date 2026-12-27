@@ -35,7 +35,7 @@ r, err := p.Run(ctx, engine.Run{
 	Params: map[string]string{"release": "1.4"},
 	Fleet:  []string{"fleet.json"}, // files or plugins; empty for the project's own
 	Limit:  "group:web",
-	Events: func(e engine.Event) error { … },
+	Events: func(ctx context.Context, e engine.Event) error { … },
 })
 r.Value; r.Changed // the value of main, how many operations changed something
 
@@ -46,6 +46,7 @@ r, err = p.Resume(ctx, engine.Resume{RunID: id, RerunInFlight: true})
 - **No state of the process:** no signals and no standard output. Relative paths are those of the process, and so is the environment that `env:NAME` references read, as a secret's reference has no other place to come from. Several runs can go on at once in a process.
 - **To cancel is to end the context.** A durable run can then be resumed. A run cancelled while it is prepared is `aborted`, not `usage`.
 - **Events** are those of the logbook, already redacted, in order, with exported names for their types. The function is called in one goroutine for each run: one for each event would lose the order. Up to 1024 events wait for it, then the run does, since dropping them would hide what happened. The run returns after the last call. The logbook is written in step with the run, not through this queue. After an error of the function it gets no more of them; the run goes on, as with a full disk, and returns the error at its end.
+- **A call for an event has a time limit**, `EventTimeout`: 30 seconds unless the program says otherwise, none if it is negative. (Approved 2026-12-27.) Without one, a function that never returns holds the run for ever, at its end or when the queue is full. When the time is over the context of the call ends, and the run treats it as an error of the function. As Go cannot stop a function, one that ignores its context is left behind, and is not called again: two calls at once would lose the order. The limit is in seconds, as the queue takes up short delays and a commit in a database can take a while. The context does not end when the run is cancelled, since the last events are still to come. The command line and `sidera serve` set no limit: a terminal may be paused, and a lost event is worse than a run that waits.
 - **The version** of the engine, which `REQUIRES`, the plugins and `resume` compare, is that of the module in a program that is not `sidera`. A local copy (`replace`) has none, as with `go build`.
 - **The logbook** is an interface, `Logbook`: write an event, store a snapshot, close. The files of `.sidera/runs` are used when a program gives none.
 - **A fleet as data** is a source whose name ends in `.json`: hosts and groups with the arguments of `host()` and `group()`. It is read strictly (unknown and repeated names are errors, sizes as for a fleet file) and never evaluated. A password that is not a reference is refused, and the error does not repeat it. Among variables, `{"$secret": "REFERENCE"}` is a secret. A resumed run finds the file where it was, as with the other kinds.

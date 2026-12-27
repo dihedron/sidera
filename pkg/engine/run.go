@@ -63,7 +63,15 @@ type Run struct {
 	// its own: a slow one holds up the run only when 1024 events wait for it.
 	// Run returns after its last call. After an error it gets no more; the
 	// run goes on, and returns the error at its end.
-	Events func(Event) error
+	//
+	// A call that outlives EventTimeout counts as an error. Its context ends
+	// then, and only then: not when the run is cancelled, which has events to
+	// tell of still. A call that ignores its context is left behind, and may
+	// go on after Run has returned.
+	Events func(context.Context, Event) error
+	// EventTimeout is how long one call of Events may take; 0 for
+	// DefaultEventTimeout, negative for no limit.
+	EventTimeout time.Duration
 }
 
 // Logbook keeps the record of a run, for a program that does not want files.
@@ -183,7 +191,7 @@ func (r *running) start(ctx context.Context, files func(dir, runID string) (*log
 	res := &Result{RunID: r.id}
 	sinks := []event.Sink{rec, sink(res.count)}
 	if r.spec.Events != nil {
-		sinks = append(sinks, handle(r.spec.Events))
+		sinks = append(sinks, handle(ctx, r.spec.EventTimeout, r.spec.Events))
 	}
 	bus := event.NewBus(r.id, red, time.Now, sinks...)
 	begin := map[string]any{

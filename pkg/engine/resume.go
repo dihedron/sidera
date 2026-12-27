@@ -173,11 +173,12 @@ type Resume struct {
 	RerunInFlight bool
 	// Params are the masked parameters of the run, which the database does not
 	// hold. Another may be there only with the value that it had.
-	Params   map[string]string
-	Logbook  Logbook // these as in Run
-	Dir      string
-	SSHAgent string
-	Events   func(Event) error
+	Params       map[string]string
+	Logbook      Logbook // these as in Run
+	Dir          string
+	SSHAgent     string
+	Events       func(context.Context, Event) error
+	EventTimeout time.Duration
 }
 
 // Resume goes on with a run of the project, on this controller or on another.
@@ -223,7 +224,7 @@ func (p *Project) Resume(ctx context.Context, o Resume) (*Result, error) {
 		Project: &again, cfg: cfg, id: o.RunID, now: h.Now, secret: h.Secret, database: &database, resumed: &resumed{store: store, head: h},
 		spec: Run{
 			File: filepath.Join(p.root, filepath.FromSlash(h.Course)), Entry: h.Entry, Mode: Apply, Params: params, Limit: h.Limit,
-			AcceptNewHostKeys: h.AcceptNew, NoLease: h.NoLease, Logbook: o.Logbook, Dir: o.Dir, SSHAgent: o.SSHAgent, Events: o.Events,
+			AcceptNewHostKeys: h.AcceptNew, NoLease: h.NoLease, Logbook: o.Logbook, Dir: o.Dir, SSHAgent: o.SSHAgent, Events: o.Events, EventTimeout: o.EventTimeout,
 		},
 	}
 	r.defaults()
