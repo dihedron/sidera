@@ -56,8 +56,10 @@ type Run struct {
 	// it fetches from hosts; empty for .sidera/runs in the project.
 	Dir      string
 	SSHAgent string // the socket of an agent, if one is to be used
-	// Events receives each event in order, one at a time. After an error it
-	// gets no more; the run goes on, and returns the error at its end.
+	// Events receives each event in order, one at a time, in a goroutine of
+	// its own: a slow one holds up the run only when 1024 events wait for it.
+	// Run returns after its last call. After an error it gets no more; the
+	// run goes on, and returns the error at its end.
 	Events func(Event) error
 }
 
@@ -166,7 +168,7 @@ func (r *running) start(ctx context.Context, files func(dir, runID string) (*log
 	res := &Result{RunID: r.id}
 	sinks := []event.Sink{rec, sink(res.count)}
 	if r.spec.Events != nil {
-		sinks = append(sinks, sink(r.spec.Events))
+		sinks = append(sinks, handle(r.spec.Events))
 	}
 	bus := event.NewBus(r.id, red, time.Now, sinks...)
 	begin := map[string]any{

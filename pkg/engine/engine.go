@@ -22,7 +22,6 @@ import (
 
 	"github.com/dihedron/sidera/internal/config"
 	"github.com/dihedron/sidera/internal/durability/dbos"
-	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/exitcode"
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/plugin"
@@ -172,10 +171,6 @@ func ranges(of map[string]semver.Range) map[string]string {
 	}
 	return out
 }
-
-// Event is an entry of the stream of a run, with its secrets masked. Its
-// attributes belong to the run: do not change them.
-type Event = event.Event
 
 // Kind says what became of a run that did not succeed.
 type Kind string
