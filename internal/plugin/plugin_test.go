@@ -292,7 +292,7 @@ func TestRefused(t *testing.T) {
 	}
 	// not while a module loads
 	_, _, err := run(t, nil, "x = demo.keypair()\ndef main(ctx):\n    pass\n")
-	if err == nil || !strings.Contains(err.Error(), "only available while the course applys") {
+	if err == nil || !strings.Contains(err.Error(), "only available while a course is applied") {
 		t.Errorf("at load time: %v", err)
 	}
 }

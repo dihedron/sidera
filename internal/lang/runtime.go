@@ -239,7 +239,7 @@ func taskOf(thr *starlark.Thread) (*sched.Task, context.Context, error) {
 	tk, _ := thr.Local(localTask).(*sched.Task)
 	ctx, _ := thr.Local(localContext).(context.Context)
 	if tk == nil || ctx == nil {
-		return nil, nil, errors.New("only available while the course applys, not when a module loads")
+		return nil, nil, errors.New("only available while a course is applied, not when a module loads")
 	}
 	return tk, ctx, nil
 }

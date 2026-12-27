@@ -400,10 +400,16 @@ func (e Env) keepCA(in caIn, write bool) (p sdk.Plan[certificateOut], err error)
 		}
 		why = "its certificate again, for the same key: the last one ends on " + have.NotAfter.UTC().Format(time.DateOnly)
 	}
-	c, text, err := sign(&x509.Certificate{
+	ca := &x509.Certificate{
 		Subject: pkix.Name{CommonName: in.Name}, BasicConstraintsValid: true, IsCA: true, MaxPathLenZero: true,
 		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
-	}, nil, key.Public(), key, now, in.Days)
+	}
+	if have != nil {
+		// The certificates that it signed name it by these two, byte for byte, and
+		// other programs than Go encode and compute them in other ways.
+		ca.RawSubject, ca.SubjectKeyId = have.RawSubject, have.SubjectKeyId
+	}
+	c, text, err := sign(ca, nil, key.Public(), key, now, in.Days)
 	if err != nil {
 		return p, sdk.Errorf("local_file", "%s.crt: %v", dest, err)
 	}
