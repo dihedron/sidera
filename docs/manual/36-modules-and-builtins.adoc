@@ -88,6 +88,8 @@ What a module runs is read from its scripts, without a host:
 * The run checks the same on the values it has, before anything reaches a host: a script or a package name the course computes fails with `undeclared`.
 * On each host, before the first operation of a module there, the run looks for that module's `required` tools, as the login user; a missing one fails the operation with `missing_tool`, naming the module, the host and the tools, and in `course simulate` and `course preflight` it is a warning. Tools a module uses on some hosts only belong in `optional`: they are not looked for.
 
+Scripts given with `src` are sent with LF line endings. A checkout on Windows may have ended the lines with CRLF, on which `sh` fails: preflight warns about such a file, and the line `*.sh text eol=lf` in `.gitattributes` prevents it.
+
 A module learns which optional tools a host has with `facts.tools`, and picks its way:
 
 [source,python]

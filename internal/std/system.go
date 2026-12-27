@@ -130,7 +130,7 @@ func userScript(in userIn) (s sdk.Script, err error) {
 		return s, invalid("password_hash: it is not a hash of /etc/shadow, such as $6$...")
 	}
 	return sdk.Script{
-		Name: "user", Text: text("user"), Stdin: []byte(string(in.Password) + "\n"),
+		Name: "user", Text: text("keep_out", "user"), Stdin: []byte(string(in.Password) + "\n"),
 		Args: []string{in.Name, in.State, uid, in.Group, groups, flag(in.Append), in.Shell, string(in.Home), in.Comment,
 			flag(in.System), flag(in.CreateHome), flag(in.RemoveHome)},
 	}, nil

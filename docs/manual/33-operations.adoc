@@ -82,6 +82,20 @@ A call returns a `Result`:
 | The host it ran on, and the operation's name.
 |===
 
+=== Files that are judged first
+
+A mistake in some files locks everybody out of a host. `file.content`, `file.copy`, `file.line`, `file.block` and `file.replace` take `validate`, a program that judges the new file before it takes the place of the old one:
+
+[source,python]
+----
+file.content(h, path = "/etc/sudoers.d/deploy", data = rules, mode = "0440",
+             validate = ["visudo", "-cf", "{}"], _become = True)
+----
+
+`{}` stands for the path of the new file, in one of the arguments; no shell runs it. With any status but 0, the operation fails with `invalid_content` and the old file stays. The program runs only when the content changes, and not in a simulation, whose diff names it.
+
+The program sees that one file, in the directory of the old one, under a name that starts with `.sr.`. So this does not suit a file that is only a part of a configuration, such as a site of nginx, nor a program that wants a certain name, such as `systemd-analyze verify`: check those with `cmd.query` after the change.
+
 === Types
 
 The arguments and outputs of operations are records with typed fields: `bool`, `int`, `float`, `string`, `bytes`, `list[T]`, `map[string,T]`, `+enum{...}+`, `+record{...}+`, `optional[T]`, `secret`, `path` (a path on the host) and `duration` (`"30s"`). An `int` is taken where a `float` is asked, and a string where a `duration` or a `path` is; nothing else is converted. A default comes from the schema only, never from the fleet or the environment. An answer of a plugin that does not match its own schema fails the call with the error kind `plugin_contract`.

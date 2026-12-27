@@ -244,6 +244,27 @@ func TestLintSources(t *testing.T) {
 	}
 }
 
+// Scripts with the line endings of Windows run, with a warning.
+func TestLintCRLF(t *testing.T) {
+	fs := files()
+	fs["main.star"] = testFile("crlf.star")
+	fs["lf.sh"], fs["crlf.sh"] = "true\n", "true\r\n"
+	dir := project(t, fs)
+	capture(t)
+	var warned bytes.Buffer
+	old := Stderr
+	Stderr = &warned
+	defer func() { Stderr = old }()
+	c := &Preflight{}
+	c.Args.Course = filepath.Join(dir, "main.star")
+	if err := c.Execute(nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := warned.String(), "\nwarning: main.star:9:21: \"crlf.sh\" has CRLF line endings, which sidera sends as LF; \"*.sh text eol=lf\" in .gitattributes prevents them\n"; !strings.HasSuffix(got, want) || strings.Count(got, "CRLF") != 1 {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // Lint finds a misspelled argument without running anything (M9).
 func TestLintCalls(t *testing.T) {
 	fs := files()

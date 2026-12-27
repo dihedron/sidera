@@ -68,6 +68,37 @@ add() {
 		return 1
 	fi
 }
+# own_home sets path to the home, if it is one that goes with the user.
+own_home() {
+	path=$(field 6)
+	while [ "${path%/}" != "$path" ]; do path=${path%/}; done
+	why=
+	if [ ! -e "$path" ] && [ ! -L "$path" ]; then
+		path=
+		return
+	fi
+	case $path in
+	*/./* | */../* | *//* | */. | */..) why="is not a plain path" ;;
+	/*/*) ;;
+	*) why="is a directory of the system" ;;
+	esac
+	if [ -n "$why" ]; then
+		:
+	elif [ -L "$path" ] || [ ! -d "$path" ]; then
+		why="is not a directory"
+	else
+		owner=$(sr_stat "$path" | cut -d ' ' -f 2)
+		if [ "$owner" != "$(field 3)" ]; then
+			why="does not belong to the user"
+		elif cut -d ' ' -f 2 /proc/mounts 2>/dev/null | grep -qxF -- "$path"; then
+			why="is a file system of its own"
+		fi
+	fi
+	if [ -n "$why" ]; then
+		sr_warn "the home $(field 6) stays: it $why"
+		path=
+	fi
+}
 remove() {
 	set --
 	if [ "$os" = FreeBSD ]; then
@@ -77,8 +108,18 @@ remove() {
 		[ "$remove_home" = 0 ] || set -- -r
 		userdel "$@" -- "$name"
 	else
-		[ "$remove_home" = 0 ] || set -- --remove-home
-		deluser "$@" "$name"
+		# --remove-home of BusyBox follows a directory that the user swaps for
+		# a link meanwhile
+		path=
+		if [ "$remove_home" = 1 ]; then
+			own_home
+			[ -z "$path" ] || sr_trusted_parent "$path" "" new
+		fi
+		deluser "$name" || return
+		if [ -n "$path" ]; then
+			keep_out
+			rm -rf -- "$path"
+		fi
 	fi
 }
 set_field() { if [ "$os" = FreeBSD ]; then pw usermod -n "$name" "$1" "$2"; else usermod "$1" "$2" -- "$name"; fi; }

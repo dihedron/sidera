@@ -39,6 +39,9 @@ An operation that fails says why with an error kind, in the output, in its `op.e
 | `concurrent_modification`
 | Something else changed the file while the operation worked on it, or its checksum is not the one the course expected. Find what else writes it, then run again.
 
+| `invalid_content`
+| The program that `validate` names refused the new content of a file, or changed it. The old file is as it was. The error holds what the program said, unless the content is secret.
+
 | `timeout`
 | The operation ran past its deadline (`_timeout`, else `--op-timeout`), or what it waited for did not happen. What it did is not known: check the host, then run again, or give it more time.
 

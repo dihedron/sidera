@@ -53,12 +53,7 @@ func TestStd(t *testing.T) {
 // TestAbsentRace removes a directory of an account that keeps putting links to a
 // directory of root in it: what root has there must survive.
 func TestAbsentRace(t *testing.T) {
-	race := filepath.Join(t.TempDir(), "race")
-	build := exec.Command("go", "build", "-o", race, "./testdata/race")
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
+	race := buildRace(t)
 	p := std.Plugin(std.Env{Version: "1.0.0", Root: t.TempDir(), RunDir: t.TempDir()})
 	for _, family := range []string{"debian", "alma", "alpine"} {
 		t.Run(family, func(t *testing.T) {
@@ -83,6 +78,67 @@ func TestAbsentRace(t *testing.T) {
 				in("pkill race; rm -rf /theirs /links")
 			}
 		})
+	}
+}
+
+func buildRace(t *testing.T) string {
+	t.Helper()
+	race := filepath.Join(t.TempDir(), "race")
+	build := exec.Command("go", "build", "-o", race, "./testdata/race")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return race
+}
+
+// The same race, in the home of a user that BusyBox removes; and the homes
+// that stay, as they are not the user's own.
+func TestHomeRemoval(t *testing.T) {
+	race := buildRace(t)
+	p := std.Plugin(std.Env{Version: "1.0.0", Root: t.TempDir(), RunDir: t.TempDir()})
+	docker(t, "build", "-q", "-t", "sidera-lab-init-alpine", "-f", "testdata/init-alpine.Dockerfile", "testdata")
+	id := docker(t, "run", "-d", "--rm", "--label", "sidera-lab", "--entrypoint", "sleep", "sidera-lab-init-alpine", "600")
+	defer func() { _ = exec.Command("docker", "rm", "-f", id).Run() }()
+	in := func(script string) string { return docker(t, "exec", id, "sh", "-c", script) }
+	remove := func(name string) error {
+		_, err := evaluate(t, p, sdktest.Shell{Argv: []string{"docker", "exec", "-i", id}}, t.TempDir(), `user.user(h, name = "`+name+`", state = "absent", remove_home = True)`)
+		return err
+	}
+	if in("command -v userdel || echo none") != "none" {
+		t.Fatal("the image has userdel: this tests deluser")
+	}
+	docker(t, "cp", race, id+":/race")
+	in("chmod 755 /race; mkdir /victim; i=0; while [ $i -lt 200 ]; do : >/victim/$i; i=$((i+1)); done")
+	for round := range 10 {
+		in("adduser -D mallory && mkdir /home/mallory/tree /links && chown mallory /home/mallory/tree /links")
+		docker(t, "exec", "-d", "-u", "mallory", id, "sh", "-c", "/race /home/mallory/tree /links /victim >/links/out 2>&1")
+		in("for i in $(seq 100); do grep -q ready /links/out && exit 0; sleep 0.1; done; cat /links/out; exit 1")
+		err := remove("mallory")
+		if left := in("ls /victim | wc -l"); left != "200" {
+			t.Fatalf("round %d: %s of 200 files left, %v", round, left, err)
+		}
+		if err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		if in("test ! -e /home/mallory && ! getent passwd mallory && echo gone") != "gone" {
+			t.Fatalf("round %d: the user or the home is still there", round)
+		}
+		in("pkill race; rm -rf /links")
+	}
+
+	in("mkdir -p /srv/shared /data && touch /srv/shared/x /data/x")
+	for name, home := range map[string]string{"top": "/data", "theirs": "/srv/shared", "slash": "/data/", "none": "/srv/none"} {
+		in("adduser -D -H -h " + home + " " + name)
+		if err := remove(name); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if in("getent passwd "+name+" >/dev/null || echo gone") != "gone" {
+			t.Errorf("%s is still there", name)
+		}
+	}
+	if got := in("ls /data/x /srv/shared/x | wc -l"); got != "2" {
+		t.Errorf("a home that is not the user's own was removed")
 	}
 }
 
@@ -196,6 +252,7 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 		{`file.absent(h, path = "/w/d", recurse = True)`, `[ ! -e /w/d ] && echo ok`},
 		{`file.line(h, path = "/w/a", line = "2", match = "^two")`, `[ "$(tail -n 1 /w/a)" = 2 ] && echo ok`},
 		{`file.block(h, path = "/w/a", block = "x\ny")`, `[ "$(wc -l </w/a)" -eq 6 ] && echo ok`},
+		{`file.content(h, path = "/w/v", data = "true\n", validate = ["sh", "-n", "{}"])`, `[ "$(cat /w/v)" = true ] && echo ok`},
 		{`file.replace(h, path = "/w/a", regex = "^one$", repl = "1")`, `[ "$(stat -c '%U %a' /w/a)$(head -n 1 /w/a)" = "nobody 6401" ] && echo ok`},
 		{`file.fetch(h, path = "/w/a", dest = "` + family + `")`, `echo ok`},
 		{`file.unpack(h, src = "a.tar.gz", dest = "/w/opt", creates = "/w/opt/bin/app", strip = 1)`, `[ "$(/bin/cat /w/opt/bin/app)" = hi ] && echo ok`},
@@ -248,6 +305,7 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 			}
 		})
 	}
+	judged(t, f, target, in)
 	in("rm -rf /w")
 	if left := in("ls -A /tmp | grep sr || true"); left != "" {
 		t.Errorf("left behind: %s", left)
@@ -258,6 +316,28 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 	}
 	if family == "alpine" {
 		unchanged(t, f, target, in)
+	}
+}
+
+// judged gives broken files to the programs that judge them on this host.
+func judged(t *testing.T, f *fixture, target sdktest.Target, in func(string) string) {
+	t.Helper()
+	in("echo old >/w/judged")
+	for tool, argv := range map[string]string{
+		"sh":             `["sh", "-n", "{}"]`,
+		"visudo":         `["visudo", "-cf", "{}"]`,
+		"/usr/sbin/sshd": `["/usr/sbin/sshd", "-t", "-f", "{}"]`,
+	} {
+		if in("command -v "+tool+" || true") == "" {
+			continue
+		}
+		_, err := evaluate(t, f.std, target, f.root, `file.content(h, path = "/w/judged", data = "if (\n", validate = `+argv+`)`)
+		if err == nil || !strings.Contains(err.Error(), "refuses the new content") {
+			t.Errorf("%s: %v", tool, err)
+		}
+	}
+	if got := in("cat /w/judged; ls -A /w | grep '^.sr' || true"); got != "old" {
+		t.Errorf("a refused file: %q", got)
 	}
 }
 

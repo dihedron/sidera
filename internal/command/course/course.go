@@ -474,6 +474,9 @@ func (c *Preflight) Execute([]string) error {
 		return usage(err)
 	}
 	var b strings.Builder
+	for _, msg := range p.Warnings {
+		warn(msg)
+	}
 	fmt.Fprintf(&b, "%s:%s: ok\n", p.Label, p.Entry)
 	mods := l.Modules()
 	sort.Strings(mods)

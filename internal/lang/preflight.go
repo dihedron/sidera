@@ -1,6 +1,7 @@
 package lang
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"math/big"
@@ -35,6 +36,7 @@ type checker struct {
 	git     bool                                   // the module comes from Git
 	tools   *Tools                                 // the module's TOOLS
 	checked bool                                   // the module answers for its TOOLS
+	warn    func(string)                           // what does not stop a run
 }
 
 // checkModule reports what is wrong with a module, in the order of its lines.
@@ -256,6 +258,11 @@ func (c checker) call(space string, name *syntax.Ident, call *syntax.CallExpr) [
 		}
 		if s, ok := v.(starlark.String); ok && slices.Contains(o.files, k) {
 			c.file(add, at, k, string(s))
+			if strings.HasPrefix(o.Name(), "cmd.") && !filepath.IsAbs(string(s)) {
+				if b, err := readScript(c.dir, string(s)); err == nil && bytes.Contains(b, []byte("\r\n")) {
+					c.warn(fmt.Sprintf("%s: %s has CRLF line endings, which sidera sends as LF; \"*.sh text eol=lf\" in .gitattributes prevents them", at, s))
+				}
+			}
 		}
 	}
 	if c.checked && toolsChecked(o.Name()) {
