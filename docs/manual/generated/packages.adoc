@@ -14,13 +14,13 @@
 | Package config is the config object of the command line (spec §13): sidera config show, the settings in force and where each comes from.
 
 | `internal/command/course`
-| Package course is the course object of the command line (spec §13): sidera course apply \| simulate \| preflight \| test.
+| Package course is the course object of the command line (spec §13): sidera course apply \| resume \| simulate \| preflight \| test.
 
 | `internal/command/fleet`
 | Package fleet is the fleet object of the command line: sidera fleet show [HOST], with the merged variables of each host and the origin of each (spec §5).
 
 | `internal/command/logbook`
-| Package logbook is the logbook object of the command line: sidera logbook list \| show \| diff, over the run records of spec §11.
+| Package logbook is the logbook object of the command line: sidera logbook list \| show \| diff \| discard, over the run records of spec §11.
 
 | `internal/command/module`
 | Package module is the module object of the command line (.specs/sidera-git-modules.md §6): sidera module lock \| vendor \| list \| show.
@@ -30,6 +30,9 @@
 
 | `internal/command/plugin`
 | Package plugin is the plugin object of the command line (spec §9, §13): sidera plugin install \| lock \| list.
+
+| `internal/command/state`
+| Package state reads where the commands record runs: state.* of sidera.yaml and `--state` (.specs/sidera-durability.md §5).
 
 | `internal/command/version`
 | Package version is the command that prints sidera's version, in one line or in full, and with -u asks GitHub whether a newer release exists.
@@ -42,6 +45,9 @@
 
 | `internal/durability/dbos`
 | Package dbos records runs in PostgreSQL with DBOS Transact, so that a run that stopped can go on (.specs/sidera-durability.md).
+
+| `internal/durability/dbos/dbostest`
+| Package dbostest gives the tests a PostgreSQL in a container.
 
 | `internal/durability/durabilitytest`
 | Package durabilitytest has a Durability that records in memory, for tests of what a resumed run does.

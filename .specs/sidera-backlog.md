@@ -4,7 +4,7 @@ Work agreed for after v1. Each item names the spec section that describes it.
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
-| B-1 | Durable execution on PostgreSQL: the `dbos` implementation of `Durability`, `course resume` | §12 | Same interface as v1. Request masked parameters again and resolve references afresh (§12). SQLite was dropped on 2026-12-27: whoever wants to resume runs has a PostgreSQL. It takes in B-2. Design: `sidera-durability.md`, approved |
+| B-1 | Durable execution on PostgreSQL: the lab and chaos runs that are left (`sidera-durability.md` §9, step 3) | §12 | Same interface as v1. Request masked parameters again and resolve references afresh (§12). SQLite was dropped on 2026-12-27: whoever wants to resume runs has a PostgreSQL. It took in B-2. Design: `sidera-durability.md`; the commands are done |
 | B-3 | Workload identity with SPIFFE/SPIRE | §15 | Proposal; decide the open question in §14 first |
 | B-4 | Windows targets over WinRM | §1 (non-goals) | Transport abstraction leaves room for it |
 | B-5 | Trademark check of the name "Sidera" | §14 | Before any public release |

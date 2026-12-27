@@ -792,7 +792,7 @@ The redactor masks resolved secret bytes, any schema field typed `secret`, and f
 
 Write fleet and parameter snapshots at run exit, including handled failures, using all secrets registered during execution. An interrupted process can leave no snapshots. These files are diagnostics. Resume must request masked inputs again and resolve secret references afresh. Use sensitive parameter names or secret references from the start because earlier events cannot be retroactively masked.
 
-*Scope: v1 implements the first tier only, with no state store and no resume. PostgreSQL comes later, behind the same interface, without changes to courses or to the rest of the engine; `sidera-durability.md` has its design in full.*
+*`sidera-durability.md` has the design of the PostgreSQL tier in full.*
 
 Durable execution is optional and chosen by configuration: the same engine runs with no state store (the default) or with PostgreSQL. Only the second can resume an interrupted run; nothing else about a run differs between them.
 
@@ -812,8 +812,8 @@ Turning it on is a configuration change between runs: set `state.url`, and the n
 state:
   # unset, or "none": no durable execution
   url: "postgres://sidera@db.example.org/sidera?sslmode=verify-full"
-  password: "vault:kv/sidera/state#password"  # a secret reference, never inside the URL
-  key: "vault:kv/sidera/state#key"            # seals step results (see Threat model)
+  password: "env:SIDERA_DB_PASSWORD"  # env: or file:, never inside the URL
+  key: "file:/etc/sidera/state.key"   # seals step results (see Threat model)
 ```
 
 `--state URL` overrides `state.url` for one run, and `--state none` turns durability off whatever the file says. The run header and `run.start` event name the tier in use.
@@ -856,9 +856,9 @@ Every operation is a step, idempotent or not: replay must return the recorded re
 1. **Binding.** The run’s recorded hashes (program and its locked module graph, params, fleet snapshot, plugin lockfile, `srlib`) must match the current ones; otherwise resume refuses and names what changed.
 2. **Leases.** The run takes its host leases again; a lease held under its own run ID counts as its own (section 10).
 3. **Replay.** The program runs from the start; completed steps return their recorded results without touching the hosts.
-4. **The step in flight** at the crash runs again. Every step receives an idempotency key (run ID + task ID + position), which `api` plugins pass to their remote API where it supports one. An operation declared `idempotent: false` and not `resume_safe` is not re-run blindly: resume stops before it and needs `--rerun-inflight` to go on.
+4. **The step in flight** at the crash runs again. An operation declared `idempotent: false` is not re-run blindly: resume refuses, names it, and needs `--rerun-inflight` to go on.
 
-Without a state store, `resume` refuses and points to `--state`. Automatic takeover of a crashed controller’s runs by another controller is not part of v1: an operator resumes the run from any controller that reaches the PostgreSQL database.
+Without a state store, `resume` refuses and points to `--state`. Automatic takeover of a crashed controller’s runs by another controller is left out: an operator resumes the run from any controller that reaches the PostgreSQL database.
 
 ### Threat model
 
@@ -938,12 +938,13 @@ Commands follow `sidera <object> <verb>`. The object that runs a program is a **
 | `sidera course simulate main.star ...` | Predict changes, make none: check mode |
 | `sidera course preflight main.star` | Resolve loads, validate every operation call statically where argument values are literals, check futures are joined, check that the files named by `src` exist |
 | `sidera course test lib/web_test.star` | Run Starlark tests against mocked operations (`mock.op("pkg.package", returns=...)`) |
-| `sidera course resume <run_id> [--rerun-inflight]` | Continue an interrupted run from its last checkpoint; needs a state store (section 12), not in v1 |
+| `sidera course resume <run_id> [--rerun-inflight]` | Continue an interrupted run from its last checkpoint; needs a state store (section 12) |
 | `sidera fleet show [host]` | Print hosts, groups and merged vars with the origin of each key |
 | `sidera operation list` / `show <namespace.name>` | Operation reference from plugin manifests |
 | `sidera plugin install / lock / list` | Manage plugins and `sidera.lock` |
 | `sidera module lock / vendor` | Pin Git modules in the lockfile; copy them into the project |
 | `sidera logbook list / show <run_id> / diff <a> <b>` | Inspect the logbook |
+| `sidera logbook discard <run_id>` | Remove what the state store holds of a run |
 | `sidera version [-v] [-u]` | Show the version; `-u` asks GitHub whether a newer release exists |
 | `sidera completion <shell>` | Print a shell completion script |
 | `sidera config show` | Print the effective configuration, with the file and line of each value and secrets masked |

@@ -1,4 +1,5 @@
-package dbos
+// Package dbostest gives the tests a PostgreSQL in a container.
+package dbostest
 
 import (
 	"os"
@@ -13,18 +14,19 @@ import (
 
 const image = "postgres:17-alpine"
 
-// server is a PostgreSQL in a container, reached through its Unix socket: no
+// Server is a PostgreSQL in a container, reached through its Unix socket: no
 // port, no password, and none of the TLS that state.url wants of a network.
-type server struct{ id, socket string }
+type Server struct{ ID, socket string }
 
 var (
 	once   sync.Once
-	shared *server
+	shared *Server
 	failed string
 )
 
-// postgres starts the server the tests share; TestMain removes it.
-func postgres(t testing.TB) *server {
+// Shared starts the server that the tests of a package share; its TestMain
+// calls Remove.
+func Shared(t testing.TB) *Server {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("needs a PostgreSQL in a container")
@@ -32,14 +34,15 @@ func postgres(t testing.TB) *server {
 	if _, err := exec.LookPath("docker"); err != nil || runtime.GOOS != "linux" {
 		t.Skip("needs docker, and a socket shared with its container")
 	}
-	once.Do(func() { shared, failed = startServer() })
+	once.Do(func() { shared, failed = Start() })
 	if failed != "" {
 		t.Fatal(failed)
 	}
 	return shared
 }
 
-func startServer() (*server, string) {
+// Start starts a server of its own; the text says what failed.
+func Start() (*Server, string) {
 	dir, err := os.MkdirTemp("", "sidera-pg")
 	if err != nil {
 		return nil, err.Error()
@@ -47,14 +50,14 @@ func startServer() (*server, string) {
 	if err := os.Chmod(dir, 0o777); err != nil { //nolint:gosec // the container's user makes the socket there
 		return nil, err.Error()
 	}
-	out, err := exec.Command("docker", "run", "-d", "--rm", "--label", "sidera-test", "--network", "none",
+	out, err := exec.Command("docker", "run", "-d", "--rm", "--label", "sidera-test", "--network", "none", //nolint:gosec // a fixed command, for tests
 		"-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-v", dir+":/var/run/postgresql", image, "-c", "fsync=off").Output()
 	if err != nil {
 		return nil, "docker run: " + err.Error()
 	}
-	s := &server{id: strings.TrimSpace(string(out)), socket: dir}
+	s := &Server{ID: strings.TrimSpace(string(out)), socket: dir}
 	if msg := s.wait(); msg != "" {
-		s.remove()
+		s.Remove()
 		return nil, msg
 	}
 	return s, ""
@@ -63,9 +66,9 @@ func startServer() (*server, string) {
 // wait returns once the server answers: the image restarts it once after it
 // has made its database, so the process that answers must be the container's
 // first.
-func (s *server) wait() string {
+func (s *Server) wait() string {
 	for range 300 {
-		if exec.Command("docker", "exec", s.id, "sh", "-c", "[ \"$(cat /proc/1/comm)\" = postgres ] && pg_isready -qU postgres").Run() == nil {
+		if exec.Command("docker", "exec", s.ID, "sh", "-c", "[ \"$(cat /proc/1/comm)\" = postgres ] && pg_isready -qU postgres").Run() == nil { //nolint:gosec // the ID docker gave
 			return ""
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -73,31 +76,30 @@ func (s *server) wait() string {
 	return "PostgreSQL does not answer"
 }
 
-func (s *server) remove() {
-	_ = exec.Command("docker", "rm", "-f", s.id).Run()
+// Remove removes the server.
+func (s *Server) Remove() {
+	_ = exec.Command("docker", "rm", "-f", s.ID).Run() //nolint:gosec // the ID docker gave
 	_ = os.RemoveAll(s.socket)
 }
 
-func (s *server) url() string {
+// URL is its state.url.
+func (s *Server) URL() string {
 	return "postgres://postgres@/postgres?host=" + filepath.ToSlash(s.socket)
 }
 
-func (s *server) sql(t *testing.T, query string) string {
+// SQL runs a query and returns its answer.
+func (s *Server) SQL(t testing.TB, query string) string {
 	t.Helper()
-	out, err := exec.Command("docker", "exec", s.id, "psql", "-U", "postgres", "-Atc", query).CombinedOutput()
+	out, err := exec.Command("docker", "exec", s.ID, "psql", "-U", "postgres", "-Atc", query).CombinedOutput() //nolint:gosec // for tests
 	if err != nil {
 		t.Fatalf("%s: %v\n%s", query, err, out)
 	}
 	return strings.TrimSpace(string(out))
 }
 
-func TestMain(m *testing.M) {
-	if os.Getenv(crashEnv) != "" {
-		os.Exit(crashMain())
-	}
-	code := m.Run()
+// Remove removes the server of Shared, if there is one.
+func Remove() {
 	if shared != nil {
-		shared.remove()
+		shared.Remove()
 	}
-	os.Exit(code)
 }

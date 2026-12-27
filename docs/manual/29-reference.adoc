@@ -71,6 +71,36 @@ Every setting of `sidera.yaml`, with its type and its default. A duration is wri
 | `2m`
 | Deadline of each resolve or fetch of a repository.
 
+| `state`
+| record
+|
+| The database that records runs, so that they can be resumed (<<Resuming a run>>).
+
+| `state.url`
+| string
+| none
+| `postgres://USER@HOST/DATABASE?sslmode=verify-full`, or a Unix socket; no password. `none` is no database. `--state` overrides it.
+
+| `state.password`
+| secret
+|
+| Password of the database's user: `env:` or `file:` only.
+
+| `state.key`
+| secret
+|
+| 32 bytes in base64 that seal the records: `env:` or `file:` only. Required with `state.url`.
+
+| `state.migrate`
+| boolean
+| `true`
+| Make and upgrade the tables, in the schema `sidera`.
+
+| `state.keep`
+| duration
+| `168h`
+| How long the database keeps a run that ended.
+
 | `plugins`
 | map
 |

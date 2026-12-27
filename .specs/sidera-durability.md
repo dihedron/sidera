@@ -75,7 +75,7 @@ DBOS records a step when it ends, not when it starts. For an operation that is n
 
 An idempotent operation has no intent, and runs again: it looks before it changes.
 
-A file made by `file.tempdir` is gone when a run is interrupted in an orderly way. A resumed run would find a recorded path that no longer exists, so directories of `file.tempdir` are kept when a durable run is interrupted, and removed when it ends or is discarded.
+A file made by `file.tempdir` is gone when a run is interrupted in an orderly way. A resumed run would find a recorded path that no longer exists, so directories of `file.tempdir` are kept when a durable run is interrupted, and removed when it ends: what a call leaves for the end of the run is recorded with its result. Discarding a run contacts no host, so it leaves them.
 
 ### 4.4 One controller for a run
 
@@ -88,12 +88,12 @@ If the database cannot be reached when an operation ends, sidera tries for one m
 ```
 sidera course apply main.star --state postgres://sidera@db.example.org/sidera?sslmode=verify-full
 sidera course resume RUN_ID [--rerun-inflight] [-p NAME=VALUE for masked parameters]
-sidera logbook list --state ...       # adds: resumable, and the operation it stopped at
+sidera logbook list --state ...       # adds: resumable, and the last step it recorded
 sidera logbook discard RUN_ID         # removes what the database holds of a run
 ```
 
 - `state.url`, `state.password` and `state.key` are as in §12. A password inside the URL is refused, and so is any `sslmode` but `verify-full`, except for a Unix socket.
-- `state.key` is a secret reference to 32 bytes in base64. Without it a durable run does not start.
+- `state.key` is a secret reference to 32 bytes in base64. Without it a durable run does not start. It and `state.password` take `env:` and `file:` only: a run is looked up before the plugins start.
 - The tables are in the schema `sidera`. The first run makes them, or `state.migrate: false` leaves that to an administrator.
 - What the database holds of a run that succeeded is removed after `state.keep` (default `168h`), by the next run that starts. Runs that can be resumed stay until they are resumed or discarded.
 - `course simulate` and `course test` never use the database.

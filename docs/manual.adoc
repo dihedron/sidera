@@ -49,6 +49,8 @@ include::manual/25-ssh-and-leases.adoc[]
 
 include::manual/26-output-and-logbook.adoc[]
 
+include::manual/26b-resuming-a-run.adoc[]
+
 include::manual/27-modules.adoc[]
 
 include::manual/28-troubleshooting.adoc[]

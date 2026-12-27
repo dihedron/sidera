@@ -18,10 +18,12 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/dihedron/sidera/internal/durability/durabilitytest"
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/redact"
+	"github.com/dihedron/sidera/internal/sched"
 	"github.com/dihedron/sidera/internal/secret"
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
 )
@@ -100,7 +102,7 @@ func run(t *testing.T, tr Transport, src string) (starlark.Value, *sink, error) 
 	return v, out, err
 }
 
-func runSet(t *testing.T, set *Set, bus *event.Bus, red *redact.Redactor, src string) (starlark.Value, error) {
+func runSet(t *testing.T, set *Set, bus *event.Bus, red *redact.Redactor, src string, so ...sched.Options) (starlark.Value, error) {
 	t.Helper()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "main.star")
@@ -130,7 +132,52 @@ func runSet(t *testing.T, set *Set, bus *event.Bus, red *redact.Redactor, src st
 		v, ok := map[string]string{"PW": "s3cr3t-value", "BAD": "wr0ng-value"}[n]
 		return v, ok
 	}}
-	return p.Run(t.Context(), lang.RunOptions{Now: time.Now(), Fleet: inv, Events: bus, Resolve: store.Resolve, Protect: red.Add})
+	o := lang.RunOptions{Now: time.Now(), Fleet: inv, Events: bus, Resolve: store.Resolve, Protect: red.Add}
+	if len(so) > 0 {
+		o.Sched = so[0]
+	}
+	return p.Run(t.Context(), o)
+}
+
+// ends is a Transport that notes the scriptlets run at the end of a run.
+type ends struct {
+	files
+	did []string
+}
+
+func (e *ends) Exec(_ context.Context, _ *fleet.Host, _ string, r *pluginv1.ExecRequest) (*pluginv1.ExecResponse, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.did = append(e.did, r.GetArgs()[0])
+	return &pluginv1.ExecResponse{}, nil
+}
+
+// TestLeave: what the calls leave for the end of the run is left again by a
+// run that goes on, and done once, when it ends.
+func TestLeave(t *testing.T) {
+	tape := durabilitytest.New(1)
+	src := "def main(ctx):\n    demo.scratch(ctx.fleet.host(\"a\"))\n    demo.scratch(ctx.fleet.host(\"b\"))\n"
+	for _, want := range []string{"", "clean b, clean a"} {
+		tr, red := &ends{}, redact.New()
+		bus := event.NewBus("20261219T080000Z-000000", red, nil, &sink{})
+		set, err := Embed(t.Context(), demo(), Options{Events: bus, Transport: tr})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = runSet(t, set, bus, red, src, sched.Options{Durability: tape}); err != nil {
+			if want != "" || !errors.Is(err, durabilitytest.ErrCut) {
+				t.Error(err)
+			}
+			set.Leave()
+		} else if want == "" {
+			t.Error("the run was not cut")
+		}
+		set.Close()
+		if got := strings.Join(tr.did, ", "); got != want {
+			t.Errorf("did %q at the end, want %q", got, want)
+		}
+		tape.Cut = 0
+	}
 }
 
 func TestOperations(t *testing.T) {

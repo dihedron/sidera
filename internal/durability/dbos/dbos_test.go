@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dihedron/sidera/internal/durability"
+	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
 	"github.com/dihedron/sidera/internal/fleet"
 	"github.com/dihedron/sidera/internal/sched"
 )
@@ -185,17 +186,17 @@ func child(t *testing.T, args ...string) (string, int) {
 // it changes the world, and resumes it from another process. This is the test
 // to pass before an upgrade of DBOS.
 func TestCrashEverywhere(t *testing.T) {
-	pg := postgres(t)
+	pg := dbostest.Shared(t)
 	for at := 1; at <= wantOps; at++ {
 		for _, when := range []string{"before", "after"} {
 			t.Run(fmt.Sprintf("%d-%s", at, when), func(t *testing.T) {
 				t.Parallel()
 				path := filepath.Join(t.TempDir(), "journal")
 				id := "crash-" + strconv.Itoa(at) + when
-				if out, code := child(t, pg.url(), id, path, strconv.Itoa(at), "start", "idempotent", when, ""); code != 9 {
+				if out, code := child(t, pg.URL(), id, path, strconv.Itoa(at), "start", "idempotent", when, ""); code != 9 {
 					t.Fatalf("the first part exited with %d: %s", code, out)
 				}
-				out, code := child(t, pg.url(), id, path, "0", "resume", "idempotent", when, "")
+				out, code := child(t, pg.URL(), id, path, "0", "resume", "idempotent", when, "")
 				if code != 0 || out != wantResult+" <nil>" {
 					t.Fatalf("resumed: exit %d\n%s", code, out)
 				}
@@ -217,7 +218,7 @@ func TestCrashEverywhere(t *testing.T) {
 				if twice > 5 {
 					t.Fatalf("%d operations done twice: %v", twice, done)
 				}
-				if out, code := child(t, pg.url(), id, path, "0", "resume", "idempotent", when, ""); code != 3 || !strings.Contains(out, ErrRunEnded.Error()) {
+				if out, code := child(t, pg.URL(), id, path, "0", "resume", "idempotent", when, ""); code != 3 || !strings.Contains(out, ErrRunEnded.Error()) {
 					t.Fatalf("an ended run was resumed: exit %d, %s", code, out)
 				}
 			})
@@ -228,19 +229,19 @@ func TestCrashEverywhere(t *testing.T) {
 // TestInFlight: an operation that is not idempotent and was cut short stops a
 // resume, before anything is done, until the operator says to repeat it.
 func TestInFlight(t *testing.T) {
-	pg := postgres(t)
+	pg := dbostest.Shared(t)
 	path := filepath.Join(t.TempDir(), "journal")
-	if out, code := child(t, pg.url(), "flight", path, "1", "start", "once", "after", ""); code != 9 {
+	if out, code := child(t, pg.URL(), "flight", path, "1", "start", "once", "after", ""); code != 9 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
-	out, code := child(t, pg.url(), "flight", path, "0", "resume", "once", "after", "")
+	out, code := child(t, pg.URL(), "flight", path, "0", "resume", "once", "after", "")
 	if code != 3 || !strings.Contains(out, "t.first, called at main.star:1 (task main)") {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	if n := len((journal{path: path}).lines()); n != 1 {
 		t.Fatalf("%d operations done", n)
 	}
-	out, code = child(t, pg.url(), "flight", path, "0", "resume", "once", "after", "rerun")
+	out, code = child(t, pg.URL(), "flight", path, "0", "resume", "once", "after", "rerun")
 	if code != 0 || out != wantResult+" <nil>" {
 		t.Fatalf("rerun: exit %d: %s", code, out)
 	}
@@ -283,9 +284,9 @@ func interrupted(t *testing.T, url, id string) {
 
 // TestInterrupted: an orderly stop leaves the run as a crash does.
 func TestInterrupted(t *testing.T) {
-	pg := postgres(t)
-	interrupted(t, pg.url(), "stopped")
-	s, header, err := Resume(t.Context(), testConfig(pg.url()), "stopped", false)
+	pg := dbostest.Shared(t)
+	interrupted(t, pg.URL(), "stopped")
+	s, header, err := Resume(t.Context(), testConfig(pg.URL()), "stopped", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,9 +318,9 @@ func TestInterrupted(t *testing.T) {
 
 // TestDiverged: a run that does not go as recorded stops there.
 func TestDiverged(t *testing.T) {
-	pg := postgres(t)
-	interrupted(t, pg.url(), "other")
-	s, _, err := Resume(t.Context(), testConfig(pg.url()), "other", false)
+	pg := dbostest.Shared(t)
+	interrupted(t, pg.URL(), "other")
+	s, _, err := Resume(t.Context(), testConfig(pg.URL()), "other", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,33 +337,33 @@ func TestDiverged(t *testing.T) {
 
 // TestOneController: a run has one controller, a run ID one run.
 func TestOneController(t *testing.T) {
-	pg := postgres(t)
-	s := start(t, pg.url(), "mine")
-	if _, _, err := Resume(t.Context(), testConfig(pg.url()), "mine", false); !errors.Is(err, ErrBusy) {
+	pg := dbostest.Shared(t)
+	s := start(t, pg.URL(), "mine")
+	if _, _, err := Resume(t.Context(), testConfig(pg.URL()), "mine", false); !errors.Is(err, ErrBusy) {
 		t.Errorf("a second controller: %v", err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Start(t.Context(), testConfig(pg.url()), "mine", nil); !errors.Is(err, ErrRunExists) {
+	if _, err := Start(t.Context(), testConfig(pg.URL()), "mine", nil); !errors.Is(err, ErrRunExists) {
 		t.Errorf("the same run ID: %v", err)
 	}
-	if _, _, err := Resume(t.Context(), testConfig(pg.url()), "nobody", false); !errors.Is(err, ErrUnknownRun) {
+	if _, _, err := Resume(t.Context(), testConfig(pg.URL()), "nobody", false); !errors.Is(err, ErrUnknownRun) {
 		t.Errorf("an unknown run: %v", err)
 	}
 }
 
 // TestLockLost: a controller whose lock is gone does nothing more.
 func TestLockLost(t *testing.T) {
-	pg := postgres(t)
-	cfg := testConfig(pg.url())
+	pg := dbostest.Shared(t)
+	cfg := testConfig(pg.URL())
 	cfg.Watch = 50 * time.Millisecond
 	s, err := Start(t.Context(), cfg, "lost", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = play(t.Context(), s, "lost", func(ctx context.Context, tk *sched.Task) (any, error) {
-		pg.sql(t, "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND ((classid::bigint << 32) | objid::bigint) = "+strconv.FormatInt(lockKey("lost"), 10))
+		pg.SQL(t, "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND ((classid::bigint << 32) | objid::bigint) = "+strconv.FormatInt(lockKey("lost"), 10))
 		<-ctx.Done()
 		return tk.Op(ctx, sched.Call{Op: "t.late"}, func(context.Context) (any, error) { t.Error("it ran"); return nil, nil })
 	})
@@ -376,7 +377,7 @@ func TestLockLost(t *testing.T) {
 
 // TestTampered: whatever is changed in the database, nothing starts on it.
 func TestTampered(t *testing.T) {
-	pg := postgres(t)
+	pg := dbostest.Shared(t)
 	const steps, runs = "sidera.operation_outputs", "sidera.workflow_input"
 	for i, change := range []string{
 		"UPDATE " + steps + " SET output = overlay(output placing 'AAAA' from 12) WHERE workflow_uuid = '%s' AND function_id = 0",
@@ -389,23 +390,23 @@ func TestTampered(t *testing.T) {
 		"UPDATE " + runs + " a SET inputs = b.inputs FROM " + runs + " b WHERE a.workflow_uuid = '%s' AND b.workflow_uuid = 'donor'",
 	} {
 		if i == 0 {
-			interrupted(t, pg.url(), "donor")
+			interrupted(t, pg.URL(), "donor")
 		}
 		id := fmt.Sprintf("tampered-%d", i)
-		interrupted(t, pg.url(), id)
-		if out := pg.sql(t, strings.ReplaceAll(strings.ReplaceAll(change, "%[1]s", id), "%s", id)); strings.HasSuffix(out, " 0") {
+		interrupted(t, pg.URL(), id)
+		if out := pg.SQL(t, strings.ReplaceAll(strings.ReplaceAll(change, "%[1]s", id), "%s", id)); strings.HasSuffix(out, " 0") {
 			t.Fatalf("%s: %s", change, out)
 		}
-		if _, _, err := Resume(t.Context(), testConfig(pg.url()), id, false); err == nil || !strings.Contains(err.Error(), errSeal.Error()) && !strings.Contains(err.Error(), "is missing") {
+		if _, _, err := Resume(t.Context(), testConfig(pg.URL()), id, false); err == nil || !strings.Contains(err.Error(), errSeal.Error()) && !strings.Contains(err.Error(), "is missing") {
 			t.Errorf("%s: err = %v", change, err)
 		}
 	}
-	other := testConfig(pg.url())
+	other := testConfig(pg.URL())
 	other.Key = bytes.Repeat([]byte{8}, KeySize)
 	if _, _, err := Resume(t.Context(), other, "donor", false); !errors.Is(err, errSeal) {
 		t.Errorf("another key: %v", err)
 	}
-	if got := pg.sql(t, "SELECT count(*) FROM "+steps+" WHERE output LIKE '%result%' OR output LIKE '%"+"cmVzdWx0"+"%'"); got != "0" {
+	if got := pg.SQL(t, "SELECT count(*) FROM "+steps+" WHERE output LIKE '%result%' OR output LIKE '%"+"cmVzdWx0"+"%'"); got != "0" {
 		t.Errorf("%s results are readable in the database", got)
 	}
 }
@@ -413,20 +414,20 @@ func TestTampered(t *testing.T) {
 // TestDatabaseGone: a run whose records have nowhere to go stops, and is
 // resumed when the database is back.
 func TestDatabaseGone(t *testing.T) {
-	postgres(t) // skips
-	pg, msg := startServer()
+	dbostest.Shared(t) // skips
+	pg, msg := dbostest.Start()
 	if msg != "" {
 		t.Fatal(msg)
 	}
-	defer pg.remove()
-	cfg := testConfig(pg.url())
+	defer pg.Remove()
+	cfg := testConfig(pg.URL())
 	cfg.Grace, cfg.Watch = 2*time.Second, time.Hour
 	s, err := Start(t.Context(), cfg, "gone", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	pause := func(verb string) {
-		if out, err := exec.Command("docker", verb, pg.id).CombinedOutput(); err != nil {
+		if out, err := exec.Command("docker", verb, pg.ID).CombinedOutput(); err != nil {
 			t.Fatalf("docker %s: %v %s", verb, err, out)
 		}
 	}
@@ -467,4 +468,100 @@ func TestDatabaseGone(t *testing.T) {
 	if !slices.Equal(before, []string{"t.one", "t.two"}) || !slices.Contains(after, "t.three") || slices.Contains(after, "t.one") {
 		t.Fatalf("done before %v, after %v", before, after)
 	}
+}
+
+// ended runs a course of one step to its end.
+func ended(t *testing.T, cfg Config, id string) {
+	t.Helper()
+	s, err := Start(t.Context(), cfg, id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := play(t.Context(), s, id, func(ctx context.Context, tk *sched.Task) (any, error) {
+		return tk.Op(ctx, sched.Call{Op: "t.one"}, func(context.Context) (any, error) { return nil, nil })
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if s.Interrupted() {
+		t.Error("a run that ended counts as interrupted")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRuns: the runs of the database are listed, discarded and removed when
+// they are old, and nothing is left of them.
+func TestRuns(t *testing.T) {
+	pg := dbostest.Shared(t)
+	cfg := testConfig(pg.URL())
+	cfg.Schema = "runs" // of this test only
+	if _, err := List(t.Context(), cfg); err == nil {
+		t.Error("a database without tables was read")
+	}
+	ended(t, cfg, "run-1")
+	s, err := Start(t.Context(), cfg, "run-2", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	_, _ = play(ctx, s, "run-2", func(ctx context.Context, tk *sched.Task) (any, error) {
+		_, err := tk.Op(ctx, sched.Call{Op: "t.one"}, func(context.Context) (any, error) { return nil, nil })
+		cancel()
+		return nil, err
+	})
+	if !s.Interrupted() {
+		t.Error("a run that was cancelled counts as ended")
+	}
+	if err := Discard(t.Context(), cfg, "run-2"); !errors.Is(err, ErrBusy) {
+		t.Errorf("discard a run at work: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	list := func() string {
+		t.Helper()
+		runs, err := List(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		for _, r := range runs {
+			fmt.Fprintf(&b, "%s %v %q;", r.RunID, r.Ended, r.Last)
+		}
+		return b.String()
+	}
+	if got := list(); got != `run-1 true "";run-2 false "t.one";` {
+		t.Errorf("list: %s", got)
+	}
+	cfg.Keep = time.Nanosecond
+	ended(t, cfg, "run-3") // removes run-1 first
+	if got := list(); got != `run-2 false "t.one";run-3 true "";` {
+		t.Errorf("after the purge: %s", got)
+	}
+	for _, id := range []string{"run-2", "run-3"} {
+		if err := Discard(t.Context(), cfg, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Discard(t.Context(), cfg, "run-2"); !errors.Is(err, ErrUnknownRun) {
+		t.Errorf("discard again: %v", err)
+	}
+	for _, table := range []string{"workflow_status", "operation_outputs", "workflow_input", "workflow_output"} {
+		if n := pg.SQL(t, "SELECT count(*) FROM runs."+table); n != "0" {
+			t.Errorf("%s rows left in %s", n, table)
+		}
+	}
+	if n := pg.SQL(t, "SELECT count(*) FROM runs.application_versions WHERE version_name LIKE 'run-%'"); n != "0" {
+		t.Errorf("%s versions left", n)
+	}
+}
+
+func TestMain(m *testing.M) {
+	if os.Getenv(crashEnv) != "" {
+		os.Exit(crashMain())
+	}
+	code := m.Run()
+	dbostest.Remove()
+	os.Exit(code)
 }

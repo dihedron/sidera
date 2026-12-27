@@ -25,11 +25,12 @@ import (
 )
 
 const (
-	appName      = "sidera"
-	mainTask     = "main"
-	workflowName = "sidera.task"
-	startSuffix  = " (start)"
-	endStep      = "end"
+	appName     = "sidera"
+	mainTask    = "main"
+	runName     = "sidera.run"
+	taskName    = "sidera.task"
+	startSuffix = " (start)"
+	endStep     = "end"
 )
 
 // Config says where runs are recorded.
@@ -43,9 +44,29 @@ type Config struct {
 	// Grace is how long a step waits for a database that does not answer
 	// before the run ends as interrupted; a minute if 0.
 	Grace time.Duration
+	// Keep is how long the records of a run that ended stay; Start removes
+	// older ones. They stay forever if 0.
+	Keep time.Duration
 	// Watch is how often the lock on the run is checked; 5 seconds if 0.
 	Watch time.Duration
 	Log   *slog.Logger
+}
+
+// filled is the configuration with its defaults.
+func (cfg Config) filled() Config {
+	if cfg.Log == nil {
+		cfg.Log = slog.New(slog.DiscardHandler)
+	}
+	if cfg.Schema == "" {
+		cfg.Schema = "sidera"
+	}
+	if cfg.Grace <= 0 {
+		cfg.Grace = time.Minute
+	}
+	if cfg.Watch <= 0 {
+		cfg.Watch = 5 * time.Second
+	}
+	return cfg
 }
 
 // Errors of Resume.
@@ -98,15 +119,16 @@ type task struct {
 
 // Store records one run.
 type Store struct {
-	cfg   Config
-	runID string
-	seal  sealer
-	pool  *pgxpool.Pool
-	conn  *pgx.Conn // holds the lock on the run
-	root  sdk.Context
-	stop  context.CancelFunc // ends the watch on the lock
-	quit  chan struct{}      // closed by Close: workflows not over stay unfinished
-	wg    sync.WaitGroup
+	cfg    Config
+	runID  string
+	closed sync.Once
+	seal   sealer
+	pool   *pgxpool.Pool
+	conn   *pgx.Conn // holds the lock on the run
+	root   sdk.Context
+	stop   context.CancelFunc // ends the watch on the lock
+	quit   chan struct{}      // closed by Close: workflows not over stay unfinished
+	wg     sync.WaitGroup
 
 	mu    sync.Mutex
 	tasks map[string]*task
@@ -134,6 +156,9 @@ func Start(ctx context.Context, cfg Config, runID string, header []byte) (*Store
 	}
 	if err := sdk.Launch(s.root); err != nil {
 		return fail(fmt.Errorf("state: %w", err))
+	}
+	if s.cfg.Keep > 0 {
+		s.purge(s.cfg.Keep)
 	}
 	m := s.task(mainTask)
 	if err := s.begin(m, s.seal.seal(s.place(mainTask, 0, "run", ""), header)); err != nil {
@@ -166,22 +191,20 @@ func open(ctx context.Context, cfg Config, runID string) (*Store, error) {
 	if runID == "" || strings.Contains(runID, "/") {
 		return nil, fmt.Errorf("invalid run ID %q", runID)
 	}
-	if cfg.Log == nil {
-		cfg.Log = slog.New(slog.DiscardHandler)
-	}
-	if cfg.Schema == "" {
-		cfg.Schema = "sidera"
-	}
-	if cfg.Grace <= 0 {
-		cfg.Grace = time.Minute
-	}
-	if cfg.Watch <= 0 {
-		cfg.Watch = 5 * time.Second
-	}
 	seal, err := newSealer(cfg.Key)
 	if err != nil {
 		return nil, err
 	}
+	s, err := connect(ctx, cfg.filled(), runID)
+	if err != nil {
+		return nil, err
+	}
+	s.seal = seal
+	return s, nil
+}
+
+// connect takes the lock on a run and prepares DBOS for it.
+func connect(ctx context.Context, cfg Config, runID string) (*Store, error) {
 	pc, err := poolConfig(cfg.URL, cfg.Password)
 	if err != nil {
 		return nil, err
@@ -198,13 +221,27 @@ func open(ctx context.Context, cfg Config, runID string) (*Store, error) {
 		_ = conn.Close(life)
 		return nil, fmt.Errorf("state: %w", err)
 	}
-	s := &Store{cfg: cfg, runID: runID, seal: seal, pool: pool, conn: conn, quit: make(chan struct{}), tasks: map[string]*task{}, stop: func() {}}
-	ignoreEnv()
+	s := &Store{cfg: cfg, runID: runID, pool: pool, conn: conn, quit: make(chan struct{}), tasks: map[string]*task{}, stop: func() {}}
 	unlock, err := migrating(ctx, conn)
 	if err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
-	s.root, err = sdk.NewContext(life, sdk.Config{
+	s.root, err = newContext(life, cfg, pool, runID)
+	unlock()
+	if err != nil {
+		return nil, errors.Join(err, s.Close())
+	}
+	sdk.RegisterWorkflow(s.root, s.runWorkflow, sdk.WithWorkflowName(runName))
+	sdk.RegisterWorkflow(s.root, s.taskWorkflow, sdk.WithWorkflowName(taskName))
+	watched, stop := context.WithCancel(life)
+	s.stop = stop
+	s.wg.Go(func() { watch(watched, conn, cfg.Watch, s.interrupt) })
+	return s, nil
+}
+
+func newContext(ctx context.Context, cfg Config, pool *pgxpool.Pool, runID string) (sdk.Context, error) {
+	ignoreEnv()
+	c, err := sdk.NewContext(ctx, sdk.Config{
 		AppName:        appName,
 		SystemDBPool:   pool,
 		DatabaseSchema: cfg.Schema,
@@ -215,15 +252,10 @@ func open(ctx context.Context, cfg Config, runID string) (*Store, error) {
 		ApplicationVersion: runID,
 		ExecutorID:         runID,
 	})
-	unlock()
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("state: %w", err), s.Close())
+		return nil, fmt.Errorf("state: %w", err)
 	}
-	sdk.RegisterWorkflow(s.root, s.workflow, sdk.WithWorkflowName(workflowName))
-	watched, stop := context.WithCancel(life)
-	s.stop = stop
-	s.wg.Go(func() { watch(watched, conn, cfg.Watch, s.interrupt) })
-	return s, nil
+	return c, nil
 }
 
 // quiet passes on DBOS's warnings and errors only.
@@ -349,10 +381,13 @@ func (s *Store) loadTask(t *task, workflowID string, flight *InFlightError) erro
 	return nil
 }
 
+func (s *Store) runWorkflow(c sdk.Context, _ string) (string, error)  { return s.workflow(c) }
+func (s *Store) taskWorkflow(c sdk.Context, _ string) (string, error) { return s.workflow(c) }
+
 // workflow is every workflow of a run: it lends its context to the task, and
 // stays until the task is over. If the run is interrupted it does not return,
 // and DBOS finds it unfinished, as after a crash.
-func (s *Store) workflow(c sdk.Context, _ string) (string, error) {
+func (s *Store) workflow(c sdk.Context) (string, error) {
 	id, err := sdk.GetWorkflowID(c)
 	if err != nil {
 		return "", err
@@ -379,7 +414,11 @@ func (s *Store) workflow(c sdk.Context, _ string) (string, error) {
 // a task of an earlier part of the run.
 func (s *Store) begin(t *task, input string) error {
 	if !t.known {
-		if _, err := sdk.RunWorkflow(s.root, s.workflow, input, sdk.WithWorkflowID(s.workflowID(t.id))); err != nil {
+		fn := s.taskWorkflow
+		if t.id == mainTask {
+			fn = s.runWorkflow
+		}
+		if _, err := sdk.RunWorkflow(s.root, fn, input, sdk.WithWorkflowID(s.workflowID(t.id))); err != nil {
 			return fmt.Errorf("state: %w", err)
 		}
 	}
@@ -391,6 +430,14 @@ func (s *Store) begin(t *task, input string) error {
 	case <-timeout.C:
 		return fmt.Errorf("state: task %s was not taken up within %s", t.id, s.cfg.Grace)
 	}
+}
+
+// Interrupted tells whether the run stopped before its end, for whatever
+// reason: it can be resumed.
+func (s *Store) Interrupted() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.tasks[mainTask].ended
 }
 
 // interrupt ends the run: nothing is recorded any more.
@@ -617,7 +664,12 @@ func (s *Store) replay(t *task, st durability.StepSpec, name string, diverged fu
 func (*Store) Name() string { return "postgres" }
 
 // Close leaves the database. What did not end can be resumed.
-func (s *Store) Close() error {
+func (s *Store) Close() (err error) {
+	s.closed.Do(func() { err = s.close() })
+	return err
+}
+
+func (s *Store) close() error {
 	s.stop()
 	s.wg.Wait()
 	close(s.quit)

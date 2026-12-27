@@ -26,6 +26,16 @@ type Provider interface {
 	Disconnect(ctx context.Context, endpointID string) error
 }
 
+// Deferrer is a Provider whose calls may leave scriptlets for the end of the
+// run, such as the removal of a temporary directory. They are recorded with
+// the call, for a resumed run, which does not make it again.
+type Deferrer interface {
+	// Deferred returns, once, what the calls of a task left.
+	Deferred(taskID string) ([][]byte, error)
+	// Defer leaves them again.
+	Defer(s Scope, scriptlets [][]byte) error
+}
+
 // Scope is what a call may reach: the host it was given, as the user the
 // program asked for.
 type Scope struct {
