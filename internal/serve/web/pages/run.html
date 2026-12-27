@@ -9,6 +9,8 @@
   <dt>Mode</dt><dd>{{.Mode}}</dd>
   {{with .Message}}<dt>Why</dt><dd><pre>{{visible .}}</pre></dd>{{end}}
   {{if .Ended}}<dt>{{if eq .Mode "simulate"}}Would change{{else}}Changed{{end}}</dt><dd>{{.Changed}}</dd>{{end}}
+  {{with .Commit}}<dt>Commit</dt><dd class="mono">{{.}}</dd>{{end}}
+  {{if and .FleetCommit (ne .FleetCommit .Commit)}}<dt>Commit of the fleet</dt><dd class="mono">{{.FleetCommit}}</dd>{{end}}
   <dt>Asked</dt><dd>{{when .AskedAt}}, by {{.AskedName}}</dd>
   {{with when .StartedAt}}<dt>Started</dt><dd>{{.}}</dd>{{end}}
   {{with when .EndedAt}}<dt>Ended</dt><dd>{{.}}</dd>{{end}}

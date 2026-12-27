@@ -75,7 +75,11 @@ func (c *Serve) Execute(args []string) error {
 
 func (c *Serve) serve(ctx context.Context) error {
 	log := slog.New(slog.NewTextHandler(Stderr, nil))
-	key, err := key()
+	dir, err := stateDir()
+	if err != nil {
+		return err
+	}
+	key, err := key(dir)
 	if err != nil {
 		return err
 	}
@@ -117,7 +121,7 @@ func (c *Serve) serve(ctx context.Context) error {
 	go func() {
 		done <- worker.Run(ctx, worker.Options{
 			Store: s, Account: store.DefaultAccount, Command: []string{self, "serve", "--child"}, AtOnce: c.Runs,
-			State: c.State, Password: password, Key: key, Log: log, Stderr: Stderr,
+			State: c.State, Password: password, Key: key, Dir: filepath.Join(dir, "serve"), Log: log, Stderr: Stderr,
 		})
 	}()
 	// the requests end with ctx: one that follows a run would never do so
@@ -136,18 +140,22 @@ func (c *Serve) serve(ctx context.Context) error {
 	return errors.Join(err, <-done)
 }
 
-// key is what seals the records of runs. The first start makes it, in a file
-// of the user: without it, no run can be resumed.
-func key() ([]byte, error) {
+// stateDir is where the server keeps its files.
+func stateDir() (string, error) {
 	dir := os.Getenv("XDG_STATE_HOME")
 	if !filepath.IsAbs(dir) {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		dir = filepath.Join(home, ".local", "state")
 	}
-	dir = filepath.Join(dir, "sidera")
+	return filepath.Join(dir, "sidera"), nil
+}
+
+// key is what seals the records of runs. The first start makes it, in a file
+// of dir: without it, no run can be resumed.
+func key(dir string) ([]byte, error) {
 	file := filepath.Join(dir, "serve.key")
 	if err := os.MkdirAll(dir, 0o700); err != nil { //nolint:gosec // the user's own state directory
 		return nil, err

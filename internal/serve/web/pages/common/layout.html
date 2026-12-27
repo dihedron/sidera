@@ -10,7 +10,7 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-{{if .Options.Development}}<div class="banner banner-warning" role="note">Development mode: one process, local users, projects without approval. Not for production.</div>
+{{if .Options.Development}}<div class="banner banner-warning" role="note">Development mode: one process, local users, no encryption. Not for production.</div>
 {{end}}<div{{if .User}} class="shell"{{end}}>
 {{if .User}}<aside class="sidebar">
   <a class="brand" href="/"><img src="/static/sidera.svg" alt=""><span>sidera</span></a>

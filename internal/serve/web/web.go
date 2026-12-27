@@ -78,36 +78,41 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /password", s.in(s.passwordPage))
 	mux.HandleFunc("POST /password", s.in(s.password))
 	for route, h := range map[string]handler{
-		"GET /{$}":                   s.voyages,
-		"GET /voyages/new":           s.newVoyage,
-		"POST /voyages":              s.addVoyage,
-		"GET /voyages/{id}":          s.voyage,
-		"GET /voyages/{id}/form":     s.voyageForm,
-		"POST /voyages/{id}/runs":    s.ask,
-		"POST /voyages/{id}/remove":  s.removeVoyage,
-		"GET /runs":                  s.runs,
-		"GET /runs/{id}":             s.run,
-		"GET /runs/{id}/state":       s.runState,
-		"GET /runs/{id}/live":        s.live,
-		"POST /runs/{id}/cancel":     s.cancel,
-		"POST /runs/{id}/resume":     s.resume,
-		"POST /runs/{id}/apply":      s.applySimulated,
-		"GET /fleets":                s.fleets,
-		"POST /fleets":               s.addFleet,
-		"GET /fleets/{id}":           s.fleet,
-		"POST /fleets/{id}/put":      s.putInFleet,
-		"POST /fleets/{id}/take":     s.takeFromFleet,
-		"POST /fleets/{id}/remove":   s.removeFleet,
-		"GET /projects":              s.projects,
-		"POST /projects":             s.addProject,
-		"POST /projects/{id}/remove": s.removeProject,
-		"GET /people":                s.people,
-		"POST /users":                s.addUser,
-		"POST /users/{id}/{action}":  s.changeUser,
-		"POST /groups":               s.addGroup,
-		"POST /groups/{id}/{action}": s.member,
-		"POST /grants/{action}":      s.grant,
-		"GET /audit":                 s.audit,
+		"GET /{$}":                     s.voyages,
+		"GET /voyages/new":             s.newVoyage,
+		"POST /voyages":                s.addVoyage,
+		"GET /voyages/{id}":            s.voyage,
+		"GET /voyages/{id}/form":       s.voyageForm,
+		"POST /voyages/{id}/runs":      s.ask,
+		"POST /voyages/{id}/remove":    s.removeVoyage,
+		"GET /runs":                    s.runs,
+		"GET /runs/{id}":               s.run,
+		"GET /runs/{id}/state":         s.runState,
+		"GET /runs/{id}/live":          s.live,
+		"POST /runs/{id}/cancel":       s.cancel,
+		"POST /runs/{id}/resume":       s.resume,
+		"POST /runs/{id}/apply":        s.applySimulated,
+		"GET /fleets":                  s.fleets,
+		"POST /fleets":                 s.addFleet,
+		"GET /fleets/{id}":             s.fleet,
+		"POST /fleets/{id}/put":        s.putInFleet,
+		"POST /fleets/{id}/take":       s.takeFromFleet,
+		"POST /fleets/{id}/remove":     s.removeFleet,
+		"GET /projects":                s.projects,
+		"POST /projects":               s.addProject,
+		"POST /projects/{id}/remove":   s.removeProject,
+		"GET /projects/{id}":           s.project,
+		"GET /projects/{id}/state":     s.projectState,
+		"POST /projects/{id}/approve":  s.approve,
+		"POST /projects/{id}/approval": s.approval,
+		"POST /projects/{id}/look":     s.look,
+		"GET /people":                  s.people,
+		"POST /users":                  s.addUser,
+		"POST /users/{id}/{action}":    s.changeUser,
+		"POST /groups":                 s.addGroup,
+		"POST /groups/{id}/{action}":   s.member,
+		"POST /grants/{action}":        s.grant,
+		"GET /audit":                   s.audit,
 	} {
 		mux.HandleFunc(route, s.in(s.settled(h)))
 	}
@@ -251,7 +256,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, by *asker, err err
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.For.Seconds())+1))
 	case errors.As(err, &large):
 		status = http.StatusRequestEntityTooLarge
-	case errors.Is(err, store.ErrState), errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrExists), errors.Is(err, store.ErrLastAdministrator):
+	case errors.Is(err, store.ErrState), errors.Is(err, store.ErrMoved), errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrExists), errors.Is(err, store.ErrLastAdministrator):
 		status = http.StatusConflict
 	case broken:
 		s.Log.ErrorContext(r.Context(), "a request failed", "method", r.Method, "path", r.URL.Path, "error", err)
@@ -316,6 +321,7 @@ func functions(nonce, theme string) template.FuncMap {
 		"visible":    visible,
 		"when":       when,
 		"badge":      badge,
+		"short":      func(commit string) string { return commit[:min(12, len(commit))] },
 		"members": func(kind string, fleet int64, edit bool, of []member) map[string]any {
 			return map[string]any{"Kind": kind, "Fleet": fleet, "Edit": edit, "Members": of}
 		},

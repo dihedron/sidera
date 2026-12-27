@@ -339,6 +339,9 @@ th.num { text-align: right; }
 .events li:last-child { border-bottom: 0; }
 .events time, .events .muted { color: var(--text-2); }
 .events .is-changed .what { color: var(--warn-ink); }
+article.card h3 { margin-top: 0; }
+article.card > details, article.card > form, article.card > p { margin-top: 0.75rem; }
+p.is-failed, .facts .is-failed pre { color: var(--bad-ink); }
 .events .is-failed .what { color: var(--bad-ink); font-weight: 600; }
 .events details, .events .text { grid-column: 2 / -1; }
 .events .text { white-space: pre-wrap; }

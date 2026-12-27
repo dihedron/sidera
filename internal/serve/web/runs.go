@@ -272,7 +272,8 @@ func (s *server) resume(w http.ResponseWriter, r *http.Request, by *asker) error
 	return err
 }
 
-// applySimulated applies a voyage with the parameters of a simulation.
+// applySimulated applies a voyage with the parameters and the commits of a
+// simulation.
 func (s *server) applySimulated(w http.ResponseWriter, r *http.Request, by *asker) error {
 	v, err := s.runOf(r, by)
 	if err != nil {
@@ -299,7 +300,11 @@ func (s *server) applySimulated(w http.ResponseWriter, r *http.Request, by *aske
 			return fmt.Errorf("the voyage sets %s since the simulation: simulate it again", name)
 		}
 	}
-	return s.start(w, r, by, voyage.ID, store.Apply, params)
+	run, err := s.Store.AskAgain(r.Context(), s.Account, by.Actor, v.Run, params)
+	if err == nil {
+		s.to(w, r, "/runs/"+strconv.FormatInt(run, 10))
+	}
+	return err
 }
 
 // happening is an event as a page shows it.

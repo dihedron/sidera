@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
+	"github.com/dihedron/sidera/internal/module"
 	"github.com/dihedron/sidera/internal/serve/store"
 	"github.com/dihedron/sidera/internal/serve/worker"
 )
@@ -98,7 +100,7 @@ func newSite(t *testing.T) *site {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = worker.Run(ctx, worker.Options{Store: s, Account: w.account, Command: []string{os.Args[0]}, AtOnce: 2, State: pg.URL(), Key: bytes.Repeat([]byte{7}, 32), Log: log, Stderr: t.Output()})
+		_ = worker.Run(ctx, worker.Options{Store: s, Account: w.account, Command: []string{os.Args[0]}, AtOnce: 2, Dir: t.TempDir(), Git: &module.Git{AllowFile: true}, State: pg.URL(), Key: bytes.Repeat([]byte{7}, 32), Log: log, Stderr: t.Output()})
 	}()
 	t.Cleanup(func() { stop(); <-done })
 	return w
@@ -426,6 +428,89 @@ func TestThings(t *testing.T) {
 	v.want("take the group", 200, "None yet")(v.post(fleet+"/take", "kind", "group", "name", "eu"))
 	v.want("the oldest entries", 200, "add project")(v.get("/audit?before=" + v.find("/audit", `before=(\d+)`)))
 	v.want("not a number", 404, "no such thing")(v.get("/fleets/web"))
+}
+
+const address = "https://git.example/ops.git"
+
+// commit commits the files of the site, whose directory Git finds at address.
+func (w *site) commit(subject string) string {
+	w.t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		w.t.Skip("no git")
+	}
+	settings := filepath.Join(w.t.TempDir(), "gitconfig")
+	w.do(os.WriteFile(settings, []byte("[user]\n\tname = t\n\temail = t@example.invalid\n[url \"file:///"+strings.TrimPrefix(filepath.ToSlash(w.dir), "/")+"\"]\n\tinsteadOf = "+address+"\n"), 0o600))
+	w.t.Setenv("GIT_CONFIG_GLOBAL", settings)
+	var out []byte
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "-A"}, {"commit", "-q", "-m", subject}, {"rev-parse", "HEAD"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = w.dir
+		var err error
+		if out, err = cmd.CombinedOutput(); err != nil {
+			w.t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// looked waits until a worker has looked for commits.
+func (v *visitor) looked(project string) string {
+	v.t.Helper()
+	for range 200 {
+		if _, body := v.get(project); !strings.Contains(body, "a worker looks") {
+			return body
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	v.t.Fatal("nobody looks at the project")
+	return ""
+}
+
+func TestGitProject(t *testing.T) {
+	w := newSite(t)
+	first := w.commit("<b>first</b>")
+	v := w.signIn("admin", w.first)
+	v.want("neither", 422, "fill in one")(v.post("/projects", "name", "ops"))
+	v.want("both", 422, "fill in one")(v.post("/projects", "name", "ops", "url", address, "directory", w.dir))
+	v.want("a password", 422, "credential helper")(v.post("/projects", "name", "ops", "url", "https://a:b@git.example/ops.git"))
+	v.want("add", 200, "Project ops")(v.post("/projects", "name", "ops", "url", address))
+	id := v.find("/projects", `href="/projects/(\d+)"`)
+	project := "/projects/" + id
+	page := v.looked(project)
+	for _, text := range []string{first, "&lt;b&gt;first&lt;/b&gt;", "All its files", "&#43;def main(ctx):", "Approve</button>", "no commit is approved"} {
+		if !strings.Contains(page, text) {
+			t.Fatalf("no %q in\n%s", text, page)
+		}
+	}
+	v.want("fleet", 200, "None yet")(v.post("/fleets", "name", "web"))
+	fleet := v.find("/fleets", `href="/fleets/(\d+)"`)
+	v.want("voyage", 200, "deploy")(v.post("/voyages", "name", "deploy", "project", id, "file", "main.star", "fleet", fleet, "params", "url="+w.courses))
+	voyage := v.find("/", `href="/voyages/(\d+)"`)
+	v.want("no commit yet", 422, "no commit of the project")(v.post("/voyages/"+voyage+"/runs", "mode", "simulate"))
+	v.want("approve", 200, "runs use it")(v.post(project+"/approve", "commit", first, "base", ""))
+	v.want("simulate", 200, first)(v.post("/voyages/"+voyage+"/runs", "mode", "simulate"))
+	run := v.find("/runs", `href="/runs/(\d+)"`)
+	v.live(run)
+
+	w.do(os.WriteFile(filepath.Join(w.dir, "README"), []byte("second\n"), 0o600))
+	second := w.commit("second")
+	v.want("look", 200, "Project ops")(v.post(project + "/look"))
+	if page = v.looked(project); !strings.Contains(page, "Changes since "+first[:12]) || !strings.Contains(page, "&#43;second") {
+		t.Errorf("%s", page)
+	}
+	v.want("seen against nothing", 409, "look again")(v.post(project+"/approve", "commit", second, "base", ""))
+	v.want("approve", 200, "Go back to it")(v.post(project+"/approve", "commit", second, "base", first))
+	v.want("apply what was simulated before", 409, "simulate it again")(v.post("/runs/" + run + "/apply"))
+	v.want("without approval", 200, "Ask for approval")(v.post(project+"/approval", "by", "nobody"))
+	v.want("a part of the page", 200, "runs use it")(v.get(project + "/state"))
+	v.want("no project", 403, "not allowed")(v.signInAs("bob").get(project))
+}
+
+// signInAs is a new user without rights.
+func (v *visitor) signInAs(name string) *visitor {
+	v.t.Helper()
+	v.want("user", 200, name)(v.post("/users", "name", name, "password", "the first password of it"))
+	return v.signIn(name, "the first password of it")
 }
 
 // After some wrong passwords the right one must wait too.

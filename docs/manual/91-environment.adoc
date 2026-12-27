@@ -32,7 +32,7 @@ sidera reads few environment variables, and no course sees any of them: a course
 | when it is an absolute path, where the plugins are installed, under `sidera/plugins`; else `~/.local/share/sidera/plugins`
 
 | `XDG_STATE_HOME`
-| when it is an absolute path, where `sidera serve` keeps its key, `sidera/serve.key`; else `~/.local/state/sidera/serve.key`
+| when it is an absolute path, where `sidera serve` keeps its key, `sidera/serve.key`, and the files of projects from Git, `sidera/serve`; else under `~/.local/state`
 
 | `SIDERA_DATABASE_URL`
 | the PostgreSQL of `sidera serve`, when `--state` is not given

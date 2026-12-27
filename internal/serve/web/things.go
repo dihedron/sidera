@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,11 +22,96 @@ func (s *server) projects(w http.ResponseWriter, r *http.Request, by *asker) err
 }
 
 func (s *server) addProject(w http.ResponseWriter, r *http.Request, by *asker) error {
-	_, err := s.Store.AddProject(r.Context(), s.Account, by.Actor, r.FormValue("name"), r.FormValue("directory"))
+	name, url, directory := r.FormValue("name"), strings.TrimSpace(r.FormValue("url")), strings.TrimSpace(r.FormValue("directory"))
+	if (url == "") == (directory == "") {
+		return errors.New("a project is a Git repository or a directory: fill in one of them")
+	}
+	if url == "" {
+		_, err := s.Store.AddProject(r.Context(), s.Account, by.Actor, name, directory)
+		if err == nil {
+			s.to(w, r, "/projects")
+		}
+		return err
+	}
+	n, err := s.Store.AddGitProject(r.Context(), s.Account, by.Actor, name, url, cmp.Or(strings.TrimSpace(r.FormValue("branch")), "main"))
 	if err == nil {
-		s.to(w, r, "/projects")
+		s.to(w, r, "/projects/"+strconv.FormatInt(n, 10))
 	}
 	return err
+}
+
+// projectView is a project, and what the person may do with it.
+type projectView struct {
+	store.Project
+	Revisions           []store.Revision
+	Approve, Administer bool
+}
+
+func (s *server) projectOf(r *http.Request, by *asker) (*projectView, error) {
+	n, err := id(r)
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.Store.ProjectOf(r.Context(), s.Account, by.Actor, n)
+	if err != nil {
+		return nil, err
+	}
+	v := &projectView{Project: p}
+	if v.Revisions, err = s.Store.Revisions(r.Context(), s.Account, by.Actor, n, 20); err != nil {
+		return nil, err
+	}
+	for action, may := range map[store.Action]*bool{store.Approve: &v.Approve, store.Administer: &v.Administer} {
+		err := s.Store.Allowed(r.Context(), s.Account, by.Actor, action, store.Object{Kind: store.OfProject, ID: n})
+		if err != nil && !errors.Is(err, store.ErrDenied) {
+			return nil, err
+		}
+		*may = err == nil
+	}
+	return v, nil
+}
+
+func (s *server) project(w http.ResponseWriter, r *http.Request, by *asker) error {
+	v, err := s.projectOf(r, by)
+	if err == nil {
+		s.page(w, r, by, http.StatusOK, "project", "Project "+v.Name, v)
+	}
+	return err
+}
+
+func (s *server) projectState(w http.ResponseWriter, r *http.Request, by *asker) error {
+	v, err := s.projectOf(r, by)
+	if err == nil {
+		s.render(w, r, http.StatusOK, "project", "commits", v)
+	}
+	return err
+}
+
+// changeProject makes a change of a project, and shows it again.
+func (s *server) changeProject(w http.ResponseWriter, r *http.Request, f func(project int64) error) error {
+	n, err := id(r)
+	if err == nil {
+		err = f(n)
+	}
+	if err == nil {
+		s.to(w, r, "/projects/"+strconv.FormatInt(n, 10))
+	}
+	return err
+}
+
+func (s *server) approve(w http.ResponseWriter, r *http.Request, by *asker) error {
+	return s.changeProject(w, r, func(n int64) error {
+		return s.Store.Approve(r.Context(), s.Account, by.Actor, n, r.FormValue("commit"), r.FormValue("base"))
+	})
+}
+
+func (s *server) approval(w http.ResponseWriter, r *http.Request, by *asker) error {
+	return s.changeProject(w, r, func(n int64) error {
+		return s.Store.SetApproval(r.Context(), s.Account, by.Actor, n, r.FormValue("by") == "person")
+	})
+}
+
+func (s *server) look(w http.ResponseWriter, r *http.Request, by *asker) error {
+	return s.changeProject(w, r, func(n int64) error { return s.Store.Look(r.Context(), s.Account, by.Actor, n) })
 }
 
 func (s *server) removeProject(w http.ResponseWriter, r *http.Request, by *asker) error {
