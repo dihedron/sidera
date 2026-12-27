@@ -1,0 +1,294 @@
+package store
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// world is an account with a project, two fleets and a voyage.
+type world struct {
+	s              *Store
+	account        string
+	admin, bob     Actor
+	project, fleet int64
+	voyage         int64
+}
+
+func must[T any](t *testing.T) func(T, error) T {
+	return func(v T, err error) T {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	s, account, admin := fresh(t)
+	w := &world{s: s, account: account, admin: admin, bob: add(t, s, account, admin, "bob")}
+	id := must[int64](t)
+	ctx := t.Context()
+	w.project = id(s.AddProject(ctx, account, admin, "ops", "/srv/ops"))
+	w.fleet = id(s.AddFleet(ctx, account, admin, "web"))
+	w.voyage = id(s.AddVoyage(ctx, account, admin, Voyage{Name: "deploy", Project: w.project, File: "main.star", Fleet: w.fleet, Params: map[string]string{"env": "prod"}, Limit: "group:web"}))
+	return w
+}
+
+func (w *world) grant(t *testing.T, role Role, o Object) {
+	t.Helper()
+	want(t, "grant", w.s.Grant(t.Context(), w.account, w.admin, Subject{User: w.bob.ID}, role, o), nil)
+}
+
+func TestFleetInTheDatabase(t *testing.T) {
+	w := newWorld(t)
+	ctx, s := t.Context(), w.s
+	want(t, "bob", s.PutHost(ctx, w.account, w.bob, w.fleet, []byte(`{"name": "a"}`)), ErrDenied)
+	w.grant(t, FleetManager, Object{Kind: OfFleet, ID: w.fleet})
+	want(t, "group", s.PutGroup(ctx, w.account, w.bob, w.fleet, []byte(`{"name": "web", "vars": {"port": 80}}`)), nil)
+	want(t, "host", s.PutHost(ctx, w.account, w.bob, w.fleet, []byte(`{"name": "a", "groups": ["web"], "address": "192.0.2.1"}`)), nil)
+	want(t, "again", s.PutHost(ctx, w.account, w.bob, w.fleet, []byte(`{"name": "a", "groups": ["web"], "address": "192.0.2.2"}`)), nil)
+	for spec, text := range map[string]string{
+		`{"name": "b", "groups": ["db"]}`:      `"db"`,
+		`{"name": "b", "password": "hunter2"}`: "want a reference",
+		`{"name": "b", "adress": "192.0.2.1"}`: "adress",
+		`{"name": "b", "jump": "nobody"}`:      "jump",
+		`{"address": "192.0.2.1"}`:             "invalid host name",
+		`[1]`:                                  "the host",
+	} {
+		if err := s.PutHost(ctx, w.account, w.bob, w.fleet, []byte(spec)); err == nil || !strings.Contains(err.Error(), text) || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: %v", spec, err)
+		}
+	}
+	if err := s.RemoveGroup(ctx, w.account, w.bob, w.fleet, "web"); err == nil {
+		t.Error("a group with a host is removed")
+	}
+	raw, err := s.FleetJSON(ctx, w.account, w.bob, w.fleet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct{ Hosts, Groups []map[string]any }
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Hosts) != 1 || len(doc.Groups) != 1 || doc.Hosts[0]["address"] != "192.0.2.2" {
+		t.Errorf("%s, %v", raw, err)
+	}
+	want(t, "no such host", s.RemoveHost(ctx, w.account, w.bob, w.fleet, "zz"), ErrNotFound)
+	want(t, "remove the host", s.RemoveHost(ctx, w.account, w.bob, w.fleet, "a"), nil)
+	want(t, "remove the group", s.RemoveGroup(ctx, w.account, w.bob, w.fleet, "web"), nil)
+
+	other := must[int64](t)(s.AddProjectFleet(ctx, w.account, w.admin, "of-project", w.project, "fleets/prod.star"))
+	if err := s.PutHost(ctx, w.account, w.admin, other, []byte(`{"name": "a"}`)); err == nil || !strings.Contains(err.Error(), "belongs to a project") {
+		t.Errorf("a fleet of a project: %v", err)
+	}
+	// its administrator may grant and change, and nobody else's fleet
+	want(t, "another fleet", s.RemoveHost(ctx, w.account, w.bob, other, "a"), ErrDenied)
+}
+
+func TestObjects(t *testing.T) {
+	w := newWorld(t)
+	ctx, s, id := t.Context(), w.s, must[int64](t)
+	for _, f := range []func() (int64, error){
+		func() (int64, error) { return s.AddProject(ctx, w.account, w.admin, "x", "relative") },
+		func() (int64, error) { return s.AddProject(ctx, w.account, w.admin, "X Y", "/x") },
+		func() (int64, error) { return s.AddFleet(ctx, w.account, w.admin, "") },
+		func() (int64, error) { return s.AddProjectFleet(ctx, w.account, w.admin, "x", w.project, "../x.star") },
+		func() (int64, error) {
+			return s.AddProjectFleet(ctx, w.account, w.admin, "x", w.project, "/etc/x.star")
+		},
+		func() (int64, error) {
+			return s.AddProjectFleet(ctx, w.account, w.admin, "x", w.project, "plugin:../x")
+		},
+		func() (int64, error) { return s.AddProjectFleet(ctx, w.account, w.admin, "x", 1<<40, "x.star") },
+		func() (int64, error) { return s.AddProject(ctx, w.account, w.admin, "ops", "/x") },
+		func() (int64, error) { return s.AddProject(ctx, w.account, w.bob, "y", "/x") },
+		func() (int64, error) { return s.AddFleet(ctx, w.account, w.bob, "y") },
+	} {
+		if n, err := f(); err == nil {
+			t.Errorf("%d was added", n)
+		}
+	}
+	for _, v := range []Voyage{
+		{Name: "a", Project: w.project, File: "a/../../x.star", Fleet: w.fleet},
+		{Name: "a", Project: w.project, File: "x.star", Fleet: w.fleet, Limit: "group:"},
+		{Name: "a", Project: w.project, File: "x.star", Fleet: 1 << 40},
+		{Name: "a", Project: w.project, File: "x.star", Fleet: w.fleet, Params: map[string]string{"db_password": "hunter2"}},
+	} {
+		if _, err := s.AddVoyage(ctx, w.account, w.admin, v); err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%+v: %v", v, err)
+		}
+	}
+	id(s.AddProjectFleet(ctx, w.account, w.admin, "lxd", w.project, "plugin:lxd"))
+
+	// who sees what
+	sees := func(what string, projects, fleets, voyages int) {
+		t.Helper()
+		p := must[[]Project](t)(s.Projects(ctx, w.account, w.bob))
+		f := must[[]Fleet](t)(s.Fleets(ctx, w.account, w.bob))
+		v := must[[]Voyage](t)(s.Voyages(ctx, w.account, w.bob))
+		if len(p) != projects || len(f) != fleets || len(v) != voyages {
+			t.Errorf("%s: %d projects, %d fleets, %d voyages", what, len(p), len(f), len(v))
+		}
+	}
+	sees("nothing granted", 0, 0, 0)
+	w.grant(t, Viewer, Object{Kind: OfProject, ID: w.project})
+	sees("the project", 1, 0, 0)
+	w.grant(t, Viewer, Object{Kind: OfFleet, ID: w.fleet})
+	sees("project and fleet", 1, 1, 1)
+	w.grant(t, Viewer, Account)
+	sees("the account", 1, 2, 1)
+
+	want(t, "a project in use", s.RemoveProject(ctx, w.account, w.admin, w.project), ErrInUse)
+	want(t, "a fleet in use", s.RemoveFleet(ctx, w.account, w.admin, w.fleet), ErrInUse)
+	want(t, "bob removes", s.RemoveVoyage(ctx, w.account, w.bob, w.voyage), ErrDenied)
+	want(t, "the voyage", s.RemoveVoyage(ctx, w.account, w.admin, w.voyage), nil)
+	want(t, "again", s.RemoveVoyage(ctx, w.account, w.admin, w.voyage), ErrNotFound)
+	want(t, "the fleet", s.RemoveFleet(ctx, w.account, w.admin, w.fleet), nil)
+	grants := must[[]Grant](t)(s.Grants(ctx, w.account, w.bob.ID))
+	if slices.ContainsFunc(grants, func(g Grant) bool { return g.Kind == OfFleet }) {
+		t.Errorf("grants on a fleet that is gone: %v", grants)
+	}
+}
+
+func TestRuns(t *testing.T) {
+	w := newWorld(t)
+	ctx, s := t.Context(), w.s
+	_, err := s.Ask(ctx, w.account, w.bob, w.voyage, Apply, nil)
+	want(t, "bob may not", err, ErrDenied)
+	w.grant(t, Operator, Object{Kind: OfVoyage, ID: w.voyage})
+	for _, params := range []map[string]string{{"env": "test"}, {"api_token": "hunter2"}} {
+		if _, err := s.Ask(ctx, w.account, w.bob, w.voyage, Apply, params); err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%v: %v", params, err)
+		}
+	}
+	if _, err := s.Ask(ctx, w.account, w.bob, w.voyage, "destroy", nil); err == nil {
+		t.Error("an unknown mode")
+	}
+	run := must[int64](t)(s.Ask(ctx, w.account, w.bob, w.voyage, Apply, map[string]string{"release": "1.4", "api_token": "env:TOKEN"}))
+	want(t, "group", s.PutGroup(ctx, w.account, w.admin, w.fleet, []byte(`{"name": "web"}`)), nil)
+	j, err := s.Take(ctx, w.account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.ID != run || j.Params["env"] != "prod" || j.Params["release"] != "1.4" || j.Directory != "/srv/ops" || j.Course.File != "main.star" || j.Course.Entry != "main" ||
+		j.Course.Limit != "group:web" || !strings.Contains(string(j.Hosts), `"web"`) || j.Part != 1 || j.State != Running {
+		t.Errorf("%+v", j)
+	}
+	if other, err := s.Take(ctx, w.account); other != nil || err != nil {
+		t.Errorf("a second job: %+v, %v", other, err)
+	}
+	event := func(part int, seq int64) Event {
+		return Event{part, seq, json.RawMessage(fmt.Sprintf(`{"seq": %d}`, seq))}
+	}
+	if stop, err := s.Append(ctx, w.account, run, "RUN", []Event{event(1, 1), event(1, 2)}); stop || err != nil {
+		t.Errorf("append: %v, %v", stop, err)
+	}
+	want(t, "resume a run that goes on", s.Resume(ctx, w.account, w.bob, run, false), ErrState)
+	want(t, "cancel", s.Cancel(ctx, w.account, w.bob, run), nil)
+	if stop, err := s.Append(ctx, w.account, run, "", []Event{event(1, 3)}); !stop || err != nil {
+		t.Errorf("append after a cancel: %v, %v", stop, err)
+	}
+	want(t, "interrupted", s.Finish(ctx, w.account, run, Interrupted, "stopped", 0), nil)
+	want(t, "ended twice", s.Finish(ctx, w.account, run, Failed, "", 0), ErrState)
+	_, err = s.Append(ctx, w.account, run, "", nil)
+	want(t, "an event after the end", err, ErrState)
+	want(t, "cancel an ended one", s.Cancel(ctx, w.account, w.bob, run), ErrState)
+
+	want(t, "resume", s.Resume(ctx, w.account, w.admin, run, true), nil)
+	if j, err = s.Take(ctx, w.account); err != nil || !j.Resume || !j.Rerun || j.RunID != "RUN" || j.Part != 2 || j.AskedBy != w.admin.ID || j.Cancel {
+		t.Fatalf("%+v, %v", j, err)
+	}
+	if _, err := s.Append(ctx, w.account, run, "RUN", []Event{event(2, 1)}); err != nil {
+		t.Error(err)
+	}
+	want(t, "succeeded", s.Finish(ctx, w.account, run, Succeeded, "", 7), nil)
+	events := must[[]Event](t)(s.Events(ctx, w.account, w.bob, run, 1, 2, 10))
+	if len(events) != 2 || events[0].Seq != 3 || events[1].Part != 2 {
+		t.Errorf("%v", events)
+	}
+	if r, err := s.Run(ctx, w.account, w.bob, run); err != nil || r.State != Succeeded || r.Changed != 7 || r.EndedAt == nil {
+		t.Errorf("%+v, %v", r, err)
+	}
+
+	// what waits is aborted at once
+	waits := must[int64](t)(s.Ask(ctx, w.account, w.bob, w.voyage, Simulate, nil))
+	want(t, "cancel what waits", s.Cancel(ctx, w.account, w.bob, waits), nil)
+	if r, _ := s.Run(ctx, w.account, w.bob, waits); r.State != Aborted || r.EndedAt == nil {
+		t.Errorf("%+v", r)
+	}
+
+	// without the voyage, its runs are the account's
+	want(t, "the voyage goes", s.RemoveVoyage(ctx, w.account, w.admin, w.voyage), nil)
+	_, err = s.Run(ctx, w.account, w.bob, run)
+	want(t, "bob", err, ErrDenied)
+	if rs, err := s.Runs(ctx, w.account, w.bob, 0, 10); len(rs) != 0 || err != nil {
+		t.Errorf("%v, %v", rs, err)
+	}
+	if rs, err := s.Runs(ctx, w.account, w.admin, waits, 10); len(rs) != 1 || rs[0].Voyage != "deploy" || err != nil {
+		t.Errorf("%v, %v", rs, err)
+	}
+	_, err = s.Run(ctx, "another", w.admin, run)
+	want(t, "another account", err, ErrNotFound)
+}
+
+// A right that is taken back between the request and the start stops the run.
+func TestRightsAtTheStart(t *testing.T) {
+	w := newWorld(t)
+	ctx, s := t.Context(), w.s
+	on := Object{Kind: OfVoyage, ID: w.voyage}
+	w.grant(t, Operator, on)
+	first := must[int64](t)(s.Ask(ctx, w.account, w.bob, w.voyage, Apply, nil))
+	second := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
+	want(t, "revoke", s.Revoke(ctx, w.account, w.admin, Subject{User: w.bob.ID}, Operator, on), nil)
+	j, err := s.Take(ctx, w.account)
+	if err != nil || j.ID != second {
+		t.Fatalf("%+v, %v", j, err)
+	}
+	if r, err := s.Run(ctx, w.account, w.admin, first); err != nil || r.State != Refused || !strings.Contains(r.Message, "not allowed") {
+		t.Errorf("%+v, %v", r, err)
+	}
+	if log := must[[]Entry](t)(s.Audit(ctx, w.account, w.admin, 0, 1)); log[0].Actor != "bob" || log[0].Action != "start" || log[0].Result != "denied" {
+		t.Errorf("%+v", log)
+	}
+}
+
+// Workers that ask at once each get another run, and each run once.
+func TestTakeAtOnce(t *testing.T) {
+	w := newWorld(t)
+	const n = 20
+	for range n {
+		must[int64](t)(w.s.Ask(t.Context(), w.account, w.admin, w.voyage, Simulate, nil))
+	}
+	var mu sync.Mutex
+	got := map[int64]int{}
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Go(func() {
+			for {
+				j, err := w.s.Take(t.Context(), w.account)
+				if err != nil {
+					t.Error(err)
+				}
+				if j == nil {
+					return
+				}
+				mu.Lock()
+				got[j.ID]++
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if len(got) != n || slices.Max(slices.Collect(func(yield func(int) bool) {
+		for _, c := range got {
+			if !yield(c) {
+				return
+			}
+		}
+	})) != 1 {
+		t.Errorf("%v", got)
+	}
+}
