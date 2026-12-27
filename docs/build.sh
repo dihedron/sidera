@@ -42,7 +42,7 @@ pack="$themes/$THEME-$THEME_VERSION.zip"
 mkdir -p "$themes"
 if [[ ! -f "$pack" ]] || ! sha256sum --status -c <<<"$THEME_SHA256  $pack"; then
 	echo "docs: downloading the theme $THEME $THEME_VERSION"
-	curl -fsSL --proto '=https' -o "$pack.part" "$THEME_URL"
+	curl -fsSL --retry 5 --proto '=https' -o "$pack.part" "$THEME_URL"
 	mv "$pack.part" "$pack"
 fi
 sha256sum --quiet -c <<<"$THEME_SHA256  $pack" || die "$pack: not the pinned theme (sha256 $THEME_SHA256)"
