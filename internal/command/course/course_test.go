@@ -140,21 +140,22 @@ func TestRunExitCodes(t *testing.T) {
 		code   int
 		msg    string
 	}{
-		"fail":        {target: "main.star:broken", params: []string{"who=x"}, code: exitcode.Failed, msg: "on purpose"},
-		"timeout":     {target: "main.star:spin", params: []string{"who=x"}, mod: func(c *Apply) { c.Timeout = "50ms"; c.MaxSteps = 1 << 62 }, code: exitcode.Aborted, msg: "run stopped (context deadline exceeded)"},
-		"budget":      {target: "main.star:spin", params: []string{"who=x"}, mod: func(c *Apply) { c.MaxSteps = 10000 }, code: exitcode.Aborted, msg: "step budget exhausted"},
-		"params":      {target: "main.star", code: exitcode.Usage, msg: "parameter who is required"},
-		"no entry":    {target: "main.star:nope", params: []string{"who=x"}, code: exitcode.Usage, msg: "no function nope"},
-		"bad module":  {target: "main.star", params: []string{"who=x"}, files: map[string]string{"lib/x.star": "def double(\n"}, code: exitcode.Usage, msg: "lib/x.star:2"},
-		"fleet":       {target: "main.star", params: []string{"who=x"}, files: map[string]string{"fleet.star": "host(1)\n"}, code: exitcode.Usage, msg: "fleet"},
-		"limit":       {target: "main.star", params: []string{"who=x"}, mod: func(c *Apply) { c.Limit = "(" }, code: exitcode.Usage, msg: "--limit"},
-		"param form":  {target: "main.star", params: []string{"who"}, code: exitcode.Usage, msg: "want name=value"},
-		"param twice": {target: "main.star", params: []string{"who=a", "who=b"}, code: exitcode.Usage, msg: "given twice"},
-		"timeout arg": {target: "main.star", mod: func(c *Apply) { c.Timeout = "x" }, code: exitcode.Usage, msg: "--timeout"},
-		"op-timeout":  {target: "main.star", mod: func(c *Apply) { c.OpTimeout = "0s" }, code: exitcode.Usage, msg: "--op-timeout"},
-		"forks":       {target: "main.star", mod: func(c *Apply) { c.Forks = new(int) }, code: exitcode.Usage, msg: "--forks 0"},
-		"output":      {target: "main.star", mod: func(c *Apply) { c.Output = "xml" }, code: exitcode.Usage, msg: "xml"},
-		"inv file":    {target: "main.star", mod: func(c *Apply) { c.Fleet = []string{"/nonexistent/inv.star"} }, code: exitcode.Usage, msg: "fleet: open"},
+		"fail":          {target: "main.star:broken", params: []string{"who=x"}, code: exitcode.Failed, msg: "on purpose"},
+		"timeout":       {target: "main.star:spin", params: []string{"who=x"}, mod: func(c *Apply) { c.Timeout = "50ms"; c.MaxSteps = 1 << 62 }, code: exitcode.Aborted, msg: "run stopped (context deadline exceeded)"},
+		"timeout early": {target: "main.star", params: []string{"who=x"}, mod: func(c *Apply) { c.Timeout = "1ms" }, code: exitcode.Aborted, msg: "run stopped (context deadline exceeded)"}, // while the plugins start
+		"budget":        {target: "main.star:spin", params: []string{"who=x"}, mod: func(c *Apply) { c.MaxSteps = 10000 }, code: exitcode.Aborted, msg: "step budget exhausted"},
+		"params":        {target: "main.star", code: exitcode.Usage, msg: "parameter who is required"},
+		"no entry":      {target: "main.star:nope", params: []string{"who=x"}, code: exitcode.Usage, msg: "no function nope"},
+		"bad module":    {target: "main.star", params: []string{"who=x"}, files: map[string]string{"lib/x.star": "def double(\n"}, code: exitcode.Usage, msg: "lib/x.star:2"},
+		"fleet":         {target: "main.star", params: []string{"who=x"}, files: map[string]string{"fleet.star": "host(1)\n"}, code: exitcode.Usage, msg: "fleet"},
+		"limit":         {target: "main.star", params: []string{"who=x"}, mod: func(c *Apply) { c.Limit = "(" }, code: exitcode.Usage, msg: "--limit"},
+		"param form":    {target: "main.star", params: []string{"who"}, code: exitcode.Usage, msg: "want name=value"},
+		"param twice":   {target: "main.star", params: []string{"who=a", "who=b"}, code: exitcode.Usage, msg: "given twice"},
+		"timeout arg":   {target: "main.star", mod: func(c *Apply) { c.Timeout = "x" }, code: exitcode.Usage, msg: "--timeout"},
+		"op-timeout":    {target: "main.star", mod: func(c *Apply) { c.OpTimeout = "0s" }, code: exitcode.Usage, msg: "--op-timeout"},
+		"forks":         {target: "main.star", mod: func(c *Apply) { c.Forks = new(int) }, code: exitcode.Usage, msg: "--forks 0"},
+		"output":        {target: "main.star", mod: func(c *Apply) { c.Output = "xml" }, code: exitcode.Usage, msg: "xml"},
+		"inv file":      {target: "main.star", mod: func(c *Apply) { c.Fleet = []string{"/nonexistent/inv.star"} }, code: exitcode.Usage, msg: "fleet: open"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fs := files()

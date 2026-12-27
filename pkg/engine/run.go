@@ -199,10 +199,12 @@ func (r *running) start(ctx context.Context, files func(dir, runID string) (*log
 		begin["resumed"] = true
 	}
 	_ = bus.Emit("", event.RunStart, begin)
+	ctx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
+	defer cancel()
 	kind, value, runErr := r.run(ctx, bus, red, rec)
 	switch {
-	case kind == Usage && ctx.Err() != nil:
-		kind = Aborted // it was stopped while it was made ready
+	case kind == Usage && ctx.Err() != nil: // it was stopped while it was made ready
+		kind, runErr = Aborted, fmt.Errorf("run stopped (%v): %w", context.Cause(ctx), runErr)
 	case kind == Usage:
 		kind = refused(runErr)
 	}
@@ -246,8 +248,6 @@ func (sink) Close() error          { return nil }
 // run is the run between its first event and its last.
 func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor, rec Logbook) (kind Kind, result any, runErr error) {
 	cfg, root := r.cfg, r.root
-	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
-	defer cancel()
 	// every secret the engine reads is masked before anything uses it, and
 	// read once per run (.specs/sidera-secret-sources.md §3)
 	secrets := &secret.Run{Builtin: secret.Resolver{Root: root}, Protect: red.Add}
