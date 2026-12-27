@@ -52,7 +52,7 @@
 * **Explicit over implicit:** no global mutable state in the language runtime, no implicit fact gathering, no variable precedence ladder: data moves through arguments, return values and fan-out results (spec §8). A change that adds hidden state needs the spec changed first.
 * **Termination and determinism:** programs cannot loop forever (no `while`, no recursion, step budgets, per-operation and run deadlines) and see no clock, randomness or environment except through `ctx` (spec §3). Every new builtin keeps both properties.
 * **The engine owns SSH:** plugins never hold credentials or open connections; they run scriptlets through the Executor callback with a per-call host handle (spec §9). Do not add a path around it.
-* **Durability is optional:** the scheduler and the operations call the `Durability` interface only, never DBOS directly; the same code runs with no state store, SQLite or PostgreSQL (spec §12), and the tests run against all three. Every operation is a step: replay returns recorded results.
+* **Durability is optional:** the scheduler and the operations call the `Durability` interface only, never DBOS directly; the same code runs with no state store or with PostgreSQL (spec §12), and the tests run against both. Every operation is a step: replay returns recorded results.
 * **Minimal target footprint:** a target needs `sshd` and a POSIX `sh` only; nothing is installed or left behind on it (spec §10).
 
 ## Command line

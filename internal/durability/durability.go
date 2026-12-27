@@ -1,7 +1,7 @@
 // Package durability is the one interface through which the scheduler and the
 // operation layer reach durable execution (spec §12). v1 ships the direct
 // implementation only: no state store, every function called as it comes.
-// The DBOS implementation on SQLite and PostgreSQL (backlog B-1, B-2) plugs in
+// The DBOS implementation on PostgreSQL (backlog B-1) plugs in
 // behind the same interface without changes elsewhere.
 package durability
 
@@ -70,7 +70,7 @@ func (Direct) Step(ctx context.Context, _ StepKey, call func(context.Context) (R
 func (Direct) Name() string { return "none" }
 
 // Open returns the implementation for a state URL (state.url, --state): empty
-// or "none" for Direct. The SQLite and PostgreSQL tiers are not in this
+// or "none" for Direct. PostgreSQL is not in this
 // version.
 func Open(url string) (Durability, error) {
 	scheme, _, _ := strings.Cut(url, ":")
@@ -80,10 +80,10 @@ func Open(url string) (Durability, error) {
 			return nil, fmt.Errorf("state %q: \"none\" takes no location", url)
 		}
 		return Direct{}, nil
-	case "sqlite", "postgres", "postgresql":
+	case "postgres", "postgresql":
 		return nil, fmt.Errorf("state %q: durable execution on %s is not available in this version; use \"none\"", redactURL(url), scheme)
 	default:
-		return nil, fmt.Errorf("state %q: unknown state store %q (none, sqlite, postgres)", redactURL(url), scheme)
+		return nil, fmt.Errorf("state %q: unknown state store %q (none, postgres)", redactURL(url), scheme)
 	}
 }
 
