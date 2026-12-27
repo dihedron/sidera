@@ -285,8 +285,8 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 	case "netbsd":
 		hash, kept = "bcrypt", `'ann:$2b$08$' /etc/master.passwd`
 	}
-	// some images have it
-	if _, err := evaluate(t, f.std, target, f.root, `pkg.package(h, name = "`+rsync+`", state = "absent")`); err != nil {
+	// some images have them
+	if _, err := evaluate(t, f.std, target, f.root, `pkg.package(h, names = ["`+rsync+`", "jq"], state = "absent")`); err != nil {
 		t.Error(err)
 	}
 	for _, c := range []struct {
@@ -306,7 +306,7 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 		{`file.copy(h, src = "hash", dest = "/w/b")`, `[ -s /w/b ] && echo ok`},
 		{`file.directory(h, path = "/w/d/e", parents = True, mode = "0750")`, `[ "$(stat -c %a /w/d/e)" = 750 ] && echo ok`},
 		{`file.attrs(h, path = "/w/d", mode = "4755", owner = "nobody")`, `[ "$(stat -c '%U %a' /w/d)" = "nobody 4755" ] && echo ok`},
-		{`file.attrs(h, path = "/w/d", mode = "0640", dir_mode = "2750", owner = "nobody", group = "daemon", recurse = True)`, `[ "$(stat -c '%U %G %a' /w/d/e)" = "nobody daemon 2750" ] && echo ok`},
+		{`file.attrs(h, path = "/w/d", mode = "0640", dir_mode = "2750", owner = "nobody", group = "1", recurse = True)`, `[ "$(stat -c '%U %g %a' /w/d/e)" = "nobody 1 2750" ] && echo ok`},
 		{`file.attrs(h, path = "/w/d", dir_mode = "0711", recurse = True)`, `[ "$(stat -c '%U %a' /w/d/e)" = "nobody 711" ] && echo ok`},
 		{`file.link(h, path = "/w/l", target = "d")`, `[ -L /w/l ] && echo ok`},
 		{`file.absent(h, path = "/w/l")`, `[ ! -L /w/l ] && echo ok`},

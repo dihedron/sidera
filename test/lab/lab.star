@@ -26,7 +26,10 @@ def main(ctx):
     key = local.read(src = ".state/id_ed25519.pub").out.content.strip()
     cloud = local.read(src = "user-data.yaml").out.content
     listening = local.read(src = "files/listening.sh").out.content
-    join([spawn(machine, lp, p, m, key, cloud, listening) for m in chosen(p.only)])
+    # two at a time: LXD gives up on an image whose volume a busy disk holds for 5 minutes
+    machines = chosen(p.only)
+    for i in range(0, len(machines), 2):
+        join([spawn(machine, lp, p, m, key, cloud, listening) for m in machines[i:i + 2]])
 
 def machine(lx, p, m, key, cloud, listening):
     name = m["name"]
