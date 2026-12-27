@@ -31,7 +31,7 @@ Test files get two more names, `mock` and `assert`; a course does not, so it can
 
 === `mock`
 
-`mock.op(name, returns = {}, changed = False, diff = "", fails = None, message = "", answer = None)` makes every later call of the operation answer so, until the test ends: `returns` is its output, checked against the operation's schema; `fails` an error kind, with `message`. `answer`, a function, gets each call and returns a dict with any of these, for answers that depend on the host or the arguments.
+`mock.op(name, returns = {}, changed = False, diff = "", fails = None, message = "", answer = None)` makes every later call of the operation answer so, until the test ends: `returns` is its output, checked against the operation's schema; `fails` an error kind, with `message`. `answer`, a function, gets each call and returns a dict with any of these, for answers that depend on the host or the arguments. The answers run one at a time, also when tasks call operations at once, so they can keep a count or a state in a dict of the test; the order of the tasks is not fixed.
 
 `mock.calls(name)` lists the calls of the operation so far: each has `host`, `endpoint`, `args` (with the defaults) and `options` (`_become`, `_name`, `_timeout`).
 

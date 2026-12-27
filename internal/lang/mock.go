@@ -1,6 +1,7 @@
 package lang
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -175,9 +176,33 @@ func zero(t *Type) starlark.Value {
 	return starlark.String("") // string, path
 }
 
+// localAnswering marks a thread that runs the answer of a mock.
+const localAnswering = "sidera.answering"
+
+// callAnswer runs the answer function of a mock, one at a time in the whole
+// test: tasks run at once, and the functions share what the test gives them,
+// which nothing freezes. An answer may call an operation itself, whose answer
+// runs inside it. One that waits for other tasks that call operations never
+// ends by itself: ctx, the test's, ends it.
+func (r *runtime) callAnswer(ctx context.Context, thr *starlark.Thread, m *mock, call starlark.Value) (starlark.Value, error) {
+	if thr.Local(localAnswering) == nil {
+		select {
+		case r.answering <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		thr.SetLocal(localAnswering, true)
+		defer func() {
+			thr.SetLocal(localAnswering, nil)
+			<-r.answering
+		}()
+	}
+	return starlark.Call(thr, m.answer, starlark.Tuple{call}, nil)
+}
+
 // replyTo answers a call of o on the caller's thread: the mock's answer, or
 // an error when there is none, which also fails the test.
-func (r *runtime) replyTo(thr *starlark.Thread, o *Operation, call starlark.Value) (*reply, error) {
+func (r *runtime) replyTo(ctx context.Context, thr *starlark.Thread, o *Operation, call starlark.Value) (*reply, error) {
 	r.mu.Lock()
 	m := r.mocks[o.Name()]
 	r.mu.Unlock()
@@ -197,7 +222,7 @@ func (r *runtime) replyTo(thr *starlark.Thread, o *Operation, call starlark.Valu
 		rp := m.reply
 		return &rp, nil
 	}
-	v, err := starlark.Call(thr, m.answer, starlark.Tuple{call}, nil)
+	v, err := r.callAnswer(ctx, thr, m, call)
 	if err != nil {
 		return nil, fmt.Errorf("mock %s: answer: %w", o.Name(), err)
 	}

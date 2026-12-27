@@ -51,3 +51,23 @@ def test_endpoints(ctx):
     mock.op("a.connect", fails = "denied", message = "no")
     assert.fails(lambda: a.get(a.connect()), "endpoint a: no")
     assert.eq(mock.calls("a.get")[0].endpoint, "a")
+
+def test_answers_one_at_a_time(ctx):
+    seen = {"calls": 0}
+
+    def answer(c):
+        seen["calls"] += 1
+        return {"changed": True}
+
+    def many(h):
+        for _ in range(200):
+            t.restart(h)
+
+    mock.op("t.restart", answer = answer)
+    join([spawn(many, host("w%d" % i)) for i in range(8)])
+    assert.eq(seen["calls"], 1600)
+
+def test_an_answer_that_calls(ctx):
+    mock.op("t.restart", answer = lambda c: {"changed": True})
+    mock.op("t.pkg", answer = lambda c: {"changed": t.restart(host("w1")).changed})
+    assert.true(t.pkg(host("w1"), name = "x").changed)
