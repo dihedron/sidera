@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // world is an account with a project, two fleets and a voyage.
@@ -306,6 +307,20 @@ func TestTakeAtOnce(t *testing.T) {
 	}
 }
 
+// recovered waits for the runs of a worker that was closed: PostgreSQL gives
+// up its lock a moment after the connection is gone.
+func recovered(t *testing.T, w *Worker, account string) int64 {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if n := must[int64](t)(w.Recover(t.Context(), account)); n > 0 {
+			return n
+		}
+		if time.Now().After(end) {
+			t.Fatal("the runs of the closed worker were not found")
+		}
+	}
+}
+
 // The runs of a worker that is gone go back to the queue, and those of one
 // that lives do not.
 func TestRecover(t *testing.T) {
@@ -324,8 +339,8 @@ func TestRecover(t *testing.T) {
 		t.Errorf("the worker lives: %d, %v", n, err)
 	}
 	gone.Close()
-	if n, err := lives.Recover(ctx, w.account); n != 3 || err != nil {
-		t.Errorf("the worker is gone: %d, %v", n, err)
+	if n := recovered(t, lives, w.account); n != 3 {
+		t.Errorf("the worker is gone: %d", n)
 	}
 	if j := take(lives); j.ID != apply || !j.Resume || j.RunID != id || j.Part != 2 {
 		t.Errorf("%+v", j)
@@ -344,13 +359,13 @@ func TestRecover(t *testing.T) {
 	for part := 2; part < maxParts; part++ {
 		w.w.Close()
 		w.w = must[*Worker](t)(s.Worker(ctx))
-		_ = must[int64](t)(w.w.Recover(ctx, w.account))
+		recovered(t, w.w, w.account)
 		take(w.w)
 		take(w.w)
 	}
 	w.w.Close()
 	w.w = must[*Worker](t)(s.Worker(ctx))
-	_ = must[int64](t)(w.w.Recover(ctx, w.account))
+	recovered(t, w.w, w.account)
 	for id, state := range map[int64]string{apply: Interrupted, simulate: Aborted} {
 		if r := must[*Run](t)(s.Run(ctx, w.account, w.admin, id)); r.State != state || !strings.Contains(r.Message, "too often") {
 			t.Errorf("%+v", r)
