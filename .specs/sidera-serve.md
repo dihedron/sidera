@@ -2,7 +2,7 @@
 
 - **Status:** Draft, 2026-12-27
 - **Backlog:** B-45 (this), B-46 (signing in with LDAP, OpenID Connect and SAML)
-- **Needs:** runs that can be resumed (`sidera-durability.md`), PostgreSQL
+- **Needs:** sidera as a library (`sidera-library.md`), runs that can be resumed (`sidera-durability.md`), PostgreSQL
 
 ## 1. Goal
 
@@ -25,7 +25,6 @@ Decided on 2026-12-27:
 - Editing courses in the browser, and keeping passwords or keys in the database: secrets stay references (`env:`, `file:`, `vault:`, `sops:`).
 - Keeping hosts converged. The server starts the runs that people ask for. Starting one at a given time is a possible later step.
 - Several accounts in one server. Section 5 says what is prepared for it.
-- A public Go package of the engine. The server is in this repository and uses the engine directly; B-44 is for other programs.
 
 ## 3. Words
 
@@ -72,6 +71,7 @@ What the command line lacks for this:
 
 - Pages are made on the server with `html/template`; live events come over server-sent events. The scripts and styles are files of our own, embedded in the binary: no framework, no build step for them, nothing loaded from elsewhere.
 - The form that starts a voyage is made from the `PARAMS` of its course. `simulate` is the first button, and `apply` shows what the last simulation predicted, if it had the same commit, fleet and parameters.
+- Every page links to the source of the version that runs, as AGPL-3.0 §13 asks of whoever changes the server.
 - The pages work with a keyboard and a screen reader (WCAG 2.2 AA).
 - What pages do, the API under `/api/v1` does too, with the same checks. Tokens for programs come in a later step.
 
@@ -171,7 +171,7 @@ It refuses an address that is not loopback. To go to production is to write the 
 
 Each is a release of its own that can be used:
 
-1. `course show`, fleets as data. Useful for the command line too.
+1. The library (`sidera-library.md`), then `course show` and fleets as data. Useful for the command line too.
 2. Development mode: projects, fleets, voyages, simulate and apply, live events, local users, all five roles, the audit log.
 3. Production: the two roles apart, several workers, resuming after a crash, TLS, packages with systemd units.
 4. B-46: OpenID Connect, then LDAP, then SAML.
