@@ -91,6 +91,21 @@ host("db-1", address = ip, user = "ubuntu", ssh_key = secret("file:secrets/ssh")
 
 `upgrade` refuses a version older than the one installed, and refuses to begin on a cluster that is not whole. It takes no backup: it says so, and wants `-p backup_taken=true` where a downgrade is not possible afterwards.
 
+### 4.2 Courses to look after a cluster
+
+A module of a cluster has three more, which `patroni` gets first and the others later (asked for on 2026-12-27):
+
+| Course | What it does |
+| --- | --- |
+| `status.star` | Says which member leads and how each one is; changes nothing |
+| `stop.star -p node=NAME` | Takes any member out until `rejoin`. If it leads, it hands the lead over first |
+| `rejoin.star -p node=NAME` | Brings it back, and waits until it has caught up |
+
+- They work through the service, over SSH, so on any hosts. Those of `patroni-lxd` stop the machine itself, to try out a failure.
+- `stop` refuses, with nothing changed, when less than a majority of the members would work without that one.
+- A member that is stopped stays so after a restart of its host: only `rejoin` brings it back.
+- A member that was out for too long to catch up is copied again only with `-p reinit=true`, as that deletes its copy.
+
 ## 5. Threat model
 
 | Threat | Mitigation |
