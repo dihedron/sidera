@@ -134,9 +134,9 @@ func (s *Scheduler) Run(ctx context.Context, spec durability.RunSpec, main Func)
 		hard, cancel = context.WithTimeout(ctx, s.runTime)
 	}
 	defer cancel()
-	s.hard = hard
 	t := s.newTask(MainTask, "")
 	return s.dur.Run(hard, spec, func(c context.Context) (any, error) {
+		s.hard = c
 		return s.runTask(c, t, nil, false, func(c context.Context) (any, error) { return main(c, t) })
 	})
 }
@@ -250,24 +250,73 @@ type Call struct {
 	Shared bool
 	// Timeout overrides Options.OpTimeout; 0 keeps it.
 	Timeout time.Duration
+	// Site is where the course makes the call.
+	Site string
+	// Once marks an operation that is not idempotent (Durability.Begin).
+	Once bool
+	// Codec records the result; nil for calls that return nothing.
+	Codec Codec
 }
 
-// Op runs one operation call: it takes the host's lock (unless the call is
-// shared) and one of the --forks slots, then calls fn through
-// Durability.Step with the task's next step key. Cancelling ctx stops the
-// call from starting; once started, it runs to its end, and only the run's
-// context (abort, run deadline) or the operation's own deadline cut it
-// short. A call cut by its own deadline returns a *TimeoutError.
+// Op runs one operation call through Durability.Step, with the task's next
+// step key: it takes the host's lock (unless the call is shared) and one of
+// the --forks slots, then calls fn. Cancelling ctx stops the call from
+// starting; once started, it runs to its end, and only the run's context
+// (abort, run deadline) or the operation's own deadline cut it short. A call
+// cut by its own deadline returns a *TimeoutError. A recorded call takes
+// neither lock nor slot.
 func (t *Task) Op(ctx context.Context, c Call, fn func(context.Context) (any, error)) (any, error) {
-	s := t.s
-	if s.hard == nil {
+	st := t.spec(c)
+	return t.step(ctx, c, st, func(ctx context.Context) (any, error) {
+		return t.op(ctx, c, func(ctx context.Context) (any, error) {
+			if c.Once {
+				if err := t.s.dur.Begin(st); err != nil {
+					return nil, err
+				}
+			}
+			return fn(ctx)
+		})
+	})
+}
+
+// Record runs fn as a step that is no operation: something whose outcome
+// depends on more than the course, so that a resumed run must not do it
+// again. It takes no lock and no slot, and ends with ctx.
+func (t *Task) Record(ctx context.Context, c Call, fn func(context.Context) (any, error)) (any, error) {
+	return t.step(ctx, c, t.spec(c), fn)
+}
+
+// spec describes a call as the task's next step.
+func (t *Task) spec(c Call) durability.StepSpec {
+	st := durability.StepSpec{Key: t.next(), Name: c.Op, Site: c.Site}
+	if c.Host != nil {
+		st.Host = c.Host.Name
+	}
+	st.Encode = func(v any, err error) ([]byte, error) { return encodeOutcome(c.Codec, v, err) }
+	st.Decode = func(b []byte) (any, error, error) { return decodeOutcome(c.Codec, b) }
+	return st
+}
+
+func (t *Task) step(ctx context.Context, c Call, st durability.StepSpec, fn func(context.Context) (any, error)) (any, error) {
+	if t.s.hard == nil {
 		return nil, t.opErr(c, errors.New("operation outside a run"))
 	}
+	t.steps++
+	v, err := t.s.dur.Step(ctx, st, fn)
+	if errors.Is(err, durability.ErrEnded) {
+		err = t.opErr(c, fmt.Errorf("not started: %w", ErrStopped))
+	}
+	return v, err
+}
+
+// next is the key of the task's next step.
+func (t *Task) next() durability.StepKey { return durability.StepKey{TaskID: t.id, Position: t.steps} }
+
+func (t *Task) op(ctx context.Context, c Call, fn func(context.Context) (any, error)) (any, error) {
+	s := t.s
 	if ctx.Err() != nil {
 		return nil, t.opErr(c, fmt.Errorf("not started: %w", context.Cause(ctx)))
 	}
-	key := durability.StepKey{TaskID: t.id, Position: t.steps}
-	t.steps++
 	if c.Host != nil && !c.Shared {
 		unlock, err := s.lockHost(ctx, c.Host.Name)
 		if err != nil {
@@ -295,7 +344,7 @@ func (t *Task) Op(ctx context.Context, c Call, fn func(context.Context) (any, er
 		call, cancelT = context.WithTimeoutCause(call, timeout, errOpDeadline)
 		defer cancelT()
 	}
-	v, err := s.dur.Step(call, key, fn)
+	v, err := fn(call)
 	if err != nil {
 		if errors.Is(context.Cause(call), errOpDeadline) {
 			return nil, &TimeoutError{TaskID: t.id, Host: hostName(c.Host), Op: c.Op, After: timeout, Err: err}

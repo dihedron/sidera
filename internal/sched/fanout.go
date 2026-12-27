@@ -2,12 +2,14 @@ package sched
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/dihedron/sidera/internal/durability"
 	"github.com/dihedron/sidera/internal/fleet"
 )
 
@@ -212,8 +214,11 @@ func (t *Task) Parallel(ctx context.Context, site string, hosts fleet.HostSet, b
 	var f Fanout
 	attrs := map[string]any{"site": site, "hosts": hosts.Len(), "limit": p.Limit, "max_fail": allowed, "fail_fast": p.FailFast}
 	_, err = t.s.runTask(ctx, t.s.newTask(base, t.id), attrs, false, func(c context.Context) (any, error) {
-		out, failed := t.s.runHosts(c, base, hosts.Hosts(), body, p.Limit, p.FailFast, allowed)
+		out, failed, err := t.runHosts(c, base, hosts.Hosts(), body, p.Limit, p.FailFast, allowed)
 		f = Fanout{outcomes: out}
+		if err != nil {
+			return nil, err
+		}
 		if failed > allowed {
 			return nil, &FailError{TaskID: base, Failed: failed, Allowed: allowed, Total: len(out), Errs: failures(out)}
 		}
@@ -223,6 +228,84 @@ func (t *Task) Parallel(ctx context.Context, site string, hosts fleet.HostSet, b
 		return nil, nil
 	})
 	return f, err
+}
+
+// Sleep waits for d as a step: a resumed run does not wait again.
+func (t *Task) Sleep(ctx context.Context, d time.Duration) error {
+	_, err := t.Record(ctx, Call{Op: "sleep"}, func(ctx context.Context) (any, error) { return nil, t.s.sleep(ctx, d) })
+	return err
+}
+
+// runHosts runs the bodies of a fan-out of t, or of one batch of it, and
+// records how each host ended. A resumed run that finds that record starts
+// the hosts that were started and stops none: at another speed, a failure
+// policy would stop other ones, and the course would go another way.
+func (t *Task) runHosts(ctx context.Context, base string, hosts []*fleet.Host, body Body, limit int, failFast bool, allowed int) ([]Outcome, int, error) {
+	call := Call{Op: "fan-out", Codec: endings{}}
+	switch t.s.dur.State(t.next()) {
+	case durability.StepBeyond:
+		out := make([]Outcome, len(hosts))
+		for i, h := range hosts {
+			out[i] = Outcome{Task: base + "/" + h.Name, Host: h, State: StateSkipped}
+		}
+		return out, 0, fmt.Errorf("task %s: %w", base, ErrStopped)
+	case durability.StepNew:
+		out, failed := t.s.runHosts(ctx, base, hosts, body, limit, failFast, allowed)
+		if t.s.hard.Err() != nil {
+			// not an end to record: the callers report the cancelled context
+			return out, failed, nil
+		}
+		_, err := t.Record(ctx, call, func(context.Context) (any, error) {
+			ended := make([]State, len(out))
+			for i, o := range out {
+				ended[i] = o.State
+			}
+			return ended, nil
+		})
+		return out, failed, err
+	}
+	v, err := t.Record(ctx, call, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	ended := v.([]State)
+	if len(ended) != len(hosts) {
+		return nil, 0, fmt.Errorf("task %s: %d hosts, and %d recorded", base, len(hosts), len(ended))
+	}
+	var again []*fleet.Host
+	for i, h := range hosts {
+		if ended[i] != StateSkipped {
+			again = append(again, h)
+		}
+	}
+	ran, failed := t.s.runHosts(ctx, base, again, body, limit, false, 0)
+	out := make([]Outcome, len(hosts))
+	for i, h := range hosts {
+		if ended[i] == StateSkipped {
+			out[i] = Outcome{Task: base + "/" + h.Name, Host: h, State: StateSkipped}
+			continue
+		}
+		out[i], ran = ran[0], ran[1:]
+		if ended[i] == StateCancelled && out[i].State != StateCancelled {
+			// it was stopped between two steps, which leaves no record of its own
+			if out[i].State == StateFailed {
+				failed--
+			}
+			out[i] = Outcome{Task: out[i].Task, Host: h, State: StateCancelled, Err: fmt.Errorf("task %s: %w", out[i].Task, ErrStopped)}
+		}
+	}
+	return out, failed, nil
+}
+
+// endings records how the hosts of a fan-out ended, in its order.
+type endings struct{}
+
+func (endings) Encode(v any) ([]byte, error) { return json.Marshal(v) }
+
+func (endings) Decode(b []byte) (any, error) {
+	var v []State
+	err := json.Unmarshal(b, &v)
+	return v, err
 }
 
 // runHosts runs body for each host under base; failFast cancels the rest on
@@ -326,7 +409,7 @@ func (t *Task) Serial(ctx context.Context, site string, hosts fleet.HostSet, bod
 		failed := 0
 		for i, b := range batches {
 			if i > 0 && p.Pause > 0 {
-				if err := t.s.sleep(c, p.Pause); err != nil {
+				if err := t.Sleep(c, p.Pause); err != nil {
 					skip(i)
 					return nil, fmt.Errorf("task %s: pause before batch %d: %w", base, i+1, err)
 				}
@@ -335,9 +418,13 @@ func (t *Task) Serial(ctx context.Context, site string, hosts fleet.HostSet, bod
 				skip(i)
 				return nil, fmt.Errorf("task %s: %w", base, context.Cause(c))
 			}
-			res, n := t.s.runHosts(c, base, b.Hosts(), body, 0, false, 0)
+			res, n, err := t.runHosts(c, base, b.Hosts(), body, 0, false, 0)
 			out = append(out, res...)
 			failed += n
+			if err != nil {
+				skip(i + 1)
+				return nil, err
+			}
 			perBatch, _ := p.MaxFail.Allowed(b.Len()) // valid: checked above
 			if n > perBatch || failed > total {
 				skip(i + 1)
@@ -369,6 +456,10 @@ func (f *Future) ID() string { return f.out.Task }
 func (t *Task) Spawn(ctx context.Context, site string, fn Func) (*Future, error) {
 	id, err := t.child("spawn", site)
 	if err != nil {
+		return nil, err
+	}
+	// a step, so that a resumed task which never got here does not start it
+	if _, err := t.Record(ctx, Call{Op: "spawn", Site: site}, func(context.Context) (any, error) { return nil, nil }); err != nil {
 		return nil, err
 	}
 	ct := t.s.newTask(id, t.id)

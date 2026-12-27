@@ -1,0 +1,95 @@
+package dbos
+
+import (
+	"bytes"
+	"encoding/base64"
+	"os"
+	"strings"
+	"testing"
+)
+
+func FuzzOpen(f *testing.F) {
+	s, err := newSealer(testKey)
+	if err != nil {
+		f.Fatal(err)
+	}
+	at := place{Run: "r", Task: "main", Position: 1, Kind: "step", Name: "a.b@h"}
+	f.Add(s.seal(at, []byte("x")))
+	f.Add("")
+	f.Add("AAAA")
+	moved := at
+	moved.Position++
+	f.Fuzz(func(t *testing.T, sealed string) {
+		if _, err := s.open(moved, sealed); err == nil {
+			t.Fatalf("%q opens in another place", sealed)
+		}
+	})
+}
+
+func TestSealEveryByte(t *testing.T) {
+	s, err := newSealer(testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := place{Run: "r", Task: "main", Kind: "step", Name: "a.b"}
+	sealed := s.seal(at, []byte("result"))
+	if got, err := s.open(at, sealed); err != nil || string(got) != "result" {
+		t.Fatalf("open = %q, %v", got, err)
+	}
+	rawBytes, _ := base64.StdEncoding.DecodeString(sealed)
+	for i := range rawBytes {
+		b := bytes.Clone(rawBytes)
+		b[i] ^= 1
+		if _, err := s.open(at, base64.StdEncoding.EncodeToString(b)); err == nil {
+			t.Fatalf("byte %d changed, and it opens", i)
+		}
+	}
+	for _, p := range []place{{Run: "q", Task: "main", Kind: "step", Name: "a.b"}, {Run: "r", Task: "main/x", Kind: "step", Name: "a.b"}, {Run: "r", Task: "main", Position: 1, Kind: "step", Name: "a.b"}, {Run: "r", Task: "main", Kind: "end", Name: "a.b"}, {Run: "r", Task: "main", Kind: "step", Name: "a.c"}} {
+		if _, err := s.open(p, sealed); err == nil {
+			t.Fatalf("it opens at %+v", p)
+		}
+	}
+	if _, err := newSealer([]byte("short")); err == nil {
+		t.Fatal("a short key was accepted")
+	}
+}
+
+func TestPoolConfig(t *testing.T) {
+	const pw = "p" + "w"
+	for url, want := range map[string]string{
+		"postgres://u@db/s?sslmode=verify-full":   "",
+		"postgres:///s?host=/run/postgresql":      "",
+		"postgres://u:" + pw + "@db/s":            "holds a password",
+		"postgres://u@db/s?password=" + pw:        "holds a password",
+		"postgres://u@db/s":                       "want sslmode=verify-full",
+		"postgres://u@db/s?sslmode=disable":       "want sslmode=verify-full",
+		"postgres://u@db/s?sslmode=require":       "want sslmode=verify-full",
+		"postgres://u@db/s?sslmode=verify-ca":     "want sslmode=verify-full",
+		"host=db user=u sslmode=verify-full":      "want postgres://",
+		"mysql://db/s":                            "want postgres://",
+		"postgres://u@db/s?sslmode=nonsense":      "want postgres://",
+		"postgres://u@db:x/s?sslmode=verify-full": "want postgres://",
+	} {
+		c, err := poolConfig(url, "given")
+		if want == "" {
+			if err != nil || c.ConnConfig.Password != "given" {
+				t.Errorf("%s: %v", url, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), pw) {
+			t.Errorf("%s: err = %v, want %q", url, err, want)
+		}
+	}
+}
+
+func TestIgnoreEnv(t *testing.T) {
+	t.Setenv("DBOS__APPVERSION", "x")
+	t.Setenv("DBOS_DOMAIN", "x")
+	ignoreEnv()
+	for _, n := range []string{"DBOS__APPVERSION", "DBOS_DOMAIN"} {
+		if v, ok := os.LookupEnv(n); ok {
+			t.Errorf("%s = %q is still set", n, v)
+		}
+	}
+}

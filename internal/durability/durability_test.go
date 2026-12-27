@@ -21,13 +21,16 @@ func TestDirectCallsThrough(t *testing.T) {
 	}
 	calls := 0
 	for range 2 {
-		r, err := d.Step(ctx, StepKey{"main", 0}, func(context.Context) (Result, error) { calls++; return "r", nil })
+		r, err := d.Step(ctx, StepSpec{Key: StepKey{"main", 0}}, func(context.Context) (Result, error) { calls++; return "r", nil })
 		if r != "r" || err != nil {
 			t.Fatalf("Step = %v, %v", r, err)
 		}
 	}
 	if calls != 2 {
 		t.Fatalf("direct must call every time, called %d", calls)
+	}
+	if d.State(StepKey{"main", 0}) != StepNew {
+		t.Fatal("direct records nothing")
 	}
 	if d.Name() != "none" {
 		t.Fatalf("Name = %q", d.Name())

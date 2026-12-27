@@ -826,7 +826,9 @@ The scheduler and the operation layer never call DBOS directly. They call one in
 type Durability interface {
     Run(ctx context.Context, run RunSpec, main func(context.Context) (Value, error)) (Value, error)
     Task(ctx context.Context, taskID string, body func(context.Context) (Value, error)) (Value, error)
-    Step(ctx context.Context, key StepKey, call func(context.Context) (Result, error)) (Result, error)
+    Step(ctx context.Context, step StepSpec, call func(context.Context) (Result, error)) (Result, error)
+    Begin(step StepSpec) error        // a step that must not run twice is about to act
+    State(key StepKey) StepState      // what is recorded of a step
     Name() string // the tier: "none", "postgres"
 }
 ```

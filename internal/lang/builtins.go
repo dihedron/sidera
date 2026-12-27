@@ -387,14 +387,17 @@ func builtinRetry(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple
 	if err != nil {
 		return nil, fmt.Errorf("%s: delay: %w", b.Name(), err)
 	}
-	_, ctx, err := taskOf(thr)
+	tk, ctx, err := taskOf(thr)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", b.Name(), err)
 	}
 	var last error
 	for i := range attempts {
 		if i > 0 {
-			if err := runtimeOf(thr).sleep(ctx, d); err != nil {
+			pause := d
+			if _, err := tk.Record(ctx, sched.Call{Op: b.Name(), Site: callSite(thr)}, func(ctx context.Context) (any, error) {
+				return nil, runtimeOf(thr).sleep(ctx, pause)
+			}); err != nil {
 				return nil, fmt.Errorf("%s: %w", b.Name(), err)
 			}
 			d = min(time.Duration(float64(d)*backoff), time.Hour)
@@ -466,7 +469,7 @@ func builtinWaitFor(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tup
 	if err != nil {
 		return nil, fmt.Errorf("%s: timeout: %w", b.Name(), err)
 	}
-	_, ctx, err := taskOf(thr)
+	tk, ctx, err := taskOf(thr)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", b.Name(), err)
 	}
@@ -478,9 +481,17 @@ func builtinWaitFor(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tup
 	if r.reach == nil {
 		return nil, fmt.Errorf("%s: hosts cannot be reached here", b.Name())
 	}
-	wait, cancel := context.WithTimeout(ctx, d)
-	defer cancel()
-	if err := r.reach(wait, h.h, what); err != nil {
+	// a step: when a run is resumed, the host may be gone again since
+	if _, err := tk.Record(ctx, sched.Call{Host: h.h, Op: b.Name(), Site: callSite(thr)}, func(ctx context.Context) (any, error) {
+		if ctx.Err() != nil {
+			return nil, context.Cause(ctx)
+		}
+		wait, cancel := context.WithTimeout(ctx, d)
+		defer cancel()
+		err := r.reach(wait, h.h, what)
+		if err == nil {
+			return nil, nil
+		}
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
@@ -490,6 +501,8 @@ func builtinWaitFor(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tup
 			kind = oe.Kind
 		}
 		return nil, &OpError{Kind: kind, Host: h.h.Name, Op: b.Name(), Message: fmt.Sprintf("%s: %s: %v", b.Name(), h.h.Name, err)}
+	}); err != nil {
+		return nil, err
 	}
 	return starlark.None, nil
 }
