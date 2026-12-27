@@ -1,6 +1,6 @@
 # sidera as a library
 
-- **Status:** Draft, 2026-12-27
+- **Status:** Approved, 2026-12-27
 - **Backlog:** B-44
 - **Needed by:** `sidera-serve.md`, its first large user
 

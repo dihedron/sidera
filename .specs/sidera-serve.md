@@ -1,6 +1,6 @@
 # sidera serve: fleets, courses and rights in a web application
 
-- **Status:** Draft, 2026-12-27
+- **Status:** Approved, 2026-12-27
 - **Backlog:** B-45 (this), B-46 (signing in with LDAP, OpenID Connect and SAML)
 - **Needs:** sidera as a library (`sidera-library.md`), runs that can be resumed (`sidera-durability.md`), PostgreSQL
 
