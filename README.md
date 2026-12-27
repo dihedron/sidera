@@ -367,4 +367,6 @@ ssh:
 
 ## License
 
-MIT; see [LICENSE](LICENSE).
+AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever distributes a changed sidera, or a program that links its packages, or lets others use a changed one over a network, gives them its source under the same license.
+
+The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data. Versions up to 0.15.0 were released under the MIT license, and stay so.
