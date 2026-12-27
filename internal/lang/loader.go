@@ -175,14 +175,10 @@ func (l *Loader) Load(label string) (starlark.StringDict, error) {
 	return g, err
 }
 
-// load finds what a label names and runs it: the operations of a plugin
-// (@op//), a module of another repository (@git//), of the standard library
-// (@std//) or of the project (//). Load remembers the result, so each module
-// runs once.
+// load finds what a label names: the operations of a plugin (@op//), or a
+// module, which it runs. Load remembers the result, so each module runs once.
 func (l *Loader) load(label string) (starlark.StringDict, error) {
-	switch {
-	case strings.HasPrefix(label, "@op//"):
-		ns := strings.TrimPrefix(label, "@op//")
+	if ns, ok := strings.CutPrefix(label, "@op//"); ok {
 		if !identifier(ns) {
 			return nil, fmt.Errorf("load %q: invalid operation namespace", label)
 		}
@@ -195,42 +191,61 @@ func (l *Loader) load(label string) (starlark.StringDict, error) {
 		}
 		g.Freeze()
 		return g, nil
+	}
+	filename, src, err := l.source(label)
+	if err != nil {
+		return nil, err
+	}
+	return l.exec(label, filename, src)
+}
+
+// Source reads the module that a label names, without running it.
+func (l *Loader) Source(label string) ([]byte, error) {
+	_, src, err := l.source(label)
+	return src, err
+}
+
+// source reads the module that a label names: one of another repository
+// (@git//), of the standard library (@std//) or of the project (//). filename
+// is what the positions in it are given with.
+func (l *Loader) source(label string) (filename string, src []byte, err error) {
+	switch {
 	case strings.HasPrefix(label, GitPrefix):
 		gl, err := ParseGit(label)
 		if err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		dir, err := l.gitDir(gl)
 		if err != nil {
-			return nil, fmt.Errorf("load %q: %w", label, err)
+			return "", nil, fmt.Errorf("load %q: %w", label, err)
 		}
 		src, err := l.read(path.Join(dir, gl.Path))
 		if err != nil {
-			return nil, fmt.Errorf("load %q: %w", label, err)
+			return "", nil, fmt.Errorf("load %q: %w", label, err)
 		}
-		return l.exec(label, label, src)
+		return label, src, nil
 	case strings.HasPrefix(label, "@std//"):
 		rel, err := modulePath(label, "@std//")
 		if err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		src, err := fs.ReadFile(l.opts.Std, rel)
 		if err != nil {
-			return nil, fmt.Errorf("load %q: no such module in the standard library", label)
+			return "", nil, fmt.Errorf("load %q: no such module in the standard library", label)
 		}
-		return l.exec(label, label, src)
+		return label, src, nil
 	case strings.HasPrefix(label, "//"):
 		rel, err := modulePath(label, "//")
 		if err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		src, err := l.read(rel)
 		if err != nil {
-			return nil, fmt.Errorf("load %q: %w", label, err)
+			return "", nil, fmt.Errorf("load %q: %w", label, err)
 		}
-		return l.exec(label, rel, src)
+		return rel, src, nil
 	}
-	return nil, fmt.Errorf("load %q: a module is //path from the project root, @std//path, @op//namespace or @git//host/repo:path@ref", label)
+	return "", nil, fmt.Errorf("load %q: a module is //path from the project root, @std//path, @op//namespace or @git//host/repo:path@ref", label)
 }
 
 // gitDir is the project-relative directory of gl's repository at its ref.

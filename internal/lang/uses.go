@@ -220,6 +220,8 @@ func (r *Registry) addUses(found map[string]Use, ns, name string) {
 // through the modules. mods has the modules by label, and label gives the
 // label of what a module loads.
 //
+// A module that mods does not have is listed as an unknown operation.
+//
 // Nothing is missed: a function can be called only by its name or through a
 // value, and the value was made by a statement that names the function: that
 // statement is found by the name of the value, or is one of source.always.
@@ -246,7 +248,11 @@ func reach(mods map[string]*source, entry loaded, label func(from, load string) 
 		}
 		s.scan(st, reg, found[at], func(id *syntax.Ident) {
 			if l, ok := s.loads[id]; ok {
-				name(loaded{label(at, l.label), l.name})
+				to := label(at, l.label)
+				if mods[to] == nil && !strings.HasPrefix(to, "@std//") { // which runs none
+					found[at][to] = Use{Name: to, Effect: "unknown"}
+				}
+				name(loaded{to, l.name})
 				return
 			}
 			for _, st := range s.binds[id] {
@@ -267,6 +273,60 @@ func reach(mods map[string]*source, entry loaded, label func(from, load string) 
 		}
 	}
 	return out
+}
+
+// FunctionUses lists, for each function at the top level of a module, the
+// operations that it may run, in that module or in those it loads. read gives
+// the source of a module by its label; one that it cannot give is listed among
+// the operations as unknown. Nothing is run.
+func FunctionUses(label string, read func(label string) ([]byte, error), reg *Registry) (map[string][]Use, error) {
+	src, err := read(label)
+	if err != nil {
+		return nil, err
+	}
+	first, err := readSource(label, src)
+	if err != nil {
+		return nil, err
+	}
+	to := func(from, load string) string {
+		if l, err := inside(from, load); err == nil {
+			return l
+		}
+		return load
+	}
+	mods := map[string]*source{label: first}
+	for next := []string{label}; len(next) > 0; next = next[1:] {
+		for _, l := range mods[next[0]].loads {
+			l := to(next[0], l.label)
+			if _, seen := mods[l]; seen {
+				continue
+			}
+			mods[l] = nil
+			src, err := read(l)
+			if err != nil {
+				continue
+			}
+			if s, err := readSource(l, src); err == nil {
+				mods[l] = s
+				next = append(next, l)
+			}
+		}
+	}
+	maps.DeleteFunc(mods, func(_ string, s *source) bool { return s == nil })
+	out := map[string][]Use{}
+	for name, at := range first.names {
+		if _, ok := first.binds[at][0].(*syntax.DefStmt); !ok {
+			continue
+		}
+		all := map[string]Use{}
+		for _, uses := range reach(mods, loaded{label, name}, to, reg) {
+			for _, u := range uses {
+				all[u.Name] = u
+			}
+		}
+		out[name] = sorted(all)
+	}
+	return out, nil
 }
 
 // Summary says in a line what a list of operations does and where, such as

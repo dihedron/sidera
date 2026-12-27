@@ -782,3 +782,15 @@ func TestCodePathsExist(t *testing.T) {
 		}
 	}
 }
+
+// TestDocumentedExample checks the manual's example of a documented module as
+// sidera module show --strict does.
+func TestDocumentedExample(t *testing.T) {
+	src, err := os.ReadFile("example/documented.star")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, problems, err := lang.ReadDocs("documented.star", src); err != nil || len(problems) > 0 {
+		t.Errorf("%v %v", problems, err)
+	}
+}

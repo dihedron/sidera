@@ -89,18 +89,22 @@ func TestModules(t *testing.T) {
 		t.Fatalf("lock: %q %v", s, err)
 	}
 	show := &Show{Output: "plain", Offline: true}
-	show.Args.Module = "@git//" + repo + ":greet/greet.star@v1"
+	show.Args.Modules = []string{"@git//" + repo + ":greet/greet.star@v1"}
 	if s, err := run(show); err != nil || !strings.Contains(s, "sidera    [0.1.0,)\n") || !strings.Contains(s, "required  curl\n") || !strings.Contains(s, "packages  p*\n") || !strings.Contains(s, "optional  -\n") {
 		t.Fatalf("show: %q %v", s, err)
 	}
 	if s, err := run(show); err != nil || !strings.Contains(s, "effects   ") {
 		t.Fatalf("show: no effects in %q %v", s, err)
 	}
+	if s, err := run(show); err != nil || !strings.Contains(s, "\nParameters:\n  size (int) = 3: how many\n") || !strings.Contains(s, "\nConstants:\n  LOUD: ") ||
+		!strings.Contains(s, "\ngreet(who)\n    Greets somebody.\n\n    Args:\n      who (string): their name.\n") || !strings.Contains(s, "\n\n    only reads on controller (local.read)\n") {
+		t.Fatalf("show: no documentation in %q %v", s, err)
+	}
 	show.Output = "json"
-	if s, err := run(show); err != nil || !strings.Contains(s, `"sidera": "[0.1.0,)"`) || !strings.Contains(s, `"required": [`) || !strings.Contains(s, `"optional": []`) {
+	if s, err := run(show); err != nil || !strings.Contains(s, `"sidera": "[0.1.0,)"`) || !strings.Contains(s, `"required": [`) || !strings.Contains(s, `"optional": []`) || !strings.Contains(s, `"signature": "greet(who)"`) {
 		t.Fatalf("show json: %q %v", s, err)
 	}
-	show.Output, show.Args.Module = "plain", "main.star"
+	show.Output, show.Args.Modules = "plain", []string{"main.star"}
 	if s, err := run(show); err != nil || !strings.Contains(s, "required  -\n") {
 		t.Fatalf("show of a module without TOOLS: %q %v", s, err)
 	}
@@ -114,13 +118,34 @@ func TestModules(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	show.Args.Module = filepath.Join(lone, "m.star")
+	show.Args.Modules = []string{filepath.Join(lone, "m.star")}
 	if s, err := run(show); err != nil || !strings.Contains(s, "unknown (gone.thing)") {
 		t.Fatalf("show without the plugin: %q %v", s, err)
 	}
-	show.Args.Module = "no-such.star"
-	if _, err := run(show); err == nil {
-		t.Fatal("show of a missing file: no error")
+	for _, args := range [][]string{{"no-such.star"}, {"main.star", "main.star"}, {"@git//x"}} {
+		show.Args.Modules = args
+		if _, err := run(show); err == nil {
+			t.Fatalf("show %v: no error", args)
+		}
+	}
+	strict := &Show{Output: "plain", Offline: true, Strict: true}
+	strict.Args.Modules = []string{"@git//" + repo + ":greet/greet.star@v1"}
+	if s, err := run(strict); err != nil || s != "documentation complete: 1 module(s)\n" {
+		t.Fatalf("strict: %q %v", s, err)
+	}
+	strict.Args.Modules = append(strict.Args.Modules, "main.star")
+	if s, err := run(strict); err == nil || !strings.HasPrefix(s, "main.star:1: the module has no docstring\nmain.star:5: main has no docstring\n") {
+		t.Fatalf("strict on a module without documentation: %q %v", s, err)
+	}
+	for _, args := range [][]string{{"no-such.star"}, {"/"}} {
+		strict.Args.Modules = args
+		if _, err := run(strict); err == nil {
+			t.Fatalf("strict %v: no error", args)
+		}
+	}
+	strict.Output = "json"
+	if _, err := run(strict); err == nil {
+		t.Fatal("strict with JSON: no error")
 	}
 	if s, err := run(&List{}); err != nil || !strings.Contains(s, repo+"  v1   ") || !strings.HasSuffix(s, "cached\n") {
 		t.Fatalf("list: %q %v", s, err)

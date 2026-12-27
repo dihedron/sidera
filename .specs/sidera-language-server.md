@@ -39,7 +39,7 @@ def stop_leader(lx, hosts, s):
 ```
 
 - The first sentence stands alone: lists and completion show it. A blank line, then what it does, in the order it does it, and what a reader would not expect.
-- `Args`: each parameter, with its type in parentheses, in the words of `sidera operation show` (`string`, `int`, `bool`, `list[T]`, `map[string, T]`, `path`, `secret`) and `host`, `endpoint`, `struct`, `function`, `any`. The default is in the signature and is not repeated.
+- `Args`: each parameter, with its type in parentheses, in the words of `sidera operation show` (`string`, `int`, `bool`, `list[T]`, `map[string, T]`, `path`, `secret`) and those that only a course has: `host`, `hostset`, `endpoint`, `struct`, `dict`, `tuple`, `function`, `outcome`, `perhost`, `ctx`, `any`, or a record's name. The default is in the signature and is not repeated.
 - `Returns`: the type, then every key of a dictionary or field of a struct. Left out when nothing is returned.
 - `Fails`: when, and what is changed by then. Left out when only a wrong argument can fail.
 - `Example`: a call, for public functions with more than two parameters.
@@ -59,7 +59,7 @@ def stop_leader(lx, hosts, s):
 ## 3. The check
 
 - `sidera module show FILE` prints the functions of a module with their documentation and what they may run; `-o json` gives it as data, for the language server's tests, the manuals and other tools.
-- `sidera module show --strict FILE` fails when a public function, a parameter, a setting, a result or the module has no documentation, when `Args` names a parameter that is not there, or when a section is malformed. The library runs it in `make check`.
+- `sidera module show --strict FILE...` fails when a public function, a parameter, a setting, a result, a public constant or the module has no documentation, a private function has no docstring, `Args` names a parameter that is not there, or a section is malformed. It parses the files, and runs nothing. The library runs it in `make check`.
 - A test of sidera does the same for the std operations, the builtins and `@std`.
 - Each module's manual gets its reference of functions generated from the source, instead of written twice.
 
@@ -93,7 +93,7 @@ def stop_leader(lx, hosts, s):
 
 ## 6. Steps
 
-1. The format, its parser, `module show` with functions, and `--strict`.
+1. The format, its parser, `module show` with functions, and `--strict`: done, for 0.17.0.
 2. The documentation: std operations and builtins in sidera; the modules of the library, one pull request for a group of modules.
 3. `sidera lsp`: diagnostics, hover, completion, signature help and definitions.
 4. Semantic tokens and the VS Code extension.

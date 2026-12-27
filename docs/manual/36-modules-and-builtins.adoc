@@ -79,7 +79,7 @@ TOOLS = tools(
 * `packages` are the names `pkg.package` installs: exact, with one `*` at the end (`postgresql-*`), or `*` alone for a module that installs what its parameters name. A module installs nothing it does not declare.
 * `TOOLS` is written with literals only, so that it reads as written. A module without it declares nothing. Each module answers for its own calls: a course that calls the Patroni module needs no `psql` of its own. Test files (`*_test.star`) and the `@std//` library answer for none.
 
-`sidera module show MODULE` prints what a module declares, `REQUIRES` and `TOOLS`, and what its operations do (`-o json` for tools), for a file of the project or a label `@git//...` pinned in `sidera.lock`.
+`sidera module show MODULE` prints what a module declares, `REQUIRES` and `TOOLS`, what its operations do, and its documentation (<<Documenting a module>>), for a file of the project or a label `@git//...` pinned in `sidera.lock`; `-o json` gives the same to other tools.
 
 What a module runs is read from its scripts, without a host:
 
@@ -99,6 +99,34 @@ if "jq" in t.out.paths:
     cmd.sh(h, src = "lib/report_jq.sh")
 else:
     cmd.sh(h, src = "lib/report_awk.sh")
+----
+
+=== Documenting a module
+
+Who loads a module should not have to read its source. The docstring of a function says what it does in a form that sidera reads and checks, with the sections that Bazel's tools and many editors know:
+
+[source,python]
+----
+include::../example/documented.star[]
+----
+
+* The first line is a sentence that stands alone, with an empty line after it: lists show only that. Then comes what the function does, in order, and what a reader would not expect.
+* `Args` has a line for each parameter, as `name (type): text`; a text may go on in more lines, indented further. The default is in the signature, and is not repeated.
+* `Returns` is `type: text`. A function that returns nothing has none.
+* `Fails` says when the function fails and what has changed by then. It may be left out when only a wrong argument can fail.
+* `Example` is Starlark. A public function with more than two parameters has one.
+* The sections come in this order. The types are those of a schema (`string`, `int`, `float`, `bool`, `bytes`, `path`, `secret`, `duration`, `list[T]`, `map[string, T]`, `optional[T]`, `enum{a,b}`), those that only a course has (`host`, `hostset`, `endpoint`, `struct`, `dict`, `tuple`, `function`, `outcome`, `perhost`, `ctx`, `any`), and the name of a record, which begins with a capital letter.
+* `main` has no `Args`: its parameters are those of `PARAMS`, each with its `doc`.
+* The module has a docstring too, and a public constant has a comment on the lines above it.
+* A private function, whose name begins with `_`, has at least a docstring.
+
+What a function runs is not written: `sidera module show` works it out, through the functions it calls in the modules it loads, and prints it after each function. It may say too much, never too little; a module that is not there is listed as `unknown`.
+
+`sidera module show --strict FILE...` prints nothing but what is missing or malformed, as `file:line: problem`, and fails if there is anything. It reads the files and runs nothing, so a project can have it in its checks:
+
+[source,sh]
+----
+sidera module show --strict $(git ls-files '*.star' ':!*_test.star')
 ----
 
 === `@std//`: the library
