@@ -54,6 +54,8 @@ class Database:
 
     def close(self):
         docker("rm", "-f", "-v", self.name, check=False)
+        # the image makes the directory its own
+        docker("run", "--rm", "--network", "none", "-v", self.dir + ":/d", "--entrypoint", "chown", IMAGE, "-R", str(os.getuid()), "/d", check=False)
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
@@ -93,7 +95,9 @@ class Lab:
 
     def configure(self, url):
         with open(os.path.join(self.work, "sidera.yaml"), "w") as f:
-            f.write("ssh: {identities: [%s]}\nstate: {url: '%s', key: 'file:%s', keep: 1h}\n" % (self.o.identity, url, self.key))
+            f.write("ssh: {identities: [%s]}\nstate:\n  url: '%s'\n  key: 'file:%s'\n  keep: 1h\n" % (self.o.identity, url, self.key))
+            if self.o.password:
+                f.write("  password: env:%s\n" % self.o.password)
 
     def ssh(self, host, command):
         _, address, user, _ = host
@@ -205,6 +209,7 @@ def main():
     a.add_argument("--seconds", type=float, default=4, help="how long a whole run takes, about")
     a.add_argument("--database", type=float, default=0.3, help="the share of the faults that hit the database")
     a.add_argument("--state", help="state.url of a database of yours")
+    a.add_argument("--password", help="with --state: the variable that holds the password")
     a.add_argument("--fault", default="false", help="with --state: the command that harms it, and returns when it is whole again")
     a.add_argument("--out", default="resume.jsonl", type=os.path.abspath)
     a.add_argument("--stop", type=int, default=3, help="give up after so many bad runs")
