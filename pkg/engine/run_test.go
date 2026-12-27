@@ -377,3 +377,46 @@ func TestLogbook(t *testing.T) {
 		t.Errorf("a logbook that fails: %v", err)
 	}
 }
+
+// A handler that waits for the end of the run's work does not stop it, and
+// has had every event, in order, when Run returns.
+func TestEventsInTheirOwnGoroutine(t *testing.T) {
+	p := open(t)
+	ended := make(chan struct{})
+	var seqs []uint64
+	r := Run{File: filepath.Join(p.Root(), "main.star"), Params: map[string]string{"who": "x"}, Logbook: &ends{ended: ended}}
+	r.Events = func(e Event) error {
+		if e.Type == RunStart {
+			select {
+			case <-ended:
+			case <-time.After(20 * time.Second):
+				t.Error("the run waits for its handler")
+			}
+		}
+		seqs = append(seqs, e.Seq)
+		return nil
+	}
+	if _, err := p.Run(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range seqs {
+		if n != uint64(i+1) {
+			t.Fatalf("out of order: %v", seqs)
+		}
+	}
+	if len(seqs) < 5 {
+		t.Errorf("events are missing: %v", seqs)
+	}
+}
+
+// ends is a logbook that says when the last event of a run is written.
+type ends struct{ ended chan struct{} }
+
+func (l *ends) Write(e Event) error {
+	if e.Type == RunEnd {
+		close(l.ended)
+	}
+	return nil
+}
+func (*ends) WriteFile(string, []byte) error { return nil }
+func (*ends) Close() error                   { return nil }
