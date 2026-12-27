@@ -22,7 +22,7 @@ The operation runs two scriptlets on the host: one to look, one to write. Both a
 include::../example/plugin/main.go[tag=code]
 ----
 
-`LineIn` and `LineOut` are the operation's arguments and outputs: the SDK reads their struct tags and gives the engine a schema, which the engine checks every call against before the plugin sees it (<<Schemas>>). `line` is idempotent: its `Check` finds out whether the line is there, and its `Apply`, which the engine calls only when `Check` found a change, adds it (<<Writing operations>>). `Sidera` says which versions of sidera the plugin works with. `main` hands the plugin to `sdk.Serve`, which answers the engine until it stops the plugin.
+`LineIn` and `LineOut` are the operation's arguments and outputs: the SDK reads their struct tags and gives the engine a schema, which the engine checks every call against before the plugin sees it (<<Schemas>>). `line` ensures: its `Check` finds out whether the line is there, and its `Apply`, which the engine calls only when `Check` found a change, adds it (<<Writing operations>>). `Sidera` says which versions of sidera the plugin works with. `main` hands the plugin to `sdk.Serve`, which answers the engine until it stops the plugin.
 
 The scriptlet that looks reports a change and its diff, or the file's checksum:
 
@@ -42,7 +42,7 @@ The `sr_` functions come from `srlib`, the library that the engine sends ahead o
 
 === Testing it
 
-`sdktest.Idempotent` checks the contract of an idempotent operation: a simulation predicts a change and makes none, the first run makes it, and the second run changes nothing. `sdktest.Shell` with no arguments runs the scriptlets on this machine, `srlib` included, as SSH would run them on a host:
+`sdktest.Idempotent` checks the contract of an operation that ensures: a simulation predicts a change and makes none, the first run makes it, and the second run changes nothing. `sdktest.Shell` with no arguments runs the scriptlets on this machine, `srlib` included, as SSH would run them on a host:
 
 [source,go]
 ----
@@ -72,7 +72,7 @@ sidera operation show example.line
 ----
 example.line (target, plugin example)
 Make sure a file has a line
-idempotent
+ensures
 
 Arguments:
   path  path    the file, made if missing

@@ -158,7 +158,7 @@ func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) e
 			}
 			fields = append(fields, f)
 		}
-		data["Fields"], data["Warnings"] = fields, c.Warnings
+		data["Fields"], data["Warnings"], data["Effects"] = fields, c.Warnings, c.Effects()
 	}
 	s.render(w, r, http.StatusOK, "voyage", "form", data)
 	return nil

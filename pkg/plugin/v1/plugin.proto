@@ -185,15 +185,24 @@ enum OperationKind {
   OPERATION_KIND_CONNECT = 4;
 }
 
+// Effect is what an operation does to the world. It was a bool, idempotent:
+// on the wire, true is EFFECT_ENSURES.
+enum Effect {
+  // Does its work at each call: applied without a Check, always a change.
+  EFFECT_ACTS = 0;
+  // Brings something to a state: Apply then Check reports no change.
+  EFFECT_ENSURES = 1;
+  // Changes nothing: it has a Check only, which never reports a change.
+  EFFECT_READS = 2;
+}
+
 message Operation {
   string namespace = 1;
   string name = 2;
   OperationKind kind = 3;
   Schema input = 4;
   Schema output = 5;
-  // Apply then Check reports no change. Otherwise the operation is applied
-  // without a Check and always counts as a change.
-  bool idempotent = 6;
+  Effect effect = 6;
   // Apply checks and changes in one round trip and reports changed itself.
   bool fused_check = 7;
   // May run on a host next to another operation.
@@ -201,6 +210,10 @@ message Operation {
   bool requires_become = 9;
   string default_timeout = 10; // a duration; empty: the engine's default
   string doc = 11;
+  // It runs a script of the course: effect is the word of the course's author.
+  bool claimed = 12;
+  // Of an operation on a host: what it changes is on the controller.
+  bool changes_controller = 13;
 }
 
 // ---- Provider messages ----

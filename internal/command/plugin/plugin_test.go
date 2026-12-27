@@ -80,7 +80,7 @@ func TestMain(m *testing.M) {
 			Connect: sdk.Endpoint[int, struct{}]{Connect: func(context.Context, struct{}) (int, error) { return 0, nil }},
 			Operations: []sdk.Operation{
 				sdk.LocalOp[in, out]{Name: "say", Doc: "Say it", Timeout: time.Minute, Apply: apply},
-				sdk.TargetOp[in, out]{Name: "there", RequiresBecome: true, HostConcurrent: true, Idempotent: true,
+				sdk.TargetOp[in, out]{Name: "there", RequiresBecome: true, HostConcurrent: true, Effect: sdk.Ensures,
 					Check: func(sdk.Ctx, sdk.Host, in) (sdk.Plan[out], error) { return sdk.Plan[out]{}, nil },
 					Apply: func(sdk.Ctx, sdk.Host, in, sdk.Plan[out]) (out, error) { return out{}, nil }},
 			},
@@ -154,8 +154,8 @@ func TestCommands(t *testing.T) {
 	ok(&operation.List{}, "cmd.run", "say.say", "say.connect", "connect", "local", "Say it")
 	show := &operation.Show{}
 	for name, want := range map[string][]string{
-		"say.say":     {"say.say (local, plugin say)", "not idempotent, timeout 1m0s", "token", "secret", `what to say (default "hi")`, "Output:"},
-		"say.there":   {"idempotent, needs _become, may run next to"},
+		"say.say":     {"say.say (local, plugin say)", "acts, timeout 1m0s", "token", "secret", `what to say (default "hi")`, "Output:"},
+		"say.there":   {"ensures, needs _become, may run next to"},
 		"say.connect": {"(connect, plugin say)"},
 	} {
 		show.Args.Name = name

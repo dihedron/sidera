@@ -50,9 +50,9 @@ func (c *List) Execute([]string) error {
 	}
 	defer s.Close()
 	w := tabwriter.NewWriter(Stdout, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "OPERATION\tKIND\tPLUGIN\tDESCRIPTION") // Flush reports errors
+	_, _ = fmt.Fprintln(w, "OPERATION\tKIND\tEFFECT\tPLUGIN\tDESCRIPTION") // Flush reports errors
 	for _, o := range s.Operations() {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", o.Name(), kind(o), o.Plugin, line(o.Desc.GetDoc()))
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", o.Name(), kind(o), effect(o), o.Plugin, line(o.Desc.GetDoc()))
 	}
 	return w.Flush()
 }
@@ -80,7 +80,7 @@ func (c *Show) Execute([]string) error {
 	if d := o.Desc.GetDoc(); d != "" {
 		fmt.Fprintf(&b, "%s\n", line(d))
 	}
-	b.WriteString(traits(o.Desc))
+	b.WriteString(traits(o))
 	fields(&b, "Arguments", o.Inputs())
 	fields(&b, "Output", o.Outputs())
 	_, err = io.WriteString(Stdout, b.String())
@@ -91,14 +91,26 @@ func kind(o *lang.Operation) string {
 	return strings.ToLower(strings.TrimPrefix(o.Desc.GetKind().String(), "OPERATION_KIND_"))
 }
 
+// effect is the mark of an operation; connect, which makes an endpoint, has none.
+func effect(o *lang.Operation) string {
+	if o.Desc.GetKind() == pluginv1.OperationKind_OPERATION_KIND_CONNECT {
+		return "-"
+	}
+	return o.Effect()
+}
+
 // traits says what the flags of the manifest mean for a caller.
-func traits(d *pluginv1.Operation) string {
+func traits(o *lang.Operation) string {
+	d := o.Desc
 	if d.GetKind() == pluginv1.OperationKind_OPERATION_KIND_CONNECT {
 		return ""
 	}
-	ts := []string{"not idempotent"}
-	if d.GetIdempotent() {
-		ts[0] = "idempotent"
+	ts := []string{o.Effect()}
+	if d.GetClaimed() {
+		ts = append(ts, "as the author of its script says")
+	}
+	if d.GetChangesController() {
+		ts = append(ts, "changes the controller")
 	}
 	if d.GetRequiresBecome() {
 		ts = append(ts, "needs _become")

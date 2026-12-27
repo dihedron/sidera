@@ -32,10 +32,10 @@ def main(ctx):
 | Command | What it does
 
 | `sidera course preflight main.star`
-| Loads the course and its modules, and checks it without reaching a host: that the versions of all its parts fit together, the operation names, the arguments whose values are written in the course, that every `spawn` is joined, and that the files named by `src` exist. Run it as you write.
+| Loads the course and its modules, and checks it without reaching a host: that the versions of all its parts fit together, the operation names, the arguments whose values are written in the course, that every `spawn` is joined, and that the files named by `src` exist. It prints what the course may do, and where. Run it as you write.
 
 | `sidera course show main.star`
-| Prints the parameters of the course, and what it and its modules declare that they need: versions, plugins and tools. `-o json` prints it for a program. It makes the checks of `preflight` first.
+| Prints the parameters of the course, and what it and its modules declare that they need: versions, plugins and tools, and the operations each may run (<<What an operation does>>). `-o json` prints it for a program. It makes the checks of `preflight` first.
 
 | `sidera course simulate main.star`
 | Runs the course in check mode: each operation asks its host what it would change, and changes nothing. A value only a change would make, such as the address of a machine not made yet, is Unknown in a simulation.

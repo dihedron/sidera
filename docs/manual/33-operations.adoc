@@ -2,6 +2,37 @@
 
 An operation is a named, typed effect that a plugin provides as `namespace.name`: `pkg.package`, `file.content`, `lxd.instance`. Operations are the only way a course changes or looks at the world. sidera ships the plugin `std`, whose operations are in <<The std operations>>; `sidera operation list` names every operation of a project, and `sidera operation show NAME` its arguments and output.
 
+=== What an operation does
+
+Each operation has one of three marks:
+
+[cols="1,4,3"]
+|===
+| Mark | Meaning | In a simulation
+
+| reads
+| It looks, and changes nothing: `file.stat`, `facts.gather`, `http.get`.
+| It runs.
+
+| ensures
+| It brings something to a state, and leaves it alone if it is there; a second run reports no change: `file.content`, `pkg.package`.
+| It says what it would change.
+
+| acts
+| It does its work at each call, and always counts as a change: `cmd.run`, `service.restart`.
+| It does not run; a change is predicted.
+|===
+
+`cmd.query` reads and `cmd.ensure` ensures as the author of the script says: sidera does not check what a script does. After a crash, a resumed run repeats operations that read or ensure, and asks before it repeats one that acts (`--rerun-inflight`).
+
+`sidera course show FILE` lists what a course and each of its modules may do, and where, before you run somebody else's:
+
+----
+//main.star: acts on hosts (cmd.sh); ensures on hosts (file.content), controller (local.write); reads on hosts (cmd.query*); *: as its author says
+----
+
+`sidera course preflight` sums it up in a line, `effects:`, and `sidera module show` prints it for one module. The list comes from the source, without running it. An operation counts when it is named, called or not, and a namespace that is used as a value, such as `ns = cmd`, counts for all its operations: the list may say too much, never too little.
+
 === Loading and calling
 
 A module loads the namespaces it uses, so that its first lines say what it needs:
@@ -47,7 +78,7 @@ A call waits for its result. Work runs at once only when the course runs callers
 . **Apply**: in `course apply`, and only if a change is due, the plugin makes it.
 . The output is checked against the schema, secrets are masked, and the events are written.
 
-An operation that is idempotent changes nothing when the host is already as the course asks: a second run of a course reports no change. One that is not, such as `cmd.run` or `service.restart`, always counts as a change, and does not run in a simulation.
+An operation that ensures changes nothing when the host is already as the course asks: a second run of a course reports no change. One that acts, such as `cmd.run` or `service.restart`, always counts as a change, and does not run in a simulation.
 
 === The result
 
@@ -64,7 +95,7 @@ A call returns a `Result`:
 | Whether it changed something (in a simulation: would change).
 
 | `skipped`
-| Whether it did not run: not idempotent in a simulation, or with an Unknown argument.
+| Whether it did not run: one that acts, in a simulation, or with an Unknown argument.
 
 | `out`
 | The output, a record whose fields the operation declares, such as `r.out.version`.

@@ -49,7 +49,7 @@ A run that failed has ended, and cannot be resumed: correct the cause and apply 
 | A parameter named like a secret (`+*password*+`, `+*token*+` and so on) is never recorded. Give it again with `-p`.
 
 | `operations that are not safe to repeat`, with the host and the line of each
-| An operation that is not idempotent, such as `cmd.sh`, was cut short. Look at the host. `--rerun-inflight` does it again; if it must not be done twice, discard the run.
+| An operation that acts, such as `cmd.sh`, was cut short. Look at the host. `--rerun-inflight` does it again; if it must not be done twice, discard the run.
 
 | Another controller works on the run
 | The run is still going on elsewhere. Let it end.

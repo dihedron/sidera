@@ -211,7 +211,7 @@ func TestLint(t *testing.T) {
 	if err := c.Execute(nil); err != nil {
 		t.Fatal(err)
 	}
-	want := "//main.star:main: ok\nmodules: //lib/x.star, //main.star\nparam n: int, default 1 (how many)\nparam who: string, required\n"
+	want := "//main.star:main: ok\nmodules: //lib/x.star, //main.star\neffects: runs no operation\nparam n: int, default 1 (how many)\nparam who: string, required\n"
 	if out.String() != want {
 		t.Fatalf("lint:\n%s", out)
 	}

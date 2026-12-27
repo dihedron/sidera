@@ -247,7 +247,7 @@ func TestRunAVoyage(t *testing.T) {
 	v.furnish()
 	voyage := v.find("/", `href="/voyages/(\d+)"`)
 	status, form := v.get("/voyages/" + voyage + "/form")
-	for _, text := range []string{`name="p.size"`, "<option>large</option>", "Default: small", `placeholder="env:SERVE_TOKEN"`} {
+	for _, text := range []string{`name="p.size"`, "<option>large</option>", "Default: small", `placeholder="env:SERVE_TOKEN"`, "This course only reads on controller."} {
 		if status != 200 || !strings.Contains(form, text) {
 			t.Errorf("%d, no %s in\n%s", status, text, form)
 		}

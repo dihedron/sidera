@@ -80,10 +80,10 @@ func cmdOps(e Env) []sdk.Operation {
 				return e.shell(ctx, h, in)
 			},
 		},
-		query("query", "Run a shell script that only looks; it never counts as a change", func(ctx sdk.Ctx, h sdk.Host, in queryIn) (runOut, error) {
+		claimed(query("query", "Run a shell script that only looks; it never counts as a change", func(ctx sdk.Ctx, h sdk.Host, in queryIn) (runOut, error) {
 			return e.shell(ctx, h, shIn{Script: in.Script, Src: in.Src, Args: in.Args, OK: in.OK})
-		}),
-		planned("ensure", "Run a shell script if another one says it is needed, and check again after it", e.ensure),
+		})),
+		claimed(planned("ensure", "Run a shell script if another one says it is needed, and check again after it", e.ensure)),
 		sdk.TargetOp[rawIn, runOut]{
 			Name: "raw", Doc: "Run a command line as it is, for a host without a working sh; it always counts as a change",
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in rawIn, _ sdk.Plan[runOut]) (runOut, error) {

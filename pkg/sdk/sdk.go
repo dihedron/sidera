@@ -108,15 +108,32 @@ type FleetLister interface {
 	list(ctx context.Context, config *pluginv1.Map, secrets map[string][]byte) (*Fleet, error)
 }
 
+// Effect is what an operation does to the world, whether it is on a host, an
+// API or the controller.
+type Effect int
+
+const (
+	// Acts does its work at each call, which always counts as a change. It has
+	// an Apply only.
+	Acts Effect = iota
+	// Ensures brings something to a state, and leaves it alone if it is there.
+	// It has a Check, which finds out whether a change is due, and an Apply,
+	// which makes it; or a Fused, which does both in one round trip, next to
+	// the Check that check mode needs.
+	Ensures
+	// Reads changes nothing. It has a Check only, whose plan is never Changed.
+	Reads
+)
+
 // TargetOp is an operation on a host.
-//
-// An idempotent operation has a Check, which finds out whether a change is
-// due, and an Apply, which makes it; or a Fused, which does both in one round
-// trip, next to the Check that check mode needs. An operation that is not
-// idempotent has an Apply only, and always counts as a change.
 type TargetOp[In, Out any] struct {
-	Name, Doc  string
-	Idempotent bool
+	Name, Doc string
+	Effect    Effect
+	// Claimed says that it runs a script of the course, so that its Effect is
+	// the word of the course's author.
+	Claimed bool
+	// ChangesController says that what it changes is on the controller.
+	ChangesController bool
 	// HostConcurrent lets it run on a host next to another operation.
 	HostConcurrent bool
 	RequiresBecome bool
@@ -129,34 +146,36 @@ type TargetOp[In, Out any] struct {
 func (o TargetOp[In, Out]) build() (*operation, error) {
 	return build(&pluginv1.Operation{
 		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_TARGET,
-		Idempotent: o.Idempotent, HostConcurrent: o.HostConcurrent, RequiresBecome: o.RequiresBecome,
+		Effect: pluginv1.Effect(o.Effect), Claimed: o.Claimed, ChangesController: o.ChangesController, //nolint:gosec // the registry checks it
+		HostConcurrent: o.HostConcurrent, RequiresBecome: o.RequiresBecome,
 	}, o.Timeout, o.Check, o.Apply, o.Fused)
 }
 
 // APIOp is an operation on an endpoint; S is the session type its
 // namespace's Endpoint makes.
 type APIOp[S, In, Out any] struct {
-	Name, Doc  string
-	Idempotent bool
-	Timeout    time.Duration
-	Check      func(ctx Ctx, session S, in In) (Plan[Out], error)
-	Apply      func(ctx Ctx, session S, in In, p Plan[Out]) (Out, error)
-	Fused      func(ctx Ctx, session S, in In) (Plan[Out], error)
+	Name, Doc string
+	Effect    Effect
+	Claimed   bool // as in TargetOp
+	Timeout   time.Duration
+	Check     func(ctx Ctx, session S, in In) (Plan[Out], error)
+	Apply     func(ctx Ctx, session S, in In, p Plan[Out]) (Out, error)
+	Fused     func(ctx Ctx, session S, in In) (Plan[Out], error)
 }
 
 func (o APIOp[S, In, Out]) build() (*operation, error) {
 	return build(&pluginv1.Operation{
-		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_API, Idempotent: o.Idempotent,
+		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_API, Effect: pluginv1.Effect(o.Effect), Claimed: o.Claimed, //nolint:gosec // the registry checks it
 	}, o.Timeout, o.Check, o.Apply, o.Fused)
 }
 
-// LocalOp is an operation inside the plugin, without a remote effect.
+// LocalOp is an operation inside the plugin, on the controller.
 type LocalOp[In, Out any] struct {
-	Name, Doc  string
-	Idempotent bool
-	Timeout    time.Duration
-	Check      func(ctx Ctx, in In) (Plan[Out], error)
-	Apply      func(ctx Ctx, in In, p Plan[Out]) (Out, error)
+	Name, Doc string
+	Effect    Effect
+	Timeout   time.Duration
+	Check     func(ctx Ctx, in In) (Plan[Out], error)
+	Apply     func(ctx Ctx, in In, p Plan[Out]) (Out, error)
 }
 
 func (o LocalOp[In, Out]) build() (*operation, error) {
@@ -171,7 +190,7 @@ func (o LocalOp[In, Out]) build() (*operation, error) {
 		apply = func(ctx Ctx, _ struct{}, in In, p Plan[Out]) (Out, error) { return o.Apply(ctx, in, p) }
 	}
 	return build(&pluginv1.Operation{
-		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_LOCAL, Idempotent: o.Idempotent,
+		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_LOCAL, Effect: pluginv1.Effect(o.Effect), //nolint:gosec // the registry checks it
 	}, o.Timeout, check, apply, nil)
 }
 
@@ -188,10 +207,14 @@ func build[T, In, Out any](desc *pluginv1.Operation, timeout time.Duration,
 	fused func(Ctx, T, In) (Plan[Out], error),
 ) (*operation, error) {
 	switch {
-	case desc.Idempotent && check == nil:
-		return nil, errors.New("an idempotent operation needs a Check")
-	case fused != nil && (apply != nil || !desc.Idempotent):
-		return nil, errors.New("a Fused operation is idempotent and has no Apply")
+	case desc.Effect != pluginv1.Effect_EFFECT_ACTS && check == nil:
+		return nil, errors.New("an operation that ensures or reads needs a Check")
+	case desc.Effect == pluginv1.Effect_EFFECT_READS:
+		if apply != nil || fused != nil {
+			return nil, errors.New("an operation that reads has a Check only")
+		}
+	case fused != nil && (apply != nil || desc.Effect != pluginv1.Effect_EFFECT_ENSURES):
+		return nil, errors.New("a Fused operation ensures and has no Apply")
 	case fused == nil && apply == nil:
 		return nil, errors.New("no Apply")
 	}
@@ -242,6 +265,9 @@ func build[T, In, Out any](desc *pluginv1.Operation, timeout time.Duration,
 		return respond(p, p.Changed)
 	}
 	o.apply = func(ctx Ctx, v any, req *pluginv1.CallRequest) (*pluginv1.CallResponse, error) {
+		if apply == nil && fused == nil {
+			return nil, errors.New("an operation that reads was applied")
+		}
 		t, err := target(v)
 		if err != nil {
 			return nil, err

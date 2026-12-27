@@ -27,6 +27,18 @@
       ],
       "packages": [
         "nginx*"
+      ],
+      "operations": [
+        {
+          "name": "http.get",
+          "effect": "reads",
+          "on": "controller"
+        },
+        {
+          "name": "local.read",
+          "effect": "reads",
+          "on": "controller"
+        }
       ]
     },
     {

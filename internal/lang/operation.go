@@ -203,7 +203,7 @@ func (o *Operation) call(thr *starlark.Thread, _ *starlark.Builtin, args starlar
 	ran := false
 	v, err := tk.Op(ctx, sched.Call{
 		Host: scope.Host, Op: o.Name(), Shared: o.Desc.GetHostConcurrent(), Timeout: opt.timeout,
-		Site: callSite(thr), Once: !o.Desc.GetIdempotent(), Codec: answerCodec{o, r},
+		Site: callSite(thr), Once: o.Desc.GetEffect() == pluginv1.Effect_EFFECT_ACTS, Codec: answerCodec{o, r},
 	}, func(ctx context.Context) (any, error) {
 		ran = true
 		return o.step(ctx, r, scope, ev, in, rp, mod)
@@ -504,8 +504,11 @@ func (o *Operation) run(ctx context.Context, r *runtime, scope Scope, ep *Endpoi
 	}
 	a := &answer{changed: true}
 	var resp *pluginv1.CallResponse
-	if o.Desc.GetIdempotent() && !o.Desc.GetFusedCheck() {
+	if o.Desc.GetEffect() != pluginv1.Effect_EFFECT_ACTS && !o.Desc.GetFusedCheck() {
 		if resp, err = call(false); err != nil {
+			return nil, err
+		}
+		if err := o.keeps(resp); err != nil {
 			return nil, err
 		}
 		a.changed, a.diff = resp.GetChanged(), resp.GetDiff()
@@ -701,7 +704,7 @@ func (o *Operation) unpredictable(r *runtime, scope Scope, ep *Endpoint, in *Rec
 			a.reason = "inputs_unknown"
 		}
 	}
-	if a.reason == "" && !o.Desc.GetIdempotent() {
+	if a.reason == "" && o.Desc.GetEffect() == pluginv1.Effect_EFFECT_ACTS {
 		// it would always change: Apply is the only thing it has
 		a.reason, a.changed = "would_run", true
 	}
@@ -721,6 +724,14 @@ func (o *Operation) unpredictable(r *runtime, scope Scope, ep *Endpoint, in *Rec
 // an earlier step of the course may be what provides the missing thing.
 var preflightKinds = []string{"permission", "missing_tool", "precondition"}
 
+// keeps holds an operation that reads to its mark: it finds no change.
+func (o *Operation) keeps(found *pluginv1.CallResponse) error {
+	if o.Desc.GetEffect() == pluginv1.Effect_EFFECT_READS && found.GetChanged() {
+		return &OpError{Kind: KindContract, Message: fmt.Sprintf("plugin %s broke its contract: %s says that it reads, and reports a change", o.Plugin, o.Name())}
+	}
+	return nil
+}
+
 // predict is a call in check mode: Check only. When a change is due, the
 // outputs known after apply only are Unknown.
 func (o *Operation) predict(r *runtime, scope Scope, ep *Endpoint, call func(bool) (*pluginv1.CallResponse, error)) (*answer, error) {
@@ -735,6 +746,9 @@ func (o *Operation) predict(r *runtime, scope Scope, ep *Endpoint, call func(boo
 		return &answer{skipped: true, reason: "preflight", out: out}, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := o.keeps(resp); err != nil {
 		return nil, err
 	}
 	a := &answer{changed: resp.GetChanged(), diff: resp.GetDiff()}

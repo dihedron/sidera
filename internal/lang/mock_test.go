@@ -30,7 +30,7 @@ func mockRegistry(t *testing.T) *Registry {
 	text := typ(pluginv1.Kind_KIND_STRING)
 	target, local := pluginv1.OperationKind_OPERATION_KIND_TARGET, pluginv1.OperationKind_OPERATION_KIND_LOCAL
 	reg, err := NewRegistry(noCall{fake{&pluginv1.Manifest{Name: "p", Operations: []*pluginv1.Operation{
-		{Namespace: "t", Name: "pkg", Kind: target, Idempotent: true,
+		{Namespace: "t", Name: "pkg", Kind: target, Effect: pluginv1.Effect_EFFECT_ENSURES,
 			Input: &pluginv1.Schema{Fields: []*pluginv1.Field{{Name: "name", Type: text, Required: true}, {Name: "state", Type: text, Default: str("present")}}},
 			Output: &pluginv1.Schema{Fields: []*pluginv1.Field{
 				{Name: "version", Type: text},

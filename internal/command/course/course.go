@@ -265,7 +265,7 @@ func (c *Preflight) Execute([]string) error {
 		labels = append(labels, m.Label)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s:%s: ok\nmodules: %s\n", found.Label, found.Entry, strings.Join(labels, ", "))
+	fmt.Fprintf(&b, "%s:%s: ok\nmodules: %s\neffects: %s\n", found.Label, found.Entry, strings.Join(labels, ", "), found.Effects())
 	params(&b, found.Params)
 	_, err = io.WriteString(Stdout, b.String())
 	return err
@@ -278,7 +278,7 @@ type Show struct {
 }
 
 // Execute prints the parameters of the course, and what each of its modules
-// declares that it needs.
+// declares that it needs and may do.
 func (c *Show) Execute([]string) error {
 	found, err := c.load()
 	if err != nil {
@@ -315,6 +315,9 @@ func (c *Show) Execute([]string) error {
 		}
 		if len(needs) > 0 {
 			fmt.Fprintf(&b, "%s needs: %s\n", m.Label, strings.Join(needs, "; "))
+		}
+		if len(m.Operations) > 0 {
+			fmt.Fprintf(&b, "%s: %s\n", m.Label, m.Effects())
 		}
 	}
 	_, err = io.WriteString(Stdout, b.String())

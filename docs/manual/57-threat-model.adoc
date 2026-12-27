@@ -103,8 +103,20 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 | A course writes outside its project on the controller
 | `local.write` resolves paths inside the project with `os.Root`, refuses secrets, and replaces a file only with `overwrite = True`
 | A course that says `overwrite = True` can replace any file of its project
+
+| Somebody reads the keys and passwords that sidera makes in a project
+| Files `0600` in directories `0700`; their contents are in no output, diff, event or error; a host makes its own private key
+| They are not encrypted on the controller's disk
+
+| A host that was taken over asks for a certificate in another's name
+| `local.certificate` takes a public key and no signing request; the names come from the course
+| No revocation: a certificate is good until it ends
+
+| A course looks harmless in `course show`, and is not
+| The effects are read from the names in the source, called or not; a namespace used as a value counts whole
+| A script under `cmd.query` or `cmd.ensure` does what its author wrote; the report marks it with `*`
 |===
 
 === What sidera leaves behind
 
-On a host: nothing but what a course asks for, and the lease directory while a run holds it; temporary files are removed at the end of the call or the run. On the controller: the logbook entry, with secrets masked, and the `known_hosts` lines that `--accept-new-hostkeys` adds. In the database of runs, if there is one: the sealed records. After an interruption that can be resumed, the temporary directories of the run stay on the hosts. No secret is written to the controller's disk.
+On a host: nothing but what a course asks for, and the lease directory while a run holds it; temporary files are removed at the end of the call or the run. On the controller: the logbook entry, with secrets masked, and the `known_hosts` lines that `--accept-new-hostkeys` adds. In the database of runs, if there is one: the sealed records. After an interruption that can be resumed, the temporary directories of the run stay on the hosts. The keys and passwords that `local.ssh_key`, `local.password` and `local.ca` make stay in the project; no other secret is written to the controller's disk.

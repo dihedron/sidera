@@ -93,6 +93,9 @@ func TestModules(t *testing.T) {
 	if s, err := run(show); err != nil || !strings.Contains(s, "sidera    [0.1.0,)\n") || !strings.Contains(s, "required  curl\n") || !strings.Contains(s, "packages  p*\n") || !strings.Contains(s, "optional  -\n") {
 		t.Fatalf("show: %q %v", s, err)
 	}
+	if s, err := run(show); err != nil || !strings.Contains(s, "effects   ") {
+		t.Fatalf("show: no effects in %q %v", s, err)
+	}
 	show.Output = "json"
 	if s, err := run(show); err != nil || !strings.Contains(s, `"sidera": "[0.1.0,)"`) || !strings.Contains(s, `"required": [`) || !strings.Contains(s, `"optional": []`) {
 		t.Fatalf("show json: %q %v", s, err)
