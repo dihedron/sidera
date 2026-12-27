@@ -417,7 +417,11 @@ the path
 
 | `mode`
 | `optional[string]` +
-octal, such as "0600"
+octal, such as "0600"; with recurse, of files only
+
+| `dir_mode`
+| `optional[string]` +
+with recurse, the mode of directories (default: as they are)
 
 | `owner`
 | `optional[string]` +
@@ -426,6 +430,10 @@ its owner, by name or number
 | `group`
 | `optional[string]` +
 its group, by name or number
+
+| `recurse`
+| `optional[bool]` +
+a directory with everything in it, but for symbolic links and other file systems
 |===
 
 .Output

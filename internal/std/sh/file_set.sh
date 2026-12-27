@@ -3,7 +3,8 @@
 action=$1 path=$2
 shift 2
 
-# own MODE OWNER: the mode comes last, because chown clears setuid bits.
+# own MODE OWNER: the mode comes last, because chown clears setuid bits. With
+# fewer than five digits, GNU chmod leaves the setgid bit of a directory.
 own() {
 	sr_trusted_parent "$path" "$2"
 	if [ -L "$path" ]; then
@@ -16,7 +17,7 @@ own() {
 		if [ -L "$path" ]; then
 			sr_fail "$path is a symbolic link" precondition
 		fi
-		chmod -- "$1" "$path" || sr_fail "cannot change the mode of $path"
+		chmod -- "0000$1" "$path" || sr_fail "cannot change the mode of $path"
 	fi
 }
 
