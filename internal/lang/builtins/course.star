@@ -63,7 +63,7 @@ def fail(msg):
       fail("%s has no variable http_port: set it in the fleet" % h.name)
     """
 
-def host(name, address = "", port = 22, user = "", become = "", groups = [], vars = {}, host_key = None, jump = "", password = None, become_password = None):
+def host(name, address = "", port = 22, user = "", become = "", groups = [], vars = {}, host_key = None, jump = "", password = None, become_password = None, ssh_key = None):
     """Makes a host that is not in the fleet, such as a machine the course just made.
 
     The host is not added to ctx.fleet: the course passes it on, alone or in a
@@ -90,6 +90,9 @@ def host(name, address = "", port = 22, user = "", become = "", groups = [], var
       password (optional[secret]): the password to log in with, as secret().
       become_password (optional[secret]): the password that sudo asks for, as
         secret().
+      ssh_key (optional[secret]): the private key to log in with, as secret(),
+        instead of the keys of whoever runs sidera. It is read when sidera first
+        connects, so the course may make it before.
 
     Returns:
       host: the host.

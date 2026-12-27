@@ -36,6 +36,7 @@ type reach struct {
 	Jump           string `json:"jump"`
 	Password       string `json:"password"`
 	BecomePassword string `json:"become_password"`
+	SSHKey         string `json:"ssh_key"`
 }
 
 // secretKey is the only key of an object that stands for a secret among the
@@ -97,15 +98,15 @@ func (b *Builder) AddJSON(raw []byte) error {
 	return nil
 }
 
-// access reads the way into a host. A password must be a reference to a
-// secret: one written in the file is refused, and the error does not repeat
-// it.
+// access reads the way into a host. A password or a key must be a
+// reference to a secret: one written in the file is refused, and the error
+// does not repeat it.
 func (r reach) access() (Access, error) {
 	a := Access{Jump: r.Jump}
 	for _, f := range []struct {
 		name, text string
 		to         *secret.Ref
-	}{{"password", r.Password, &a.Password}, {"become_password", r.BecomePassword, &a.BecomePassword}} {
+	}{{"password", r.Password, &a.Password}, {"become_password", r.BecomePassword, &a.BecomePassword}, {"ssh_key", r.SSHKey, &a.SSHKey}} {
 		if f.text == "" {
 			continue
 		}

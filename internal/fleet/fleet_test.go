@@ -210,7 +210,7 @@ func TestAccess(t *testing.T) {
 	build := func(hosts ...Spec) (*Fleet, error) {
 		b := NewBuilder()
 		for name, acc := range map[string]Access{
-			"dmz": {Jump: "bastion", BecomePassword: a}, "same": {Jump: "bastion"}, "other": {Jump: "web", BecomePassword: z},
+			"dmz": {Jump: "bastion", BecomePassword: a, SSHKey: a}, "same": {Jump: "bastion"}, "other": {Jump: "web", BecomePassword: z},
 		} {
 			if err := b.AddGroup(name, nil, acc); err != nil {
 				t.Fatal(err)
@@ -226,19 +226,19 @@ func TestAccess(t *testing.T) {
 	inv, err := build(
 		Spec{Name: "bastion", Groups: []string{"dmz"}},
 		Spec{Name: "web", Groups: []string{"dmz", "same"}},
-		Spec{Name: "db", Groups: []string{"dmz", "other"}, Access: Access{Jump: "web", Password: z, BecomePassword: z}},
+		Spec{Name: "db", Groups: []string{"dmz", "other"}, Access: Access{Jump: "web", Password: z, BecomePassword: z, SSHKey: z}},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	bastion, web, db := inv.Host("bastion"), inv.Host("web"), inv.Host("db")
-	if bastion.Jump != nil || web.Jump != bastion || db.Jump != web || web.BecomePassword != a || db.BecomePassword != z || db.Password != z {
+	if bastion.Jump != nil || web.Jump != bastion || db.Jump != web || web.BecomePassword != a || db.BecomePassword != z || db.Password != z || web.SSHKey != a || db.SSHKey != z {
 		t.Errorf("%+v\n%+v\n%+v", bastion, web, db)
 	}
-	if v := inv.Describe()[2]; v.Jump != "web" || v.Password != "env:Z" || v.BecomePassword != "env:Z" {
+	if v := inv.Describe()[2]; v.Jump != "web" || v.Password != "env:Z" || v.BecomePassword != "env:Z" || v.SSHKey != "env:Z" {
 		t.Errorf("%+v", v)
 	}
-	if h, err := inv.NewHost(Spec{Name: "new", Access: Access{Jump: "web"}}); err != nil || h.Jump != web {
+	if h, err := inv.NewHost(Spec{Name: "new", Access: Access{Jump: "web", SSHKey: a}}); err != nil || h.Jump != web || h.SSHKey != a {
 		t.Errorf("%+v, %v", h, err)
 	}
 	if h, err := inv.NewHost(Spec{Name: "inner", JumpHost: web}); err != nil || h.Jump != web {

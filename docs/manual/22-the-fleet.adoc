@@ -49,15 +49,15 @@ host("db-01", address = "203.0.113.21", groups = ["db"],
 | `host_key`
 | The host's public keys, one per line as in a `.pub` file; then only these are accepted (<<SSH and leases>>).
 
-| `jump`, `password`, `become_password`
-| How to reach it: the name of a jump host, and secrets for logging in and for `sudo` (<<SSH and leases>>).
+| `jump`, `password`, `become_password`, `ssh_key`
+| How to reach it: the name of a jump host, and secrets for logging in (a password, a private key) and for `sudo` (<<SSH and leases>>).
 |===
 
-`group(name)` declares a group. It takes `vars`, `jump`, `password` and `become_password`, which apply to every host in it.
+`group(name)` declares a group. It takes `vars`, `jump`, `password`, `become_password` and `ssh_key`, which apply to every host in it.
 
 === Variables
 
-A host's variables are merged once, when the fleet is built, by one rule: the variables of each of its groups, then its own, which may override any of them. When two groups of a host set the same variable to different values, the build fails and names both groups, unless the host sets that variable itself. `jump`, `password` and `become_password` merge the same way.
+A host's variables are merged once, when the fleet is built, by one rule: the variables of each of its groups, then its own, which may override any of them. When two groups of a host set the same variable to different values, the build fails and names both groups, unless the host sets that variable itself. `jump`, `password`, `become_password` and `ssh_key` merge the same way.
 
 There is no other source of variables: no precedence ladder, no variables from the command line. What changes from run to run is a parameter of the course (`-p`), not a variable of the fleet.
 
@@ -86,7 +86,7 @@ A source whose name ends in `.json` is data, for fleets that a program writes. I
 }
 ----
 
-Passwords are references to secrets, never the secrets themselves. Among the variables, the object `{"$secret": "REFERENCE"}` stands for `secret("REFERENCE")`. A number without a fraction or an exponent is an integer.
+Passwords and `ssh_key` are references to secrets, never the secrets themselves. Among the variables, the object `{"$secret": "REFERENCE"}` stands for `secret("REFERENCE")`. A number without a fraction or an exponent is an integer.
 
 === Selecting hosts
 

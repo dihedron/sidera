@@ -245,8 +245,9 @@ func (e *permanentError) Unwrap() error { return e.error }
 
 // dial opens an SSH connection to h, through its jump host if it has one, and
 // checks the host key: against the keys that the fleet gives, if any, or
-// against the known hosts. It logs in with the keys at hand, and then with
-// the password that the fleet names; that one is given only to a question
+// against the known hosts. It logs in with the key that the fleet names for h
+// and no other, or else with the keys at hand, and then with the password that
+// the fleet names; that one is given only to a question
 // that is alone and does not echo the answer. The error tells the caller
 // whether to try again: with an earlyResetError the connection was cut before
 // the login, and a permanentError will not go away.
@@ -259,7 +260,17 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 	if login == "" {
 		login = p.o.User
 	}
-	auth := []ssh.AuthMethod{ssh.PublicKeysCallback(p.creds.signers)}
+	signers, notes := p.creds.signers, p.creds.notes
+	if h.SSHKey != (secret.Ref{}) {
+		// read now and not in New: the run may have made it since
+		key, err := p.hostSigner(ctx, h)
+		if err != nil {
+			return nil, err
+		}
+		signers = func() ([]ssh.Signer, error) { return []ssh.Signer{key}, nil }
+		notes = []string{fmt.Sprintf("its ssh_key %s, %s, is the only key offered", h.SSHKey, ssh.FingerprintSHA256(key.PublicKey()))}
+	}
+	auth := []ssh.AuthMethod{ssh.PublicKeysCallback(signers)}
 	if h.Password != (secret.Ref{}) {
 		pw, err := p.secret(ctx, h.Password)
 		if err != nil {
@@ -344,17 +355,37 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 		case ctx.Err() != nil:
 			return nil, fmt.Errorf("%s: no login within %s", addr, p.o.ConnectTimeout)
 		case strings.Contains(err.Error(), "unable to authenticate"):
-			notes := ""
-			if len(p.creds.notes) > 0 {
-				notes = " (" + strings.Join(p.creds.notes, "; ") + ")"
+			why := ""
+			if len(notes) > 0 {
+				why = " (" + strings.Join(notes, "; ") + ")"
 			}
-			return nil, fmt.Errorf("%s refuses the login of %s%s", addr, login, notes)
+			return nil, fmt.Errorf("%s refuses the login of %s%s", addr, login, why)
 		case !greeted && wasReset(err):
 			return nil, &earlyResetError{fmt.Errorf("%s: %w", addr, err)}
 		}
 		return nil, fmt.Errorf("%s: %w", addr, err)
 	}
 	return ssh.NewClient(sc, chans, reqs), nil
+}
+
+// hostSigner reads the private key that the fleet names for h. A value that is
+// not a key, or one with a passphrase, is a permanentError: nobody is asked
+// for a passphrase, and no other key is tried in its place.
+func (p *Pool) hostSigner(ctx context.Context, h *fleet.Host) (ssh.Signer, error) {
+	b, err := p.secret(ctx, h.SSHKey)
+	if err != nil {
+		return nil, fmt.Errorf("ssh_key: %w", err)
+	}
+	key, err := ssh.ParsePrivateKey(b)
+	var locked *ssh.PassphraseMissingError
+	if errors.As(err, &locked) {
+		return nil, &permanentError{fmt.Errorf("ssh_key %s has a passphrase: give a key without one, or leave ssh_key out and add the key to ssh-agent", h.SSHKey)}
+	}
+	if err != nil {
+		// the parser's words are left out: they may quote the value
+		return nil, &permanentError{fmt.Errorf("ssh_key %s is not a private key", h.SSHKey)}
+	}
+	return key, nil
 }
 
 // secret reads the value of a secret, if the pool was given a way to.

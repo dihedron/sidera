@@ -320,6 +320,9 @@ message Host {
   // prefixes it accepts in sources.NAME.secrets; any other fails the listing.
   string password = 11;
   string become_password = 12;
+  // ssh_key is a reference too: the private key to log in with, the only one
+  // that the host is offered.
+  string ssh_key = 13;
 }
 
 // ---- Executor messages ----

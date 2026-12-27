@@ -770,23 +770,23 @@ func builtinRuntimeHost(thr *starlark.Thread, b *starlark.Builtin, args starlark
 
 // access is the arguments of host() and group() that say how to reach hosts.
 type access struct {
-	jump             string
-	password, become *Secret
+	jump                  string
+	password, become, key *Secret
 }
 
 func (a *access) args() []any {
-	return []any{"jump?", &a.jump, "password?", &a.password, "become_password?", &a.become}
+	return []any{"jump?", &a.jump, "password?", &a.password, "become_password?", &a.become, "ssh_key?", &a.key}
 }
 
 // Access is what the arguments say about reaching a host: its jump host and
-// the references of its passwords.
+// the references of its passwords and of its key.
 func (a *access) Access() (fleet.Access, error) {
 	out := fleet.Access{Jump: a.jump}
 	for _, f := range []struct {
 		name string
 		from *Secret
 		to   *secret.Ref
-	}{{"password", a.password, &out.Password}, {"become_password", a.become, &out.BecomePassword}} {
+	}{{"password", a.password, &out.Password}, {"become_password", a.become, &out.BecomePassword}, {"ssh_key", a.key, &out.SSHKey}} {
 		if f.from == nil {
 			continue
 		}

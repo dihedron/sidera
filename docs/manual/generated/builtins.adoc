@@ -113,7 +113,7 @@ fail("%s has no variable http_port: set it in the fleet" % h.name)
 
 [source,python]
 ----
-host(name, address = "", port = 22, user = "", become = "", groups = [], vars = {}, host_key = None, jump = "", password = None, become_password = None)
+host(name, address = "", port = 22, user = "", become = "", groups = [], vars = {}, host_key = None, jump = "", password = None, become_password = None, ssh_key = None)
 ----
 
 Makes a host that is not in the fleet, such as a machine the course just made.
@@ -171,6 +171,10 @@ the password to log in with, as secret().
 | `+become_password+`
 | `optional[secret]` +
 the password that sudo asks for, as secret().
+
+| `+ssh_key+`
+| `optional[secret]` +
+the private key to log in with, as secret(), instead of the keys of whoever runs sidera. It is read when sidera first connects, so the course may make it before.
 |===
 
 *Returns* `host`: the host.
@@ -2453,7 +2457,7 @@ The names that a fleet file has, and no others: it loads nothing.
 
 [source,python]
 ----
-group(name, vars = {}, jump = "", password = None, become_password = None)
+group(name, vars = {}, jump = "", password = None, become_password = None, ssh_key = None)
 ----
 
 Declares a group of hosts.
@@ -2485,6 +2489,10 @@ the password to log in with, as secret().
 | `+become_password+`
 | `optional[secret]` +
 the password that sudo asks for, as secret().
+
+| `+ssh_key+`
+| `optional[secret]` +
+the private key to log in with, as secret(), instead of the keys of whoever runs sidera. It is read when sidera first connects, so the course may make it before.
 |===
 
 [source,python]
@@ -2496,7 +2504,7 @@ group("web", vars = {"http_port": 80}, jump = "bastion")
 
 [source,python]
 ----
-host(name, address = "", port = 22, user = "", become = "", groups = [], vars = {}, host_key = None, jump = "", password = None, become_password = None)
+host(name, address = "", port = 22, user = "", become = "", groups = [], vars = {}, host_key = None, jump = "", password = None, become_password = None, ssh_key = None)
 ----
 
 Declares a host.
@@ -2548,6 +2556,10 @@ the password to log in with, as secret().
 | `+become_password+`
 | `optional[secret]` +
 the password that sudo asks for, as secret().
+
+| `+ssh_key+`
+| `optional[secret]` +
+the private key to log in with, as secret(), instead of the keys of whoever runs sidera. It is read when sidera first connects, so the course may make it before.
 |===
 
 [source,python]

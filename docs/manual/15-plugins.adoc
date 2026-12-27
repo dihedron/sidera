@@ -60,4 +60,4 @@ sources:
 
 Without `secrets`, a source may use none. The list matters: a plugin that was taken over could name any secret the project can read as the password of a host of its own, and so receive it. Give it the narrowest start that works. An entry ends where a name does: `vault:kv/hosts` allows `vault:kv/hosts/web#pw` and not `vault:kv/hosts-admin#pw`, and a reference with `..` or `%` is refused.
 
-A group of `fleet.star` with a `password` or a `become_password` gives it to each of its hosts, those that a source puts in it included.
+A group of `fleet.star` with a `password`, a `become_password` or an `ssh_key` gives it to each of its hosts, those that a source puts in it included.

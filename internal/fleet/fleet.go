@@ -30,6 +30,7 @@ type Access struct {
 	Jump           string     // the fleet host to connect through
 	Password       secret.Ref // of the login user, for hosts without keys
 	BecomePassword secret.Ref // what sudo asks for
+	SSHKey         secret.Ref // the private key to log in with, instead of the operator's
 }
 
 // Spec describes a host to add.
@@ -67,9 +68,10 @@ type Host struct {
 	Vars    map[string]any
 	// Jump is the host to connect through; nil for a direct connection.
 	Jump *Host
-	// Password and BecomePassword are zero when there is none.
+	// Password, BecomePassword and SSHKey are zero when there is none.
 	Password       secret.Ref
 	BecomePassword secret.Ref
+	SSHKey         secret.Ref
 	// HostKeys, when set, replace known_hosts for this host.
 	HostKeys []ssh.PublicKey
 	// HostKeysFrom as in Spec.
@@ -226,7 +228,7 @@ func (b *Builder) Build() (*Fleet, error) {
 		if err != nil {
 			errs = append(errs, err)
 		}
-		h.Password, h.BecomePassword = a.Password, a.BecomePassword
+		h.Password, h.BecomePassword, h.SSHKey = a.Password, a.BecomePassword, a.SSHKey
 		jumps[h] = a.Jump
 		inv.hosts = append(inv.hosts, h)
 		inv.byName[h.Name] = h
@@ -274,7 +276,8 @@ func (b *Builder) access(s *hostSpec) (Access, error) {
 		errs = append(errs,
 			mergeField(s, "jump", s.Jump, ga.Jump, &a.Jump, name, from),
 			mergeField(s, "password", s.Password, ga.Password, &a.Password, name, from),
-			mergeField(s, "become_password", s.BecomePassword, ga.BecomePassword, &a.BecomePassword, name, from))
+			mergeField(s, "become_password", s.BecomePassword, ga.BecomePassword, &a.BecomePassword, name, from),
+			mergeField(s, "ssh_key", s.SSHKey, ga.SSHKey, &a.SSHKey, name, from))
 	}
 	return a, errors.Join(errs...)
 }
@@ -386,7 +389,7 @@ func (inv *Fleet) NewHost(s Spec) (*Host, error) {
 		}
 	}
 	h := &Host{Name: s.Name, Address: s.Address, Port: s.Port, User: s.User, Become: s.Become,
-		Jump: jump, Password: s.Password, BecomePassword: s.BecomePassword, HostKeys: slices.Clone(s.HostKeys),
+		Jump: jump, Password: s.Password, BecomePassword: s.BecomePassword, SSHKey: s.SSHKey, HostKeys: slices.Clone(s.HostKeys),
 		Groups: slices.Clone(s.Groups), Vars: v, Runtime: true, origins: map[string]string{}, ord: inv.next.Add(1)}
 	if h.Address == "" {
 		h.Address = h.Name
@@ -506,6 +509,7 @@ type HostView struct {
 	// references, never values
 	Password       string `json:"password,omitempty"`
 	BecomePassword string `json:"become_password,omitempty"`
+	SSHKey         string `json:"ssh_key,omitempty"`
 	// SHA256 fingerprints of host_key
 	HostKeys []string `json:"host_keys,omitempty"`
 	// who supplied them, such as "plugin lxd"; empty for host()
@@ -531,6 +535,9 @@ func (inv *Fleet) Describe() []HostView {
 		}
 		if h.BecomePassword != (secret.Ref{}) {
 			v.BecomePassword = h.BecomePassword.String()
+		}
+		if h.SSHKey != (secret.Ref{}) {
+			v.SSHKey = h.SSHKey.String()
 		}
 		v.HostKeysFrom, v.Unreachable = h.HostKeysFrom, h.Unreachable
 		for _, k := range h.HostKeys {

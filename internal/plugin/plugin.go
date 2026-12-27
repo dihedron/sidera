@@ -301,7 +301,7 @@ func (s *Set) List(ctx context.Context, b *fleet.Builder, name string) error {
 		for _, x := range []struct {
 			field, text string
 			to          *secret.Ref
-		}{{"password", h.GetPassword(), &s.Password}, {"become_password", h.GetBecomePassword(), &s.BecomePassword}} {
+		}{{"password", h.GetPassword(), &s.Password}, {"become_password", h.GetBecomePassword(), &s.BecomePassword}, {"ssh_key", h.GetSshKey(), &s.SSHKey}} {
 			if x.text == "" {
 				continue
 			}

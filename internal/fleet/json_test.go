@@ -28,7 +28,7 @@ func TestAddJSON(t *testing.T) {
 	}
 	h := f.Host("web-01")
 	if h.Address != "203.0.113.11" || h.Port != 2222 || h.Become != "sudo" || h.Jump != f.Host("bastion") || len(h.HostKeys) != 1 ||
-		h.Password.String() != "vault:kv/web#password" || h.BecomePassword.String() != "env:SUDO" {
+		h.Password.String() != "vault:kv/web#password" || h.BecomePassword.String() != "env:SUDO" || h.SSHKey.String() != "file:secrets/id" {
 		t.Errorf("%+v", h)
 	}
 	want := map[string]any{
@@ -52,6 +52,7 @@ func TestAddJSONRefuses(t *testing.T) {
 		`{"hosts": [{"name": "a"}, {"name": "a"}]}`:                              "declared twice",
 		`{"hosts": [{"name": "a", "vars": {"x": 9223372036854775808}}]}`:         "out of range",
 		`{"hosts": [{"name": "a", "password": "hunter2"}]}`:                      "host a: password: want a reference",
+		`{"hosts": [{"name": "a", "ssh_key": "hunter2"}]}`:                       "host a: ssh_key: want a reference",
 		`{"groups": [{"name": "g", "become_password": "hunter2"}]}`:              "group g: become_password: want a reference",
 		`{"hosts": [{"name": "a", "vars": {"p": [{"$secret": "hunter2"}]}}]}`:    "variable p: $secret: want a reference",
 		`{"groups": [{"name": "g", "vars": {"p": {"$secret": 1}}}]}`:             "variable p: $secret: want a reference",

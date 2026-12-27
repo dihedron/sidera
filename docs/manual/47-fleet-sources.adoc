@@ -66,8 +66,8 @@ The engine calls it once per command that loads the fleet, before the course sta
 | `Jump`
 | the name of the host to connect through; it may come from another source
 
-| `Password`, `BecomePassword`
-| references to secrets, for logging in and for `sudo`
+| `Password`, `BecomePassword`, `SSHKey`
+| references to secrets: the passwords for logging in and for `sudo`, and the private key to log in with
 |===
 
 `Vars` hold plain data only: nil, bool, int64, float64, string, `[]any` and `map[string]any` of those; anything else fails the listing.
@@ -78,7 +78,7 @@ The engine calls it once per command that loads the fleet, before the course sta
 
 === Secrets of hosts
 
-`Password` and `BecomePassword` are references, such as `vault:kv/hosts/web-01#password`, which sidera resolves as it does those of `fleet.star`. Never send a value: the listing fails, because the value would have gone through the protocol and into memory where nothing masks it.
+`Password`, `BecomePassword` and `SSHKey` are references, such as `vault:kv/hosts/web-01#password`, which sidera resolves as it does those of `fleet.star`. Never send a value: the listing fails, because the value would have gone through the protocol and into memory where nothing masks it.
 
 The project lists what the source may refer to, in `sources.NAME.secrets` (<<Fleet sources>> in Part II); any other reference fails the listing. The setting belongs to sidera: the plugin does not receive it, and may not declare one named `secrets`.
 

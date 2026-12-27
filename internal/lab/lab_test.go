@@ -187,6 +187,34 @@ func TestLab(t *testing.T) {
 		})
 	}
 
+	// a real sshd takes the ssh_key of the fleet, and is not offered the
+	// operator's key
+	t.Run("ssh_key", func(t *testing.T) {
+		free, err := remote.New(remote.Options{RunID: "lab-4", NoLease: true, Identities: []string{l.key}, KnownHosts: []string{l.known},
+			Secret: func(_ context.Context, r secret.Ref) ([]byte, error) {
+				if r.Location == "theirs" {
+					return os.ReadFile(l.key)
+				}
+				_, other, err := ed25519.GenerateKey(rand.Reader)
+				if err != nil {
+					return nil, err
+				}
+				b, err := ssh.MarshalPrivateKey(other, "")
+				return pem.EncodeToMemory(b), err
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer free.Close()
+		for location, works := range map[string]bool{"theirs": true, "other": false} {
+			h := &fleet.Host{Name: location, Address: l.ip["debian"], Port: 22, User: "deploy", SSHKey: secret.Ref{Backend: "file", Location: location}}
+			_, err := free.Exec(t.Context(), h, "", &pluginv1.ExecRequest{Script: "true"})
+			if works && err != nil || !works && (kind(err) != remote.KindUnreachable || !strings.Contains(err.Error(), "only key offered")) {
+				t.Errorf("%s: %v", location, err)
+			}
+		}
+	})
+
 	t.Run("jump", func(t *testing.T) {
 		via := &fleet.Host{Name: "via", Address: l.ip["alpine"], Port: 22, User: "deploy"}
 		h := &fleet.Host{Name: "behind", Address: l.ip["debian"], Port: 22, User: "deploy", Jump: via}

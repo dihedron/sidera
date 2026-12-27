@@ -1,6 +1,6 @@
 """The names that a fleet file has, and no others: it loads nothing."""
 
-def group(name, vars = {}, jump = "", password = None, become_password = None):
+def group(name, vars = {}, jump = "", password = None, become_password = None, ssh_key = None):
     """Declares a group of hosts.
 
     What it says holds for each host in it; a host may say otherwise for itself.
@@ -14,12 +14,15 @@ def group(name, vars = {}, jump = "", password = None, become_password = None):
       password (optional[secret]): the password to log in with, as secret().
       become_password (optional[secret]): the password that sudo asks for, as
         secret().
+      ssh_key (optional[secret]): the private key to log in with, as secret(),
+        instead of the keys of whoever runs sidera. It is read when sidera first
+        connects, so the course may make it before.
 
     Example:
       group("web", vars = {"http_port": 80}, jump = "bastion")
     """
 
-def host(name, address = "", port = 22, user = "", become = "", groups = [], vars = {}, host_key = None, jump = "", password = None, become_password = None):
+def host(name, address = "", port = 22, user = "", become = "", groups = [], vars = {}, host_key = None, jump = "", password = None, become_password = None, ssh_key = None):
     """Declares a host.
 
     Args:
@@ -39,6 +42,9 @@ def host(name, address = "", port = 22, user = "", become = "", groups = [], var
       password (optional[secret]): the password to log in with, as secret().
       become_password (optional[secret]): the password that sudo asks for, as
         secret().
+      ssh_key (optional[secret]): the private key to log in with, as secret(),
+        instead of the keys of whoever runs sidera. It is read when sidera first
+        connects, so the course may make it before.
 
     Example:
       host("web-01", address = "192.0.2.11", user = "deploy", become = "sudo", groups = ["web"])
