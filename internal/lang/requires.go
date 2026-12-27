@@ -243,7 +243,7 @@ func (v Versions) Check(filename string, src []byte, named bool) error {
 			out = append(out, p)
 		}
 	} else if named && must {
-		add(`%s does not say which versions of sidera it works with: REQUIRES = requires(sidera = ">=...")`, who)
+		add(`%s does not say which versions of sidera it works with: REQUIRES = requires(sidera = "[VERSION,)")`, who)
 	}
 	for _, n := range slices.Sorted(maps.Keys(req.Plugins)) {
 		have, ok := v.Plugins[n]
