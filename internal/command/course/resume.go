@@ -34,9 +34,9 @@ func (c *Resume) Execute([]string) error {
 	if err != nil {
 		return exit(err)
 	}
-	return follow(c.Output, c.Detailed, c.Dir, c.State, func(ctx context.Context, events func(engine.Event) error) (*engine.Result, error) {
+	return follow(c.Output, c.Detailed, c.Dir, c.State, func(ctx context.Context, events func(context.Context, engine.Event) error) (*engine.Result, error) {
 		r, err := p.Resume(ctx, engine.Resume{
-			RunID: c.Args.RunID, RerunInFlight: c.Rerun, Params: given, Dir: c.Dir, SSHAgent: os.Getenv("SSH_AUTH_SOCK"), Events: events,
+			RunID: c.Args.RunID, RerunInFlight: c.Rerun, Params: given, Dir: c.Dir, SSHAgent: os.Getenv("SSH_AUTH_SOCK"), Events: events, EventTimeout: untimed,
 		})
 		if in := (*engine.InFlightError)(nil); errors.As(err, &in) {
 			err = usage(fmt.Errorf("%w\nlook at them, then go on with --rerun-inflight, which does them again", err))

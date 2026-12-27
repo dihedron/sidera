@@ -57,7 +57,7 @@ func run(ctx context.Context, out io.Writer, apply bool, args []string) error {
 		}
 	}
 	r := engine.Run{File: file, Mode: engine.Simulate, Params: params}
-	r.Events = func(e engine.Event) error {
+	r.Events = func(_ context.Context, e engine.Event) error {
 		if e.Type == engine.OpEnd && e.Attrs["changed"] == true {
 			_, err := fmt.Fprintf(out, "%s: %v\n%v", r.Mode, e.Attrs["op"], e.Attrs["diff"])
 			return err
