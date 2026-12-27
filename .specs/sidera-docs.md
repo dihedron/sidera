@@ -34,7 +34,7 @@ Every manual stands alone: a reader never needs `.specs/`, which stays the devel
 
 - A theme of its own, **`sidera`**, derived from the Aldine theme of the aldvs manual (`docs/manual/theme` in aldvs), as raphael has it: A4 pages, 25 mm side margins, 11pt Cardo (SIL OFL 1.1, with its licence and `SHA256SUMS`, checked by the pack), black ink, and **sidera's navy, `#141B3C`, wherever the Aldine theme has its rubric red** (marks, initials, rules of headings, links).
 - The theme is one pack in [aldvs-themes](https://github.com/dihedron/aldvs-themes), `sidera-X.Y.Z.zip`, listed in its `themes.json`. The three repositories fetch it with `--theme-dir https://…`, pinned to a version and its SHA-256.
-- The logo is in navy alone, on a transparent background: `docs/common/artwork/logo.png` (900 px wide), in the pack. The pack has the logo of 2026-12-26 until its next release, which takes `assets/logo/sidera-solid-navy.svg`. It is on the title page and in the middle of the running head. The page number is at the outer edge and the manual's title is in the middle of the running foot; its version and date are on the title page.
+- The logo is in navy alone, without its tile, on a transparent background, and is in the pack: `assets/logo/sidera-solid-navy.svg` on the title page (`docs/common/artwork/logo.png`, 900 px wide), and its drawing for small sizes, `sidera-solid-navy-small.svg`, in the middle of the running head. The page number is at the outer edge and the manual's title is in the middle of the running foot; its version and date are on the title page.
 
 ## 4. Kept complete
 
