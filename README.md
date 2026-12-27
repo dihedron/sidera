@@ -88,7 +88,7 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.16.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.17.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
@@ -146,6 +146,19 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.17.0
+
+- **Keys, passwords and certificates made in the project** ([spec](.specs/sidera-lifecycle.md)): `local.password`, `local.ssh_key`, `local.ca` and `local.certificate` make them once and keep them, so that a course can prepare what an installation needs.
+- **Three marks of operations** ([spec](.specs/sidera-operation-marks.md)): each operation **reads**, **ensures** a state or **acts**. `sidera operation list` shows the mark, and `sidera course show` and `course preflight` say which operations the entry function can reach.
+- **The documentation of a module, without its source** ([spec](.specs/sidera-language-server.md)): `sidera module show FILE` prints the functions, their arguments, results, failures and examples, and the operations that each one runs, as text or with `-o json`. With `--strict` it fails when something is not documented.
+- **Every operation and builtin is documented in full**: what it does, when it fails, and an example, in `sidera operation show` and in the manual, which has a new chapter on the builtins.
+- **Fixed**: a run whose deadline passes while it is still made ready ends with exit status 4, as one whose deadline passes later.
+
+Before upgrading:
+
+- Nothing to change in courses. A run that 0.16.0 started is resumed by 0.16.0 only.
+- Released plugins go on working. The source of a plugin needs a change when it is built with this SDK: `Effect` (`sdk.Reads`, `sdk.Ensures`, `sdk.Acts`) replaces `Idempotent`, and an operation that reads has a `Check` only.
 
 ### 0.16.0
 
