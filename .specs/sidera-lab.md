@@ -73,7 +73,7 @@ The commands of the course are not idempotent: each adds a line to a journal on 
 test/lab/resume/resume.py --sidera dist/sidera --fleet test/lab/bsd/.state/fleet.star --identity test/lab/bsd/.state/id_ed25519 --hours 8
 ```
 
-`--state` and `--fault` take a database of the operator and the command that harms it, such as a Patroni cluster and a switch of its leader. Each run is a line of JSON in `--out`, with its seed; the tool stops after three bad runs and keeps their logbook.
+`--state` and `--fault` take a database of the operator and the command that harms it, such as a Patroni cluster and a switch of its leader. Each run is a line of JSON in `--out`, with its seed; the tool stops after three bad runs (`--stop`) and keeps their logbook. It removes from the hosts what it reported as left behind, so that each fault counts once.
 
 Results on FreeBSD, OpenBSD and NetBSD, 2026-12-27:
 
@@ -81,3 +81,7 @@ Results on FreeBSD, OpenBSD and NetBSD, 2026-12-27:
 | --- | --- | --- | --- |
 | PostgreSQL in a container, restarted, killed or frozen | 52 | 65 times | 0 |
 | Patroni cluster of three VMs, 23 changes of leader (Patroni restarted or stopped on the leader, or its VM killed), with the password by name | 34 | 42 times | 0 |
+| The container again, four hours and a half, sidera 0.14.0 | 2536 | 1396 times | 7: a directory of `file.tempdir` left behind |
+| The same with 0.15.0, every cut in the first 0.3 seconds (`--seconds 0.3 --database 0`) | 19 | 92 times | 0 |
+
+No command was lost, and none was repeated that `resume` had not reported as in flight. The directories were left by a cut between the making of one and the record of its name; `sidera-durability.md` §4.5 is the answer. The aimed cuts found the second fault, half a lease that kept later runs off the host (core engine §10).

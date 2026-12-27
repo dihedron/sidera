@@ -68,4 +68,6 @@ The outcome of a step is its result or its error, with what a course or a failur
 
 The header of a run, sealed like the rest, holds what is needed to start it again: the course, the options, the parameters that are not masked, and the time that `ctx.now` gives. It also holds the hashes of the modules, of `sidera.lock`, of the shell library and of the fleet, with the versions of sidera and DBOS. `course resume` computes them again and refuses if one differs.
 
+Each call has a key (`callKey` in `internal/lang`): the HMAC-SHA256, cut to 128 bits, of its task ID and position under a secret that the run draws when it starts and keeps in its sealed header. A call that was cut short before its result was recorded has the same key when a resumed run repeats it, so it can find what it had made.
+
 A plugin can leave a scriptlet for the end of the run, such as the removal of a temporary directory. These are recorded with the result of the call, and given back to the plugin's callbacks when the call is replayed (`lang.Deferrer`). A run that is interrupted leaves them for its next part (`Set.Leave` in `internal/plugin`). They run before the end of the run is recorded (`whole` in `internal/command/course/resume.go`), so a run that is killed among them can still be resumed.

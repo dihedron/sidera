@@ -10,7 +10,17 @@ The design is in [`.specs/sidera-core-engine.md`](.specs/sidera-core-engine.md).
 
 ## Status
 
-Version 0.14.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+Version 0.15.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+
+New in 0.15.0:
+
+- **`Ctx.Key()` in the plugin SDK**: a key of the call, the same when a resumed run repeats it. A plugin names with it what a repeated call must find again, or gives it to a service as an idempotency token. It is a new field of the plugin protocol; plugins built before go on working.
+- **Fixed: a run cut short left a temporary directory on a host**, when it stopped after `file.tempdir` had made the directory and before its answer was recorded. The resumed run made another one, and nothing removed the first ([spec](.specs/sidera-durability.md) §4.5). It was empty and private to its user.
+- **Fixed: a run interrupted while it took the lease of a host kept every later run off that host**, with "another controller is taking the lease", until somebody removed `/tmp/.sidera-lease`. Ctrl-C, SIGTERM or an operation's deadline at that moment did it.
+
+Before upgrading:
+
+- Nothing to change. A run that 0.14.0 started is resumed by 0.14.0 only.
 
 New in 0.14.0:
 
