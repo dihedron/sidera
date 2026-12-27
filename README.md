@@ -4,13 +4,27 @@
 
 Agentless automation over SSH, scripted in Starlark.
 
-Sidera runs programs written in a deterministic, always-terminating Starlark dialect on a controller and acts on hosts through plugins: over SSH with nothing but a POSIX `sh` on the target, or against remote APIs. Loops, fan-out across hosts, batching, failure policies and the data passed between tasks are ordinary, visible constructs in the program, not conventions hidden in YAML.
+Sidera runs programs written in a deterministic, always-terminating Starlark dialect on a controller and acts on hosts through plugins: over SSH with nothing but a POSIX `sh` on the target, or against remote APIs. It is a command, a Go library, and, as a preview, a web application. Loops, fan-out across hosts, batching, failure policies and the data passed between tasks are ordinary, visible constructs in the program, not conventions hidden in YAML.
 
 The design is in [`.specs/sidera-core-engine.md`](.specs/sidera-core-engine.md). [sidera-module-library](https://github.com/dihedron/sidera-module-library) holds complete modules: among them the CIS hardening of Ubuntu 24.04 and of Rocky Linux 9, with their scores.
 
 ## Status
 
-Version 0.15.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+Version 0.16.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+
+New in 0.16.0:
+
+- **A web application in the binary, as a first look** ([spec](.specs/sidera-serve.md)): `sidera serve --dev` gives courses to people who do not use a terminal. They choose what to run in a browser, see what it would change, apply it, follow it, cancel and resume it. Projects come from a Git repository, whose commits somebody approves before anything uses them, or from a directory. Users have roles on projects, fleets and voyages (a voyage is a course tied to a fleet), and an audit log says who did what. It needs PostgreSQL 15 or later. Only the development mode is there: one process, on this machine's own address, with local users.
+- **sidera as a library** ([spec](.specs/sidera-library.md)): `pkg/engine` loads, simulates, applies, follows and resumes courses from a Go program. The command line runs on it.
+- **`sidera course show FILE`** prints the parameters of a course, and the versions, plugins and tools that its modules ask for, as text or with `-o json`.
+- **Fleets in JSON**: `--fleet FILE.json` takes hosts, groups and variables as data, for fleets that another program writes. It is read strictly and never evaluated.
+- **Security**: with `sslmode=verify-ca` and no `sslrootcert` in `state.url`, sidera 0.14.0 and 0.15.0 accepted a PostgreSQL whose certificate was for another host name, if a public authority had signed it (GHSA-w722-7wvf-5whx, in the database driver). It now checks the name.
+
+Before upgrading:
+
+- **sidera is under AGPL-3.0-only from this version on**; it was under MIT. Running sidera asks nothing new of you, and your courses and modules stay yours. A plugin or a program that links sidera's Go packages, the plugin SDK among them, must be under a compatible license when you distribute it. Versions up to 0.15.0 stay under MIT.
+- With `sslmode=verify-ca`, name the authority of the database in `sslrootcert`, or its certificate must be for the host name in `state.url`.
+- Nothing to change in courses. A run that 0.15.0 started is resumed by 0.15.0 only.
 
 New in 0.15.0:
 
@@ -243,6 +257,7 @@ New in 0.0.1:
 
 Known limits:
 
+- `sidera serve` has no mode for production yet: no TLS, no sign-in through LDAP, OpenID Connect or SAML, and no API (steps 3 to 5 of its [spec](.specs/sidera-serve.md), and B-46). Any plugin installed on its machine can start, the events of runs are kept without a limit, and who only watches a run is signed out after 30 minutes.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
