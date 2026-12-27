@@ -1,6 +1,6 @@
 # Runs that can be resumed: DBOS on PostgreSQL
 
-- **Status:** Proposed, 2026-12-27
+- **Status:** Approved, 2026-12-27
 - **Backlog:** B-1
 - **Spec sections:** core engine §12, whose DBOS mapping this replaces (section 3); §4 (secrets), §10 (leases), §13 (command line)
 

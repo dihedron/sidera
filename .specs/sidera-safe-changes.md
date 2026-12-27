@@ -1,6 +1,6 @@
 # Safer changes: validated files, CRLF scripts, homes of removed users
 
-- **Status:** Proposed, 2026-12-27
+- **Status:** Approved, 2026-12-27
 - **Backlog:** B-19, B-28, B-29
 - **Spec sections:** core engine §6 (operations), §10 (remote execution), §13 (preflight)
 

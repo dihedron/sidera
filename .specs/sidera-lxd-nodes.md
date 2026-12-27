@@ -1,6 +1,6 @@
 # A module that makes virtual machines on LXD from a YAML file
 
-- **Status:** Proposed, 2026-12-27
+- **Status:** Approved, 2026-12-27
 - **Repository:** `sidera-module-library`, directory `lxd-nodes/`; the engine and the plugin `lxd` need no change
 - **Related specs:** `sidera-lxd-plugin.md`, `sidera-module-tools.md`
 

@@ -792,7 +792,7 @@ The redactor masks resolved secret bytes, any schema field typed `secret`, and f
 
 Write fleet and parameter snapshots at run exit, including handled failures, using all secrets registered during execution. An interrupted process can leave no snapshots. These files are diagnostics. Resume must request masked inputs again and resolve secret references afresh. Use sensitive parameter names or secret references from the start because earlier events cannot be retroactively masked.
 
-*Scope: v1 implements the first tier only, with no state store and no resume. PostgreSQL comes later, behind the same interface, without changes to courses or to the rest of the engine.*
+*Scope: v1 implements the first tier only, with no state store and no resume. PostgreSQL comes later, behind the same interface, without changes to courses or to the rest of the engine; `sidera-durability.md` has its design in full.*
 
 Durable execution is optional and chosen by configuration: the same engine runs with no state store (the default) or with PostgreSQL. Only the second can resume an interrupted run; nothing else about a run differs between them.
 
@@ -840,8 +840,8 @@ The engine’s test suite runs against both implementations, so behaviour other 
 
 | Sidera | DBOS | Identity |
 | --- | --- | --- |
-| A run | Workflow | Run ID |
-| A `parallel`, `serial` or `spawn` body | Child workflow | Run ID + task ID (section 11), so goroutine scheduling never changes the numbering |
+| A run | Workflow | Run ID, which is also the application version: a process picks up its own run only |
+| A `parallel`, `serial` or `spawn` body | Top-level workflow, not a child: DBOS numbers children in the order they start | Run ID + task ID (section 11), so goroutine scheduling never changes the numbering |
 | An operation call | Step, its `Result` checkpointed | Task ID + position of the call within the task |
 | Secret resolution | Not a step: resolved again on resume | Secrets cannot be printed or compared, so a new value cannot change the program’s path |
 
@@ -862,8 +862,8 @@ Without a state store, `resume` refuses and points to `--state`. Automatic takeo
 
 | Threat | Mitigation |
 | --- | --- |
-| Step results in the database disclose data (generated keys, addresses) | Fields typed `secret` are sealed with `state.key` before they are stored; PostgreSQL requires TLS with `verify-full` and a role limited to the Sidera schema |
-| A tampered row changes what replay returns | Each stored result carries an HMAC under `state.key`; a row that fails it stops the resume |
+| Step results in the database disclose data (generated keys, addresses) | Every result is sealed with `state.key` before it is stored; PostgreSQL requires TLS with `verify-full` and a role limited to the Sidera schema |
+| A tampered row changes what replay returns | Sealing authenticates each result, with its run, task and position; a row that fails it stops the resume |
 | A DBOS upgrade changes recovery semantics | DBOS is pinned; the behaviours the design relies on are listed and checked by a regression suite on every upgrade |
 
 ## 13. CLI, project layout and a worked example

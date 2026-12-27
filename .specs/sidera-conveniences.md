@@ -1,6 +1,6 @@
 # Conveniences for courses
 
-- **Status:** Proposed, 2026-12-27
+- **Status:** Approved, 2026-12-27
 - **Backlog:** B-9, B-14, B-16, B-18, B-21, B-25
 - **Spec sections:** core engine §3 (language), §5 (fleet), §6 (operations), §8 (explicit data), §9 (plugins)
 
