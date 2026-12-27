@@ -128,13 +128,14 @@ func TestTempdirLeft(t *testing.T) {
 	var w warnings
 	b.bus = event.NewBus("", nil, nil, &w)
 	c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{
-		"file_tempdir": {"path=/tmp/.sr.1", "path=/tmp/.sr.2", "path=/etc"}, "file_set": {"fail=error"},
+		"file_tempdir": {"", "", "fail=error"}, "file_set": {"fail=error"},
 	}}
 	got, err := b.course(c, `file.tempdir(h).out.path`, `file.tempdir(h).out.path`, `kind(file.tempdir, h)`)
-	if err != nil || got != `["/tmp/.sr.1", "/tmp/.sr.2", "error"]` || len(w) != 2 || w[0] != "cleaning up failed: file_set: exit code 1a" {
+	dirs := strings.Split(got, `"`)
+	if err != nil || len(dirs) != 7 || dirs[1] == dirs[3] || dirs[5] != "error" || len(w) != 3 || w[0] != "cleaning up failed: file_set: exit code 1a" {
 		t.Errorf("%s, %v, %q", got, err, w)
 	}
-	if want := []string{"absent", "/tmp/.sr.1", "1"}; !slices.Equal(c.args["file_set"], want) { // the last first
+	if want := []string{"absent", dirs[1], "1"}; !slices.Equal(c.args["file_set"], want) { // the last first
 		t.Errorf("%q", c.args["file_set"])
 	}
 }

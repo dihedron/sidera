@@ -697,24 +697,20 @@ func fileFind(ctx sdk.Ctx, h sdk.Host, in findIn) (findOut, error) {
 }
 
 func fileTempdir(ctx sdk.Ctx, h sdk.Host, in tempdirIn, _ sdk.Plan[pathOut]) (pathOut, error) {
-	o, err := do(ctx, h, sdk.Script{Name: "file_tempdir"})
-	if err != nil {
-		return pathOut{}, err
+	dir := tempdir(ctx)
+	if !in.Keep { // first: a call that is cut short may have made it
+		err := h.AtEnd(ctx, sdk.Script{Name: "file_set", Text: text("keep_out", "file_set"), Args: []string{"absent", dir, "1"}})
+		if err != nil {
+			return pathOut{}, err
+		}
 	}
-	dir := o.Get("path")
-	if !safeTempDir(dir) {
-		return pathOut{}, fmt.Errorf("cannot make a directory in /tmp: %q", dir)
-	}
-	if !in.Keep {
-		err = h.AtEnd(ctx, sdk.Script{Name: "file_set", Text: text("keep_out", "file_set"), Args: []string{"absent", dir, "1"}})
-	}
+	_, err := do(ctx, h, sdk.Script{Name: "file_tempdir", Args: []string{dir}})
 	return pathOut{Path: dir}, err
 }
 
-func safeTempDir(dir string) bool {
-	base := path.Base(dir)
-	return path.Clean(dir) == dir && path.Dir(dir) == "/tmp" && strings.HasPrefix(base, ".sr.") && len(base) > len(".sr.")
-}
+// tempdir is the temporary directory of a call: a call that is repeated finds
+// the one it made (.specs/sidera-durability.md §4.5).
+func tempdir(ctx sdk.Ctx) string { return "/tmp/.sr." + ctx.Key() }
 
 type unpackIn struct {
 	Src     string   `sidera:"src,project_file" doc:"a .tar (also .gz, .bz2, .xz, .zst) or .zip file of the project"`
@@ -788,13 +784,9 @@ func (e Env) fileUnpack(ctx sdk.Ctx, h sdk.Host, in unpackIn) (p sdk.Plan[pathOu
 		if err != nil {
 			return sdk.Errorf("local_file", "%v", err)
 		}
-		stage, err := do(ctx, h, sdk.Script{Name: "file_tempdir", Args: []string{strconv.FormatInt(info.Size(), 10)}})
-		if err != nil {
+		dir := tempdir(ctx)
+		if _, err := do(ctx, h, sdk.Script{Name: "file_tempdir", Args: []string{dir, strconv.FormatInt(info.Size(), 10)}}); err != nil {
 			return err
-		}
-		dir := stage.Get("path")
-		if !safeTempDir(dir) {
-			return fmt.Errorf("invalid staging directory %q", dir)
 		}
 		defer func() {
 			cleanup := ctx

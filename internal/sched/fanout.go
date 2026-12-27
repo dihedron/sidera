@@ -242,7 +242,7 @@ func (t *Task) Sleep(ctx context.Context, d time.Duration) error {
 // policy would stop other ones, and the course would go another way.
 func (t *Task) runHosts(ctx context.Context, base string, hosts []*fleet.Host, body Body, limit int, failFast bool, allowed int) ([]Outcome, int, error) {
 	call := Call{Op: "fan-out", Codec: endings{}}
-	switch t.s.dur.State(t.next()) {
+	switch t.s.dur.State(t.Next()) {
 	case durability.StepBeyond:
 		out := make([]Outcome, len(hosts))
 		for i, h := range hosts {

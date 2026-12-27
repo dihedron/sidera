@@ -186,7 +186,7 @@ func (o *Operation) call(thr *starlark.Thread, _ *starlark.Builtin, args starlar
 			return nil, fmt.Errorf("%s: %w", o.Name(), err)
 		}
 	}
-	scope := Scope{TaskID: tk.ID(), Op: o.Name(), Become: opt.become}
+	scope := Scope{TaskID: tk.ID(), Op: o.Name(), Become: opt.become, Key: r.callKey(tk.Next())}
 	if host != nil {
 		scope.Host = host.h
 	}
@@ -465,7 +465,7 @@ func (o *Operation) run(ctx context.Context, r *runtime, scope Scope, ep *Endpoi
 	if err != nil {
 		return nil, err
 	}
-	req := &pluginv1.CallRequest{Operation: o.Name(), Args: args, Secrets: secrets}
+	req := &pluginv1.CallRequest{Operation: o.Name(), Args: args, Secrets: secrets, Key: scope.Key}
 	if scope.Host != nil {
 		req.Host = scope.Host.Name
 	}

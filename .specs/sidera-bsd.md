@@ -126,12 +126,13 @@ LXD has no agent on a BSD, so the plugin cannot read the host keys: the script r
 | Module | FreeBSD | OpenBSD | NetBSD | Why |
 |---|---|---|---|---|
 | `openbao` | yes | yes | yes | The project publishes binaries for all three; 2.7.4 starts on each (`bao version`) |
+| `etcd` | yes | no | no | FreeBSD packages it; the other two have no current one |
 | `kafka` | yes | no | no | FreeBSD packages 4.3.2; OpenBSD has no package, and NetBSD's is 1.1.0 |
 | `iam` | yes | yes | no | Keycloak and OpenLDAP are packaged on both; NetBSD has OpenLDAP but no Keycloak |
 | `patroni` | later | later | no | OpenBSD packages Patroni but not etcd, FreeBSD etcd but not Patroni: neither has the whole |
 | `cis` | no | no | no | Written for one system each |
 
-`openbao` comes first, on clusters of one system and on mixed ones, Linux included. `kafka` and `iam` follow, each as its own piece of work.
+`openbao` came first, on clusters of one system and on mixed ones, Linux included. `kafka` and `iam` followed.
 
 ## 7. Order of work
 
@@ -139,7 +140,7 @@ LXD has no agent on a BSD, so the plugin cannot read the host keys: the script r
 2. Refusing or fixing what is wrong without an error today: `user.user` on FreeBSD and NetBSD, `system.hostname`. Done on 2026-12-26.
 3. Services, packages, users, and the rest of section 3. Done on 2026-12-26.
 4. The manual and the README; a minor release of sidera, 0.11.0.
-5. The library: `platform/platform.star` and `openbao`, then a release (done on 2026-12-26, 0.8.0); then `kafka` on FreeBSD and `iam` on FreeBSD and OpenBSD.
+5. The library: `platform/platform.star` and `openbao`, then a release (done on 2026-12-26, 0.8.0); then `etcd` and `kafka` on FreeBSD, and `openldap`, `keycloak` and `iam` on FreeBSD and OpenBSD (done on 2026-12-27, 0.10.0).
 
 ## 8. Acceptance
 

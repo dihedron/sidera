@@ -43,6 +43,7 @@ type Scope struct {
 	Op     string
 	Host   *fleet.Host // nil unless the operation is on a host
 	Become string      // the user to become; empty: the login user
+	Key    string      // of the call: the same when a resumed run repeats it
 }
 
 // Operation is an operation of a plugin, its schemas read and checked.

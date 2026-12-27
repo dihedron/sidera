@@ -83,6 +83,24 @@ A controller holds a PostgreSQL advisory lock on the run for as long as it works
 
 If the database cannot be reached when an operation ends, sidera tries for one minute, then ends as interrupted. That operation is then one in flight.
 
+### 4.5 A call that is repeated finds what it had made
+
+**Approved, 2026-12-27.** The chaos run on the BSDs found a directory of `file.tempdir` left in `/tmp`: `SIGTERM` came after the host had made it and before sidera had its name. The resumed run repeated the call and made another directory, and nothing knew of the first. A kill or a lost database at that moment does the same, on any system.
+
+Each call therefore has a key, the same when a resumed run repeats the call:
+
+- A run draws a random secret of 256 bits when it starts. It is in the sealed header of a durable run, and in memory only otherwise. It is never in the logbook or in an event.
+- The key of a call is the HMAC-SHA256, cut to 128 bits, of its task ID and its position under that secret, so nobody on a host can guess it before it is used.
+- The plugin protocol gains one field, `CallRequest.key`, and the SDK `Ctx.Key()`. A plugin may use it wherever a service takes an idempotency token.
+
+`file.tempdir` makes `/tmp/.sr.KEY`. It leaves the removal for the end of the run first, and makes the directory after that. If the directory exists already, it must be a real directory of the same user, and is used again; anything else is an error. The staging directory of `file.unpack` is named in the same way.
+
+What remains:
+
+- A run that is cut short and never resumed leaves its directories, as before (section 4.3).
+- `file.unpack` that is cut between the unpacking and the removal of its staging directory leaves that directory: the repeated call sees that `creates` exists, and does nothing.
+- A `file.tempdir` that timed out, in a run that is cut short later, leaves its directory, unless a later operation of the same task succeeded: only calls that succeed have scriptlets recorded, their own and those left before them.
+
 ## 5. Command line and configuration
 
 ```
@@ -108,6 +126,7 @@ sidera logbook discard RUN_ID         # removes what the database holds of a run
 | Results of one run are used for another | The run ID is authenticated with each result |
 | The key leaks | It opens the results in the database, and allows forging them. It is held in memory only, and is not in the logbook or in events. A new key applies to new runs |
 | Two controllers work on one run | Advisory lock, then the leases on the hosts |
+| Another user of a host makes the directory of a call first, to read or steer what goes in it | The key is unguessable, and a directory that is a link or belongs to another user is refused |
 | A changed course is resumed | The hashes differ: refused, naming what changed |
 | DBOS sends data elsewhere | No Conductor URL or key is ever set, and its variables in the environment are ignored |
 | An upgrade of DBOS changes how it recovers | The version is pinned. The probe of section 3 becomes a test that runs on every upgrade, and a run is resumed only by the DBOS version that started it |
@@ -120,6 +139,7 @@ sidera logbook discard RUN_ID         # removes what the database holds of a run
 - **Crash at every operation:** the process of a run with a fan-out, a `spawn` and a failing host is killed before and after each operation in turn, and resumed by another process. The result equals that of a run without a crash.
 - Two controllers for a run, a lock that is lost, a database that stops answering; on the lab, a failover of a Patroni cluster of the library.
 - Tampering: each byte of a stored result changed, results swapped between tasks and between runs. A fuzz target for the decoder.
+- `file.tempdir` cut before, during and after its scriptlet, by a cancelled call and by a killed process, then resumed: one directory while the run lasts, none after it. A link, a file or another user's directory at that path is refused.
 - Lab: the kill-and-resume runs against real hosts; then an overnight chaos run.
 - Cost, measured: the time per operation and the size of the binary. The probe suggests a few milliseconds and about 3 MB more than a plain PostgreSQL driver.
 

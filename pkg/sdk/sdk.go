@@ -421,8 +421,14 @@ func FromStatus(err error) error {
 type Ctx struct {
 	context.Context
 	handle string
+	key    string
 	events pluginv1.EventsClient
 }
+
+// Key is the same when a resumed run repeats the call, and no other call has
+// it: 32 characters, 0-9 and a-f, that nobody can guess. It names what a
+// repeated call must find again, or is the idempotency token of a service.
+func (c Ctx) Key() string { return c.key }
 
 // Debug, Info, Warn and Progress add an event to the run's stream; fields
 // are name, value pairs. Never put a secret in them.

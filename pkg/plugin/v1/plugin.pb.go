@@ -1266,10 +1266,13 @@ type CallRequest struct {
 	Args      *Map                   `protobuf:"bytes,2,opt,name=args,proto3" json:"args,omitempty"`
 	Secrets   map[string][]byte      `protobuf:"bytes,3,rep,name=secrets,proto3" json:"secrets,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Identifies this call to Executor (target operations) and Events.
-	Handle        string        `protobuf:"bytes,4,opt,name=handle,proto3" json:"handle,omitempty"`
-	Host          string        `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`                               // target operations: the host's name, for messages
-	EndpointId    string        `protobuf:"bytes,6,opt,name=endpoint_id,json=endpointId,proto3" json:"endpoint_id,omitempty"` // API operations
-	Plan          *CallResponse `protobuf:"bytes,7,opt,name=plan,proto3" json:"plan,omitempty"`                               // Apply: what Check answered
+	Handle     string        `protobuf:"bytes,4,opt,name=handle,proto3" json:"handle,omitempty"`
+	Host       string        `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`                               // target operations: the host's name, for messages
+	EndpointId string        `protobuf:"bytes,6,opt,name=endpoint_id,json=endpointId,proto3" json:"endpoint_id,omitempty"` // API operations
+	Plan       *CallResponse `protobuf:"bytes,7,opt,name=plan,proto3" json:"plan,omitempty"`                               // Apply: what Check answered
+	// The same when a resumed run repeats the call, and for its Check and its
+	// Apply; no other call has it, and nobody can guess it.
+	Key           string `protobuf:"bytes,8,opt,name=key,proto3" json:"key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1351,6 +1354,13 @@ func (x *CallRequest) GetPlan() *CallResponse {
 		return x.Plan
 	}
 	return nil
+}
+
+func (x *CallRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
 }
 
 type CallResponse struct {
@@ -2856,7 +2866,7 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\fSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x13\n" +
-	"\x11ConfigureResponse\"\xd9\x02\n" +
+	"\x11ConfigureResponse\"\xeb\x02\n" +
 	"\vCallRequest\x12\x1c\n" +
 	"\toperation\x18\x01 \x01(\tR\toperation\x12)\n" +
 	"\x04args\x18\x02 \x01(\v2\x15.sidera.plugin.v1.MapR\x04args\x12D\n" +
@@ -2865,7 +2875,8 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x04host\x18\x05 \x01(\tR\x04host\x12\x1f\n" +
 	"\vendpoint_id\x18\x06 \x01(\tR\n" +
 	"endpointId\x122\n" +
-	"\x04plan\x18\a \x01(\v2\x1e.sidera.plugin.v1.CallResponseR\x04plan\x1a:\n" +
+	"\x04plan\x18\a \x01(\v2\x1e.sidera.plugin.v1.CallResponseR\x04plan\x12\x10\n" +
+	"\x03key\x18\b \x01(\tR\x03key\x1a:\n" +
 	"\fSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x9d\x02\n" +

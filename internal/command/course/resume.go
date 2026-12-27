@@ -33,6 +33,7 @@ type header struct {
 	Course    string            `json:"course"` // relative to the project
 	Entry     string            `json:"entry"`
 	Now       time.Time         `json:"now"`
+	Secret    []byte            `json:"secret"` // of the keys of calls
 	Params    map[string]string `json:"params,omitempty"`
 	Masked    []string          `json:"masked,omitempty"`
 	Fleet     []string          `json:"fleet,omitempty"` // --fleet
@@ -102,7 +103,7 @@ func (c *Apply) durable(ctx context.Context, red *redact.Redactor, l *lang.Loade
 		return c.resumed.store, nil
 	}
 	h := header{
-		Entry: entry, Now: c.now, Limit: c.Limit, MaxSteps: c.MaxSteps, Forks: cfg.Forks, Timeout: cfg.Timeout, OpTimeout: cfg.OpTimeout,
+		Entry: entry, Now: c.now, Secret: c.secret, Limit: c.Limit, MaxSteps: c.MaxSteps, Forks: cfg.Forks, Timeout: cfg.Timeout, OpTimeout: cfg.OpTimeout,
 		AcceptNew: c.AcceptNew, NoLease: c.NoLease, Params: map[string]string{}, Is: is,
 	}
 	if h.Course, err = fromRoot(root, file); err != nil {
@@ -124,7 +125,7 @@ func (c *Apply) durable(ctx context.Context, red *redact.Redactor, l *lang.Loade
 		h.Params[k] = v
 	}
 	slices.Sort(h.Masked)
-	b, err := json.Marshal(h)
+	b, err := json.Marshal(h) //nolint:gosec // the store seals it
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +229,7 @@ func (c *Resume) Execute([]string) error {
 	a := Apply{
 		Sources: Sources{Limit: h.Limit, MaxSteps: h.MaxSteps}, Modules: c.Modules, Option: c.Option,
 		AcceptNew: h.AcceptNew, NoLease: h.NoLease, Dir: c.Dir, Output: c.Output, Detailed: c.Detailed,
-		now: h.Now, database: &database, resumed: &resumed{store: store, head: h},
+		now: h.Now, secret: h.Secret, database: &database, resumed: &resumed{store: store, head: h},
 	}
 	for _, f := range h.Fleet {
 		if !strings.HasPrefix(f, lang.PluginSource) {

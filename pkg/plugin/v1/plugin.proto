@@ -223,6 +223,9 @@ message CallRequest {
   string host = 5;        // target operations: the host's name, for messages
   string endpoint_id = 6; // API operations
   CallResponse plan = 7;  // Apply: what Check answered
+  // The same when a resumed run repeats the call, and for its Check and its
+  // Apply; no other call has it, and nobody can guess it.
+  string key = 8;
 }
 
 message CallResponse {

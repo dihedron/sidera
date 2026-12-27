@@ -1,6 +1,6 @@
 # A module that makes virtual machines on LXD from a YAML file
 
-- **Status:** Approved, 2026-12-27
+- **Status:** Implemented in the library's 0.11.0, 2026-12-27
 - **Repository:** `sidera-module-library`, directory `lxd-nodes/`; the engine and the plugin `lxd` need no change
 - **Related specs:** `sidera-lxd-plugin.md`, `sidera-module-tools.md`
 
@@ -61,13 +61,15 @@ sidera course apply main.star -p nodes=nodes.yaml -p key=~/.ssh/id_ed25519.pub -
 ```
 
 ```python
-load("@git//github.com/dihedron/sidera-module-library//lxd-nodes/nodes.star", "nodes", "read")
+load("@git//github.com/dihedron/sidera-module-library:lxd-nodes/nodes.star@v0.11.0", "connect", "nodes", "read")
 
 def main(ctx):
-    hosts = nodes(lx, read("nodes.yaml"), key = ctx.params.key)   # host values, usable at once
+    spec = read(local.read(src = "nodes.yaml").out.content)
+    hosts = nodes(connect(spec), spec, key = KEY)   # host values, usable at once
     parallel(hosts, setup)              # setup is the course's own
 ```
 
+- `read()` takes the text of the file: a module from Git cannot read a project's files. `connect()` opens the project of the file, which need not be there yet.
 - `nodes()` returns one host value per node, in the order of the file. The course in `main.star` also writes the fleet file, with addresses, users, groups, variables and host keys, and returns the same as data.
 - **Access:** the module installs the operator's *public* key and writes no private one. A course has no randomness, so it cannot make a key pair; it should not either, as it would then have to store it. `ssh-keygen` makes one, and the manual shows it.
 - **Host keys** are read through LXD's agent, so the first SSH connection already knows which machine it talks to.
@@ -78,7 +80,7 @@ def main(ctx):
 - A second run changes nothing.
 - A new node is made, and the others stay as they are.
 - `cpus`, `memory`, a larger `disk`, new `disks` and `networks` are applied. What needs a restart is reported, and done only with `restart = true`.
-- A change of `image`, of cloud-init fields or of a smaller disk is refused, naming the node: it means a new machine.
+- A change of `image`, of cloud-init fields, of the size of one of `disks`, a smaller disk, or a disk or a network taken away is refused, naming the node: it means a new machine.
 - **A node that left the file is never deleted.** The run names it. `down.star` deletes the nodes given by name in `-p delete=`, only machines this module made (they carry its owner mark), and volumes only with `-p volumes=true`.
 
 ## 5. Threat model
@@ -93,7 +95,7 @@ def main(ctx):
 
 ## 6. Limits
 
-Virtual machines of Linux images with cloud-init and LXD's agent. No BSD (no agent), no containers, no IPv6 addresses, one LXD server or cluster per file.
+Virtual machines of Linux images with cloud-init and LXD's agent. No BSD (no agent), no containers, no IPv6 addresses, one LXD server or cluster per file. An LVM group that a machine makes on a whole disk may be activated by the LVM of the LXD host, on `zfs` and `lvm` pools; LXD then cannot restart the machine. The manual says how to filter those devices.
 
 ## 7. Tests
 

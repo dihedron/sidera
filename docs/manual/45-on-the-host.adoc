@@ -155,6 +155,10 @@ A target needs `sshd` and a POSIX `sh` only; anything beyond the utilities of th
 
 `+Host.Features(ctx, NAME...)+` returns the path of each tool, of those named, that the host has, as `command -v` finds it with the preamble's `PATH`. The engine remembers what a host has for the rest of the run; what it lacks is tested again, because an operation may have installed it since.
 
+=== What a repeated call finds again
+
+A run that is cut short in the middle of a call, and resumed, makes the call again. `Ctx.Key` is the same then, for `Check` and for `Apply`, and no other call has it: 32 characters, `0-9` and `a-f`, that nobody can guess. Name with it what the call makes, so that the repeated call finds it instead of making another, as `file.tempdir` does, or give it to a service that takes an idempotency token.
+
 === Cleaning up
 
-`Host.AtEnd` leaves a scriptlet to run at the end of the run, whether it succeeds or not, last left first run: for what must not stay on the host, such as a temporary key. A failure there is a warning. A run that is cut short at that moment and resumed runs it again, so it must work when its job is already done.
+`Host.AtEnd` leaves a scriptlet to run at the end of the run, whether it succeeds or not, last left first run: for what must not stay on the host, such as a temporary key. A failure there is a warning. A run that is cut short at that moment and resumed runs it again, so it must work when its job is already done. Leave it before the call makes what it removes: a call can be cut short in between.

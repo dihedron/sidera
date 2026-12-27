@@ -2,6 +2,9 @@ package lang
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,6 +14,7 @@ import (
 
 	"go.starlark.net/starlark"
 
+	"github.com/dihedron/sidera/internal/durability"
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
 	"github.com/dihedron/sidera/internal/sched"
@@ -40,6 +44,7 @@ type runtime struct {
 	maxSteps uint64
 	sleep    func(context.Context, time.Duration) error
 	inv      *fleet.Fleet
+	secret   []byte // of the keys of calls
 
 	mu    sync.Mutex
 	hosts hostCache
@@ -281,3 +286,11 @@ type locError struct {
 
 func (e *locError) Error() string { return e.at + ": " + e.err.Error() }
 func (e *locError) Unwrap() error { return e.err }
+
+// callKey is the key of a call: the same in a resumed run, and unknown to
+// whoever does not have the run's secret (.specs/sidera-durability.md §4.5).
+func (r *runtime) callKey(k durability.StepKey) string {
+	h := hmac.New(sha256.New, r.secret)
+	_, _ = h.Write([]byte(k.String())) // a hash never fails
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
