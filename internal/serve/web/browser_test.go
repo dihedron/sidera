@@ -27,6 +27,20 @@ func chrome(t *testing.T) string {
 	return ""
 }
 
+// again repeats an action whose element the page replaced, as it does with the
+// state of a run that goes on, between finding it and using it. Nothing was
+// clicked or typed then.
+func again(do chromedp.Action[chromedp.Void]) chromedp.Action[chromedp.Void] {
+	return func(ctx context.Context, target *chromedp.Target) (chromedp.Void, error) {
+		for {
+			v, err := do(ctx, target)
+			if err == nil || ctx.Err() != nil || !strings.Contains(err.Error(), "Could not find node with given id") {
+				return v, err
+			}
+		}
+	}
+}
+
 // The pages in a real browser, whose Content-Security-Policy counts: sign in
 // with the keyboard, simulate, follow, apply, cancel, resume; what a host
 // prints stays text.
@@ -64,6 +78,9 @@ func TestBrowser(t *testing.T) {
 		parent := ctx
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
+		for i := range actions {
+			actions[i] = again(actions[i])
+		}
 		if err := chromedp.Do(ctx, actions...); err != nil {
 			html, _ := chromedp.Run(parent, chromedp.OuterHTML(chromedp.CSS("html")))
 			t.Fatalf("%s: %v\n%s\n%v", name, err, html, complaints)
