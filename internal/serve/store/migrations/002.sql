@@ -95,3 +95,17 @@ CREATE TABLE events (
     PRIMARY KEY (account, run, part, seq),
     FOREIGN KEY (account, run) REFERENCES runs (account, id) ON DELETE CASCADE
 );
+
+-- What courses say of themselves: the web process asks, a worker answers.
+CREATE TABLE courses (
+    account    text        NOT NULL,
+    project_id bigint      NOT NULL,
+    file       text        NOT NULL,
+    entry      text        NOT NULL,
+    asked_at   timestamptz NOT NULL DEFAULT clock_timestamp(),
+    told_at    timestamptz, -- the asked_at that the answer is for
+    course     json,
+    error      text        NOT NULL DEFAULT '',
+    PRIMARY KEY (account, project_id, file, entry),
+    FOREIGN KEY (account, project_id) REFERENCES projects (account, id) ON DELETE CASCADE
+);

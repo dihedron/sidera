@@ -31,6 +31,9 @@
 | `internal/command/plugin`
 | Package plugin is the plugin object of the command line (spec §9, §13): sidera plugin install \| lock \| list.
 
+| `internal/command/serve`
+| Package serve is the process command "sidera serve": the pages and the worker (.specs/sidera-serve.md §6 and §7).
+
 | `internal/command/version`
 | Package version is the command that prints sidera's version, in one line or in full, and with -u asks GitHub whether a newer release exists.
 
@@ -90,6 +93,9 @@
 
 | `internal/serve/store`
 | Package store keeps what "sidera serve" knows in PostgreSQL: people, their rights and the audit log (.specs/sidera-serve.md §5).
+
+| `internal/serve/web`
+| Package web serves the pages of "sidera serve" (.specs/sidera-serve.md §4.4): made here with html/template, their parts changed by htmx.
 
 | `internal/serve/worker`
 | Package worker does the runs that people ask "sidera serve" for: each is a child process, whose events go to the database (.specs/sidera-serve.md §4.2).

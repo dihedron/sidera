@@ -12,6 +12,7 @@ import (
 	"github.com/dihedron/sidera/internal/command/module"
 	"github.com/dihedron/sidera/internal/command/operation"
 	"github.com/dihedron/sidera/internal/command/plugin"
+	"github.com/dihedron/sidera/internal/command/serve"
 	"github.com/dihedron/sidera/internal/command/version"
 )
 
@@ -25,5 +26,6 @@ type Commands struct {
 	Plugin     plugin.Plugin       `command:"plugin" description:"Install, pin and list plugins"`
 	Logbook    logbook.Logbook     `command:"logbook" description:"Inspect the logbook of past runs"`
 	Module     module.Module       `command:"module" description:"Pin, vendor and list the modules from Git"`
+	Serve      serve.Serve         `command:"serve" description:"Serve the pages from which people run courses (preview)"`
 	Version    version.Version     `command:"version" description:"Show the version and exit"`
 }

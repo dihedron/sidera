@@ -1,0 +1,11 @@
+{{define "content"}}<h1>Voyages</h1>
+<p><a class="button" href="/voyages/new">New voyage</a></p>
+<p class="hint">A voyage is a course tied to a fleet. It is what people run.</p>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Voyage</th><th scope="col">Course</th><th scope="col">Hosts</th></tr></thead>
+<tbody>{{range .Voyages}}
+<tr><td><a href="/voyages/{{.ID}}">{{.Name}}</a></td><td class="mono" data-label="Course">{{.File}}{{if ne .Entry "main"}}:{{.Entry}}{{end}}</td><td data-label="Hosts">{{with .Limit}}<span class="mono">{{.}}</span>{{else}}all{{end}}</td></tr>{{else}}
+<tr><td colspan="3" class="muted">None that you may see. It takes a project, a fleet, and then a voyage.</td></tr>{{end}}
+</tbody></table></div>
+<h2>Latest runs</h2>
+{{template "runs-table" .Runs}}{{end}}

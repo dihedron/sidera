@@ -1,0 +1,14 @@
+{{define "content"}}<h1>Projects</h1>
+<p class="hint">A project is a directory with courses, on the machine of the server.</p>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Project</th><th scope="col">Directory</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+<tbody>{{range .}}
+<tr><td>{{.Name}}</td><td class="mono" data-label="Directory">{{.Directory}}</td><td><button class="button-danger" hx-post="/projects/{{.ID}}/remove" hx-confirm="Remove the project {{.Name}}? Its files stay." {{hx}}>Remove</button></td></tr>{{else}}
+<tr><td colspan="3" class="muted">None that you may see.</td></tr>{{end}}
+</tbody></table></div>
+<h2>New project</h2>
+<form class="card" method="post" action="/projects" hx-post="/projects" {{hx}}>
+  <label>Name <input name="name" required autocapitalize="none" spellcheck="false"></label>
+  <label>Directory <input name="directory" class="mono" required placeholder="/srv/ops" spellcheck="false"></label>
+  <button>Add</button>
+</form>{{end}}

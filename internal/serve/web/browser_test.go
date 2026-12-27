@@ -1,0 +1,134 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chromedp/cdproto/page"
+	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
+)
+
+func chrome(t *testing.T) string {
+	t.Helper()
+	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "headless_shell"} {
+		if path, err := exec.LookPath(name); err == nil {
+			return path
+		}
+	}
+	t.Skip("no Chrome or Chromium on this machine")
+	return ""
+}
+
+// The pages in a real browser, whose Content-Security-Policy counts: sign in
+// with the keyboard, simulate, follow, apply, cancel, resume; what a host
+// prints stays text.
+func TestBrowser(t *testing.T) {
+	path := chrome(t)
+	w := newSite(t)
+	w.signIn("admin", w.first).furnish()
+	alloc, stop := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(path), chromedp.NoSandbox)...)
+	defer stop()
+	ctx, stop := chromedp.NewContext(alloc)
+	defer stop()
+	ctx, stop = context.WithTimeout(ctx, 80*time.Second)
+	defer stop()
+	var complaints []string
+	if err := chromedp.Listen(ctx, func(e any) {
+		switch e := e.(type) {
+		case *page.EventJavascriptDialogOpening:
+			go func() {
+				_, _ = chromedp.Call(ctx, page.HandleJavaScriptDialog, page.HandleJavaScriptDialogParams{Accept: true})
+			}()
+		case *runtime.EventExceptionThrown:
+			complaints = append(complaints, fmt.Sprint(e.ExceptionDetails))
+		case *runtime.EventConsoleAPICalled:
+			if e.Type == "error" {
+				for _, a := range e.Args {
+					complaints = append(complaints, string(a.Value))
+				}
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	step := func(name string, actions ...chromedp.Action[chromedp.Void]) {
+		t.Helper()
+		parent := ctx
+		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		if err := chromedp.Do(ctx, actions...); err != nil {
+			html, _ := chromedp.Run(parent, chromedp.OuterHTML(chromedp.CSS("html")))
+			t.Fatalf("%s: %v\n%s\n%v", name, err, html, complaints)
+		}
+	}
+	shot := func(name string) {
+		if dir := os.Getenv("SERVE_TEST_SHOTS"); dir != "" {
+			b, err := chromedp.Run(ctx, chromedp.FullScreenshot(90))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(dir+"/"+name+".png", b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	has := func(text string) chromedp.Action[chromedp.Void] {
+		return func(ctx context.Context, target *chromedp.Target) (chromedp.Void, error) {
+			for { // the page may be one that goes away
+				there, err := chromedp.Evaluate[bool](`document.querySelector("main")?.innerText.includes(`+"`"+text+"`"+`) ?? false`)(ctx, target)
+				if there || ctx.Err() != nil {
+					return chromedp.Void{}, errors.Join(err, ctx.Err())
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+	}
+	step("sign in", chromedp.EmulateViewport(1280, 900), chromedp.Navigate(w.url), chromedp.WaitVisible(chromedp.CSS(`input[name=name]`)))
+	shot("login")
+	// no mouse: the first field has the focus
+	step("by keyboard", chromedp.KeyEvent("admin"+kb.Tab+password+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`.app-nav`)), has("deploy"))
+	step("a voyage", chromedp.Click(chromedp.CSS(`td a[href^="/voyages/"]`)), chromedp.WaitVisible(chromedp.CSS(`button[value=simulate]`)))
+	shot("voyage")
+	step("simulate", chromedp.SetValue(chromedp.CSS(`select[name="p.size"]`), "large"), chromedp.Click(chromedp.CSS(`button[value=simulate]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("<img src=x onerror=alert(1)>"), has("Would change"))
+	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("main img, #events button").length`)); n != 0 || err != nil {
+		t.Errorf("the output of the course became a part of the page: %d, %v", n, err)
+	}
+	shot("simulated")
+	w.hold.Store(true)
+	step("apply it", chromedp.Click(chromedp.CSS(`button[hx-post$="/apply"]`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/cancel"]`)))
+	select {
+	case <-w.asked:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the run does not start")
+	}
+	shot("running")
+	// the page follows the run without being loaded again
+	if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.same = true`)); err != nil {
+		t.Fatal(err)
+	}
+	step("cancel", chromedp.Click(chromedp.CSS(`button[hx-post$="/cancel"]`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/resume"]`)))
+	shot("interrupted")
+	close(w.answer)
+	if same, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.same === true`)); !same || err != nil {
+		t.Errorf("the page was loaded again: %v", err)
+	}
+	step("resume", chromedp.Click(chromedp.CSS(`button[hx-post$="/resume"]`)), has("served /large"), has("succeeded"))
+	shot("resumed")
+	step("an error in the page", chromedp.Navigate(w.url+"/projects"), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "x"), chromedp.SendKeys(chromedp.CSS(`input[name=directory]`), "relative"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`#errors .alert`)))
+	shot("projects")
+	step("people", chromedp.Navigate(w.url+"/people"), has("everything"))
+	shot("people")
+	step("dark", chromedp.Click(chromedp.CSS(`.user-menu summary`)), chromedp.Click(chromedp.CSS(`[data-theme-choice=dark]`)), chromedp.Navigate(w.url+"/audit"), chromedp.WaitVisible(chromedp.CSS(`html[data-theme=dark]`)))
+	shot("audit")
+	if len(complaints) > 0 {
+		t.Errorf("the browser complains:\n%s", strings.Join(complaints, "\n"))
+	}
+}

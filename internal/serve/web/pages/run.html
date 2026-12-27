@@ -1,0 +1,26 @@
+{{define "content"}}<h1>Run {{.ID}} of {{.Voyage}}</h1>
+{{template "state" .}}
+<h2 id="events-title">Events</h2>
+<div class="card table-wrap"><ol class="events" id="events" aria-labelledby="events-title" hx-sse:connect="/runs/{{.ID}}/live" hx-sse:close="end" hx-swap="beforeend" {{hx}}></ol></div>{{end}}
+
+{{define "state"}}<section id="state" aria-live="polite" hx-get="/runs/{{.ID}}/state" hx-trigger="state from:#events" hx-swap="outerHTML" {{hx}}>
+<div class="card"><dl class="facts">
+  <dt>State</dt><dd><span class="{{badge .State}}">{{.State}}</span>{{if and .Cancel (not .Ended)}} <span class="muted">stopping</span>{{end}}</dd>
+  <dt>Mode</dt><dd>{{.Mode}}</dd>
+  {{with .Message}}<dt>Why</dt><dd><pre>{{visible .}}</pre></dd>{{end}}
+  {{if .Ended}}<dt>{{if eq .Mode "simulate"}}Would change{{else}}Changed{{end}}</dt><dd>{{.Changed}}</dd>{{end}}
+  <dt>Asked</dt><dd>{{when .AskedAt}}, by {{.AskedName}}</dd>
+  {{with when .StartedAt}}<dt>Started</dt><dd>{{.}}</dd>{{end}}
+  {{with when .EndedAt}}<dt>Ended</dt><dd>{{.}}</dd>{{end}}
+  {{range $name, $value := .Params}}<dt class="mono">{{$name}}</dt><dd class="mono">{{$value}}</dd>{{end}}
+</dl></div>
+{{if .Operate}}<div class="actions">
+  {{if not .Ended}}<button class="button-danger" hx-post="/runs/{{.ID}}/cancel" hx-target="#state" hx-swap="outerHTML" hx-confirm="Stop run {{.ID}}?" {{hx}}{{if .Cancel}} disabled{{end}}>Cancel</button>{{end}}
+  {{if eq .State "interrupted"}}<button hx-post="/runs/{{.ID}}/resume" {{hx}}>Resume</button>
+  <button class="button-danger" hx-post="/runs/{{.ID}}/resume" hx-vals='{"rerun": "yes"}' hx-confirm="Run again the operations that were cut short? Some may have been done already." {{hx}}>Resume, and run again what was cut short</button>{{end}}
+  {{if and (eq .State "succeeded") (eq .Mode "simulate")}}<button hx-post="/runs/{{.ID}}/apply" hx-confirm="Apply {{.Voyage}} with these parameters? The simulation predicts {{.Changed}} changes." {{hx}}>Apply this</button>{{end}}
+</div>{{end}}
+</section>{{end}}
+
+{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span><span class="what">{{.What}} <span class="muted">{{visible .Text}}</span></span>{{with .Details}}<details><summary>Changes</summary><pre>{{visible .}}</pre></details>{{end}}</li>
+{{end}}

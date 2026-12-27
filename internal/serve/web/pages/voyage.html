@@ -1,0 +1,25 @@
+{{define "content"}}{{$v := .Voyage}}<h1>{{$v.Name}}</h1>
+<div class="card"><dl class="facts">
+  <dt>Course</dt><dd class="mono">{{$v.File}}:{{$v.Entry}}</dd>
+  <dt>Fleet</dt><dd><a href="/fleets/{{$v.Fleet}}">Its hosts</a></dd>
+  <dt>Only</dt><dd>{{with $v.Limit}}<span class="mono">{{.}}</span>{{else}}all hosts{{end}}</dd>
+  {{range $name, $value := $v.Params}}<dt class="mono">{{$name}}</dt><dd class="mono">{{$value}}</dd>{{end}}
+</dl></div>
+{{if .Operate}}<h2>Run it</h2>
+<div hx-get="/voyages/{{$v.ID}}/form" hx-trigger="load" hx-swap="outerHTML" {{hx}} role="status" class="muted">A worker reads the course…</div>{{end}}
+<h2>Runs</h2>
+{{template "runs-table" .Runs}}
+{{if .Administer}}<p><button class="button-danger" hx-post="/voyages/{{$v.ID}}/remove" hx-confirm="Remove the voyage {{$v.Name}}? Its runs stay." {{hx}}>Remove the voyage</button></p>{{end}}{{end}}
+
+{{define "form"}}{{with .Error}}<div class="alert" role="alert"><pre>{{visible .}}</pre></div>{{else}}{{range .Warnings}}<div class="alert alert-warning">{{visible .}}</div>{{end}}
+<form class="card" method="post" action="/voyages/{{.Voyage.ID}}/runs" hx-post="/voyages/{{.Voyage.ID}}/runs" {{hx}}>
+{{range .Fields}}{{$id := print "p-" .Name}}<div class="field">
+  <label for="{{$id}}"><span class="mono">{{.Name}}{{if .Required}} <span class="muted">(required)</span>{{end}}</span></label>
+  {{if .Values}}<select id="{{$id}}" name="p.{{.Name}}"{{if .Required}} required{{end}} aria-describedby="{{$id}}-hint"><option value="">{{if .Required}}Choose one{{else}}Default: {{.Hint}}{{end}}</option>{{range .Values}}<option>{{.}}</option>{{end}}</select>
+  {{else if eq .Type "bool"}}<select id="{{$id}}" name="p.{{.Name}}"{{if .Required}} required{{end}} aria-describedby="{{$id}}-hint"><option value="">{{if .Required}}Choose one{{else}}Default: {{.Hint}}{{end}}</option><option>true</option><option>false</option></select>
+  {{else}}<input id="{{$id}}" name="p.{{.Name}}" class="mono" spellcheck="false" autocomplete="off"{{if .Required}} required{{end}}{{with .Hint}} placeholder="{{.}}"{{end}} aria-describedby="{{$id}}-hint">{{end}}
+  <p id="{{$id}}-hint" class="hint">{{visible .Doc}} <span class="muted">{{.Type}}{{if eq .Type "secret"}}: a reference, such as vault:kv/db#password{{end}}</span></p>
+</div>{{else}}<p class="muted">The course has nothing to choose.</p>{{end}}
+<div class="actions"><button name="mode" value="simulate">Simulate</button>
+<button name="mode" value="apply" class="button-secondary" hx-post="/voyages/{{.Voyage.ID}}/runs" hx-include="closest form" hx-confirm="Apply {{.Voyage.Name}} to its hosts?" {{hx}}>Apply</button></div>
+</form>{{end}}{{end}}

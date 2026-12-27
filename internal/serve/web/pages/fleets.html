@@ -1,0 +1,15 @@
+{{define "content"}}<h1>Fleets</h1>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Fleet</th><th scope="col">Its hosts are in</th></tr></thead>
+<tbody>{{range .Fleets}}
+<tr><td><a href="/fleets/{{.ID}}">{{.Name}}</a></td><td data-label="Its hosts are in">{{with .Source}}<span class="mono">{{.}}</span>{{else}}the database{{end}}</td></tr>{{else}}
+<tr><td colspan="2" class="muted">None that you may see.</td></tr>{{end}}
+</tbody></table></div>
+{{if .Add}}<h2>New fleet</h2>
+<form class="card" method="post" action="/fleets" hx-post="/fleets" {{hx}}>
+  <label>Name <input name="name" required autocapitalize="none" spellcheck="false"></label>
+  <label>Its hosts are in <select name="project"><option value="">the database: edit them here</option>{{range .Projects}}<option value="{{.ID}}">the project {{.Name}}</option>{{end}}</select></label>
+  <label>File or plugin of the project <input name="source" class="mono" placeholder="fleet.star" spellcheck="false" aria-describedby="source-hint"></label>
+  <p id="source-hint" class="hint">Such as <span class="mono">fleet.star</span> or <span class="mono">plugin:lxd</span>. Only for a fleet of a project.</p>
+  <button>Add</button>
+</form>{{end}}{{end}}
