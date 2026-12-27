@@ -31,7 +31,7 @@ Each operation has one of three marks:
 //main.star: acts on hosts (cmd.sh); ensures on hosts (file.content), controller (local.write); reads on hosts (cmd.query*); *: as its author says
 ----
 
-`sidera course preflight` sums it up in a line, `effects:`, and `sidera module show` prints it for one module. The list comes from the source, without running it. An operation counts when it is named, called or not, and a namespace that is used as a value, such as `ns = cmd`, counts for all its operations: the list may say too much, never too little.
+`sidera course preflight` sums it up in a line, `effects:`, and `sidera module show` prints it for one module. The list comes from the source, without running it. For a course, it has what its `main` can reach through the functions and values it names, in any module; for a module alone, all that its source names. An operation counts when it is named, called or not, and a namespace that is used as a value, such as `ns = cmd`, counts for all its operations: the list may say too much, never too little.
 
 === Loading and calling
 

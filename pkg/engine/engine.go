@@ -100,7 +100,8 @@ type Module struct {
 	Tools    []string          `json:"tools,omitempty"`          // that every host must have
 	Optional []string          `json:"optional_tools,omitempty"` // that it uses where they are
 	Packages []string          `json:"packages,omitempty"`       // that it may install
-	// Operations are those that its source names, called or not: what it may do.
+	// Operations are those that its source names and the entry function of the
+	// course may reach, called or not: what it may do.
 	Operations []Operation `json:"operations,omitempty"`
 }
 

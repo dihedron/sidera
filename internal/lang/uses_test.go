@@ -1,7 +1,9 @@
 package lang
 
 import (
+	"cmp"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,6 +90,63 @@ func TestUses(t *testing.T) {
 	}
 	if got, want := Summary(append(uses, uses...), false), "only reads on hosts; as its author says of the scripts of h.query"; got != want {
 		t.Errorf("without names: got %q, want %q", got, want)
+	}
+}
+
+// What a course may do is what its entry function reaches, through names and
+// through values.
+func TestReach(t *testing.T) {
+	reg := usesRegistry(t)
+	const lib = `load("@op//h", "h")
+def look(x):
+    return h.look(x)
+def keep(x):
+    return _deep(x)
+def _deep(x):
+    return h.keep(x)
+def run(x):
+    h.run(x)
+TABLE = {"run": run}
+KINDS = struct(run = run)
+`
+	const load = "load(\"//lib.star\", \"KINDS\", \"TABLE\", \"keep\", \"look\", \"run\")\n"
+	for name, c := range map[string]struct{ main, lib, want string }{
+		"one function":           {load + "def main(ctx):\n    look(1)\n", "", "lib: only reads on hosts (h.look)"},
+		"through another":        {load + "def main(ctx):\n    keep(1)\n", "", "lib: ensures on hosts (h.keep)"},
+		"another entry function": {load + "def main(ctx):\n    look(1)\ndef other(ctx):\n    run(1)\n", "", "lib: only reads on hosts (h.look)"},
+		"as a value":             {load + "def main(ctx):\n    parallel([1], run)\n", "", "lib: acts on hosts (h.run)"},
+		"in a table":             {load + "def main(ctx):\n    TABLE[\"run\"](1)\n", "", "lib: acts on hosts (h.run)"},
+		"in a struct":            {load + "def main(ctx):\n    KINDS.run(1)\n", "", "lib: acts on hosts (h.run)"},
+		"in a default":           {load + "def g(f = run):\n    f(1)\ndef main(ctx):\n    g()\n", "", "lib: acts on hosts (h.run)"},
+		"in a nested function":   {load + "def main(ctx):\n    def g():\n        keep(1)\n    g()\n", "", "lib: ensures on hosts (h.keep)"},
+		"a namespace as a value": {"load(\"//lib.star\", \"n\")\ndef main(ctx):\n    n.look(1)\n", "load(\"@op//l\", \"l\")\nn = l\n", "lib: only reads on controller (l.get)"},
+		"nothing":                {load + "def main(ctx):\n    return 1\n", "", ""},
+		// what loading a module puts where no name shows it
+		"a list grown":     {"load(\"//lib.star\", \"OPS\")\ndef main(ctx):\n    OPS[0](1)\n", lib + "OPS = []\nOPS.append(run)\n", "lib: acts on hosts (h.run)"},
+		"an item set":      {"load(\"//lib.star\", \"OPS\")\ndef main(ctx):\n    OPS[0](1)\n", lib + "OPS = {}\nOPS[0] = run\n", "lib: acts on hosts (h.run)"},
+		"grown by a value": {"load(\"//lib.star\", \"OPS\")\ndef main(ctx):\n    OPS[0](1)\n", lib + "OPS = []\nx = OPS.append(run)\n", "lib: acts on hosts (h.run)"},
+		"by a default":     {"load(\"//lib.star\", \"OPS\")\ndef main(ctx):\n    OPS[0](1)\n", lib + "OPS = []\ndef g(x = OPS.append(run)):\n    pass\n", "lib: acts on hosts (h.run)"},
+		"by a key":         {"load(\"//lib.star\", \"OPS\")\ndef main(ctx):\n    OPS[0](1)\n", lib + "OPS = []\ndef g(x):\n    OPS.append(run)\n    return 1\nx = sorted([1], key = g)\n", "lib: acts on hosts (h.run)"},
+		"two names":        {"load(\"//lib.star\", \"a\")\ndef main(ctx):\n    a(1)\n", lib + "a, b = run, look\n", "lib: acts on hosts (h.run); reads on hosts (h.look)"},
+	} {
+		files := map[string]string{"main.star": c.main, "lib.star": cmp.Or(c.lib, lib)}
+		l, err := NewLoader(LoaderOptions{Root: project(t, files), Ops: reg.Ops})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := Lint(l, filepath.Join(l.Dir(), "main.star"), "", reg)
+		_ = l.Close()
+		if p == nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var got []string
+		for label, uses := range p.Uses {
+			got = append(got, strings.TrimSuffix(strings.TrimPrefix(label, "//"), ".star")+": "+Summary(uses, true))
+		}
+		if s := strings.Join(got, "\n"); s != c.want {
+			t.Errorf("%s:\ngot  %s\nwant %s (%v)", name, s, c.want, err)
+		}
 	}
 }
 

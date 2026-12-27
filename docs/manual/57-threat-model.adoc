@@ -113,7 +113,7 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 | No revocation: a certificate is good until it ends
 
 | A course looks harmless in `course show`, and is not
-| The effects are read from the names in the source, called or not; a namespace used as a value counts whole
+| The effects are read from the names that the course can reach, called or not; a namespace used as a value counts whole
 | A script under `cmd.query` or `cmd.ensure` does what its author wrote; the report marks it with `*`
 |===
 

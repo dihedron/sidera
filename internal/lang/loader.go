@@ -294,16 +294,9 @@ func (l *Loader) exec(label, filename string, src []byte) (starlark.StringDict, 
 	thr := &starlark.Thread{
 		Name: "load " + label,
 		Load: func(_ *starlark.Thread, module string) (starlark.StringDict, error) {
-			// Inside a module from Git, // is the same repository at the same ref.
-			if rel, ok := strings.CutPrefix(module, "//"); ok && strings.HasPrefix(label, GitPrefix) {
-				gl, err := ParseGit(label)
-				if err == nil {
-					gl, err = gl.Join(rel)
-				}
-				if err != nil {
-					return nil, fmt.Errorf("load %q: %w", module, err)
-				}
-				module = gl.String()
+			module, err := inside(label, module)
+			if err != nil {
+				return nil, err
 			}
 			return l.Load(module)
 		},
@@ -329,6 +322,23 @@ func (l *Loader) exec(label, filename string, src []byte) (starlark.StringDict, 
 		l.tools[filename] = t
 	}
 	return g, nil
+}
+
+// inside is the label of what the module label loads as module: inside a
+// module from Git, // is the same repository at the same ref.
+func inside(label, module string) (string, error) {
+	rel, ok := strings.CutPrefix(module, "//")
+	if !ok || !strings.HasPrefix(label, GitPrefix) {
+		return module, nil
+	}
+	gl, err := ParseGit(label)
+	if err == nil {
+		gl, err = gl.Join(rel)
+	}
+	if err != nil {
+		return "", fmt.Errorf("load %q: %w", module, err)
+	}
+	return gl.String(), nil
 }
 
 // ToolsOf is the TOOLS of the module loaded from filename, as positions name

@@ -104,6 +104,20 @@ func TestModules(t *testing.T) {
 	if s, err := run(show); err != nil || !strings.Contains(s, "required  -\n") {
 		t.Fatalf("show of a module without TOOLS: %q %v", s, err)
 	}
+	// a plugin that is not installed: its operations are unknown, with a warning
+	lone := t.TempDir()
+	for name, text := range map[string]string{
+		"sidera.lock": `{"plugins":[{"name":"gone","version":"1.0.0","platforms":{}}]}`,
+		"m.star":      "load(\"@op//gone\", \"gone\")\ndef f():\n    gone.thing()\n",
+	} {
+		if err := os.WriteFile(filepath.Join(lone, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	show.Args.Module = filepath.Join(lone, "m.star")
+	if s, err := run(show); err != nil || !strings.Contains(s, "unknown (gone.thing)") {
+		t.Fatalf("show without the plugin: %q %v", s, err)
+	}
 	show.Args.Module = "no-such.star"
 	if _, err := run(show); err == nil {
 		t.Fatal("show of a missing file: no error")

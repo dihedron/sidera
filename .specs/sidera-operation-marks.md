@@ -33,10 +33,12 @@ At run time an operation that reads is called with `Check` only, never `Apply`. 
 
 ## 4. What is reported
 
-For each module, sidera lists the operations that its source names, with their marks and the place of the effect: **hosts** (`target`), **API** (`api`) or **controller** (`local`, and `changes_controller`). `http.request` acts from the controller, and is listed there.
+sidera lists operations with their marks and the place of the effect: **hosts** (`target`), **API** (`api`) or **controller** (`local`, and `changes_controller`). `http.request` acts from the controller, and is listed there.
 
-- `sidera course show` prints a line for each module, and `-o json` has `operations`, a list of `{name, effect, on, claimed}`.
-- `sidera course preflight` prints one line, `effects:`, for the course and all it loads. It starts with `only reads` when that is so.
+For a course, it lists what the entry function may reach: what it names, what the functions and values that it names name, and so on through the modules. A course that shows the state of a cluster only reads, though its module can also restart a member. For a module alone, it lists all that the source names.
+
+- `sidera course show` prints a line for each module that has operations in reach, and `-o json` has `operations`, a list of `{name, effect, on, claimed}`.
+- `sidera course preflight` prints one line, `effects:`, for the course. It starts with `only reads` when that is so.
 - `sidera module show` prints the module's own. It starts the project's plugins for their manifests; an operation of a plugin that is not pinned, or does not start, is listed as `unknown`.
 - `sidera operation list` and `operation show` print the mark in place of `idempotent`.
 - `sidera serve` shows the course's line above the buttons Simulate and Apply.
@@ -44,7 +46,8 @@ For each module, sidera lists the operations that its source names, with their m
 The list is read from the source, without running it, and errs on the side of too much:
 
 - an operation counts when it is named, called or not: `retry(lambda: ...)`, a function in a dictionary, a branch never taken;
-- a namespace that is used as a value (`ns = cmd`, `f(cmd)`, `getattr(cmd, n)`) counts for all its operations, in the module that loads it. So a namespace that another module gets from it is not lost.
+- a namespace that is used as a value (`ns = cmd`, `f(cmd)`, `getattr(cmd, n)`) counts for all its operations, in the module that loads it. So a namespace that another module gets from it is not lost;
+- a statement at the top level of a module counts in every course that loads it, if it may put a function where its name does not show (`OPS.append(run)`).
 
 It says what a course may do, not what a run will do. The `@std` modules load no operation, which a test keeps so.
 
@@ -52,7 +55,7 @@ It says what a course may do, not what a run will do. The `@std` modules load no
 
 | Threat | Answer |
 | --- | --- |
-| A course looks harmless in the report, and is not | Section 4: names, not calls, and whole namespaces when they escape. There is no other way to an effect than an operation from `@op//`. The tests cover aliases, `getattr`, lambdas and re-exports |
+| A course looks harmless in the report, and is not | Section 4: names, not calls, and whole namespaces when they escape. There is no other way to an effect than an operation from `@op//`. The tests cover tables, default values, lists that grow at load, aliases, `getattr`, lambdas and re-exports |
 | A script under `cmd.query` changes the host | It cannot be prevented: it is the author's word. `claimed` marks it wherever the report shows it, also next to `only reads` |
 | A plugin lies about its mark | A plugin is trusted code (§9). An operation that says it reads and reports a change fails |
 | An old plugin, without the new marks | Its operations that read are listed as **ensures**: too much, never too little |
