@@ -66,6 +66,10 @@ func terminal(w io.Writer) (*os.File, bool) {
 	return f, ok && runtime.GOOS != "windows" && os.Getenv("TERM") != "dumb" && term.IsTerminal(int(f.Fd()))
 }
 
+// newHuman makes the output for people. On a terminal it has colours, unless
+// NO_COLOR is set, and a goroutine that keeps drawing the operations in
+// progress at the bottom, until Close; elsewhere it writes plain lines as
+// things end.
 func newHuman(w io.Writer) *human {
 	h := &human{w: w, now: time.Now, execs: map[opKey]event.Event{}}
 	if f, ok := terminal(w); ok {
@@ -103,6 +107,8 @@ func (h *human) redraw() {
 	}
 }
 
+// Write takes an event into the totals and prints what it says to a person,
+// which is nothing for most. The operations in progress are drawn again.
 func (h *human) Write(e event.Event) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -115,6 +121,8 @@ func (h *human) Write(e event.Event) error {
 	return h.print(text)
 }
 
+// Close stops the goroutine that draws, waits for it, and removes the
+// operations in progress from the terminal. The writer stays open.
 func (h *human) Close() error {
 	if h.stop != nil {
 		close(h.stop)
@@ -190,6 +198,8 @@ func (h *human) live(rows int) []string {
 	return append(lines, h.paint(bold, fmt.Sprintf("%s  ok %d  %s %d  failed %d", seconds(h.now().Sub(h.sum.Start)), t.OK, changed, t.Changed, t.Failed+t.Unreachable)))
 }
 
+// title is the operation as a line shows it: the host, the name, and the
+// label that the course gave it with _name.
 func (o op) title() string {
 	s := fmt.Sprintf("%s  %s", hostName(o.host), safe(o.name))
 	if o.label != "" {
@@ -198,6 +208,8 @@ func (o op) title() string {
 	return s
 }
 
+// hostName is the host as a line shows it: an operation without one runs on
+// the controller.
 func hostName(s string) string {
 	if s == "-" || s == "" {
 		return "controller"
@@ -257,6 +269,7 @@ func (h *human) event(e event.Event) string {
 	return ""
 }
 
+// task finds a task in progress by its ID; nil if there is none.
 func (h *human) task(id string) *task {
 	for _, t := range h.tasks {
 		if t.id == id {
@@ -312,6 +325,9 @@ func (h *human) end(e event.Event, o op, exec event.Event) string {
 	return ""
 }
 
+// diff indents a diff, with a colour for lines added, lines removed and
+// headers. Control characters are made harmless line by line, as a diff holds
+// what a host answered.
 func (h *human) diff(s string) string {
 	var b strings.Builder
 	for l := range strings.SplitSeq(strings.TrimSuffix(s, "\n"), "\n") {
@@ -436,6 +452,8 @@ const (
 	cyan   = "36"
 )
 
+// paint puts s in a style of the terminal, or leaves it when there are no
+// colours.
 func (h *human) paint(style, s string) string {
 	if !h.color || style == "" || s == "" {
 		return s

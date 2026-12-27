@@ -44,6 +44,8 @@ func mockModule() *starlarkstruct.Module {
 	}}
 }
 
+// testRuntime is the runtime of the test that is running; the function name
+// is refused anywhere else.
 func testRuntime(thr *starlark.Thread, name string) (*runtime, error) {
 	r := runtimeOf(thr)
 	if r == nil || !r.testing() {
@@ -285,6 +287,7 @@ func callValue(host *Host, ep *Endpoint, in *Record, opt options) starlark.Value
 	return attrs("call", map[string]starlark.Value{"host": h, "endpoint": e, "args": args, "options": options})
 }
 
+// record keeps a call of the operation name, for the test to look at.
 func (r *runtime) record(name string, call starlark.Value) {
 	r.mu.Lock()
 	r.calls[name] = append(r.calls[name], call)
@@ -312,6 +315,7 @@ func builtinMockCalls(thr *starlark.Thread, b *starlark.Builtin, args starlark.T
 
 // --- assert ---
 
+// assertModule is the module assert of the test files.
 func assertModule() *starlarkstruct.Module {
 	return &starlarkstruct.Module{Name: "assert", Members: starlark.StringDict{
 		"eq":       starlark.NewBuiltin("assert.eq", assertCompare(syntax.EQL, "got %s, want %s")),
@@ -322,6 +326,8 @@ func assertModule() *starlarkstruct.Module {
 	}}
 }
 
+// failed is the error of an assertion: its name, what is wrong, and the
+// message of the test if it gave one.
 func failed(b *starlark.Builtin, msg, format string, args ...any) error {
 	s := b.Name() + ": " + fmt.Sprintf(format, args...)
 	if msg != "" {
@@ -330,6 +336,9 @@ func failed(b *starlark.Builtin, msg, format string, args ...any) error {
 	return errors.New(s)
 }
 
+// assertCompare makes assert.eq and assert.ne. The format is the text of the
+// failure: it has a place for each of the two values with eq, and for the
+// value that was got with ne.
 func assertCompare(op syntax.Token, format string) func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error) {
 	return func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var (
@@ -353,6 +362,7 @@ func assertCompare(op syntax.Token, format string) func(*starlark.Thread, *starl
 	}
 }
 
+// assertTrue is assert.true(cond, msg).
 func assertTrue(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var (
 		cond starlark.Value
@@ -367,6 +377,8 @@ func assertTrue(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kw
 	return starlark.None, nil
 }
 
+// assertContains is assert.contains(container, item, msg): whatever "in"
+// takes, so a key of a dict or a part of a string too.
 func assertContains(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var (
 		container, item starlark.Value
@@ -385,6 +397,8 @@ func assertContains(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple
 	return starlark.None, nil
 }
 
+// assertFails is assert.fails(fn, match): it calls fn without arguments and
+// wants an error whose message contains match.
 func assertFails(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var (
 		fn    starlark.Callable

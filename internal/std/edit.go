@@ -40,6 +40,9 @@ type replaceIn struct {
 	Validate []string `sidera:"validate" doc:"a program and its arguments, one of which contains {}, the path of the new file: unless it succeeds, the old file stays"`
 }
 
+// editOps are the operations that change a part of a text file. Each gives
+// edit a function from the old text to the new one, which must leave its own
+// result as it is, so that a second run changes nothing.
 func editOps() []sdk.Operation {
 	return []sdk.Operation{
 		planned("line", "Make sure a file has, or does not have, a line", func(ctx sdk.Ctx, h sdk.Host, in lineIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
@@ -110,6 +113,7 @@ func split(s string) []string {
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }
 
+// join is the reverse of split: the lines, each with its newline.
 func join(ls []string) string {
 	if len(ls) == 0 {
 		return ""
@@ -132,6 +136,10 @@ func place(ls []string, after string) (int, error) {
 	return len(ls), nil
 }
 
+// editLine makes sure that the text s has the line, or that it does not. With
+// match, the last line that matches is replaced; without a match, or without
+// match, the line goes after the place that after names, unless it is there
+// already. With state absent, every line that is equal or matches is removed.
 func editLine(s string, in lineIn) (string, error) {
 	if strings.Contains(in.Line, "\n") {
 		return "", invalid("line: it has more than one line; use file.block")
@@ -169,6 +177,11 @@ func editLine(s string, in lineIn) (string, error) {
 	return join(slices.Insert(ls, i, in.Line)), nil
 }
 
+// editBlock makes sure that the text s has the block between its two markers,
+// or neither the block nor the markers if the block is empty. A block that is
+// there is replaced where it is; a new one goes to the place that after
+// names. With only one marker, or with the two in the wrong order, it
+// refuses: what lies between them cannot be known.
 func editBlock(s string, in blockIn) (string, error) {
 	if strings.Count(in.Marker, "{mark}") != 1 || strings.Contains(in.Marker, "\n") {
 		return "", invalid("marker: want one line with {mark} in it")
@@ -202,6 +215,9 @@ func editBlock(s string, in blockIn) (string, error) {
 	return join(slices.Replace(ls, from, to+1, block...)), nil
 }
 
+// editReplace replaces all that the expression matches in s. It tries the
+// expression on the result too, and refuses one that would change it again,
+// since then no run would ever find the file as it should be.
 func editReplace(s string, in replaceIn) (string, error) {
 	re, err := pattern("regex", in.Regex)
 	if err != nil {

@@ -20,6 +20,9 @@ const maxDepth = 64
 // does not depend on Go's map order.
 func ToStarlark(v any) (starlark.Value, error) { return toStarlark(v, 0) }
 
+// toStarlark does the work of ToStarlark; depth counts the lists and maps
+// around v. Lists and dicts come out frozen, and dicts with their keys in
+// order, so that a course sees the same thing at each run.
 func toStarlark(v any, depth int) (starlark.Value, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("value nested deeper than %d", maxDepth)
@@ -99,6 +102,9 @@ const (
 // KeepSecrets). Structs and records become maps.
 func FromStarlark(v starlark.Value, s Secrets) (any, error) { return fromStarlark(v, s, 0) }
 
+// fromStarlark does the work of FromStarlark; s says what becomes of a
+// secret, and depth counts the containers around v. An error says where in
+// the value it is, as in [2].name.
 func fromStarlark(v starlark.Value, s Secrets, depth int) (any, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("value nested deeper than %d", maxDepth)

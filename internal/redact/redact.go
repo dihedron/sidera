@@ -101,6 +101,8 @@ func (r *Redactor) String(s string) string {
 	return b.String()
 }
 
+// snapshot gives the secrets known now. Add never changes a slice that was
+// given out, so it can be read without the lock.
 func (r *Redactor) snapshot() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -163,6 +165,9 @@ type writer struct {
 	closed bool
 }
 
+// Write masks the secrets in p and passes it on. A secret may be split
+// between two calls, so the end of p that could be the start of one is held
+// back until the next call or Close.
 func (x *writer) Write(p []byte) (int, error) {
 	if x.closed {
 		return 0, ErrClosed
@@ -173,6 +178,7 @@ func (x *writer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Close writes what was held back. It does not close the writer below.
 func (x *writer) Close() error {
 	if x.closed {
 		return nil
@@ -181,6 +187,8 @@ func (x *writer) Close() error {
 	return x.emit(x.held, true)
 }
 
+// emit masks s and writes it, but for the end that may be the start of a
+// secret, which it keeps in held. With final, nothing is kept.
 func (x *writer) emit(s string, final bool) error {
 	values := x.r.snapshot()
 	if len(values) == 0 {

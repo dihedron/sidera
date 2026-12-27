@@ -130,6 +130,8 @@ func diff(path string, before, after []byte) string {
 	return out.String()
 }
 
+// empty is what a range of a unified diff takes from its first line when it
+// has no lines: 1, as diff counts the line before it.
 func empty(n int) int {
 	if n == 0 {
 		return 1

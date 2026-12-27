@@ -107,6 +107,8 @@ func (r *runtime) trap(origin string) {
 	}
 }
 
+// trapped is where the first unknown value that a condition met comes from,
+// or "".
 func (r *runtime) trapped() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

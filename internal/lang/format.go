@@ -25,6 +25,7 @@ const (
 	maxTable        = 4 << 20
 )
 
+// formatModule is the module format, for text that people read.
 func formatModule() *starlarkstruct.Module {
 	return &starlarkstruct.Module{Name: "format", Members: starlark.StringDict{
 		"table": starlark.NewBuiltin("format.table", formatTable),
@@ -99,6 +100,10 @@ func encodeYAML(data any, indent int) (string, error) {
 // does not.
 var yaml11 = regexp.MustCompile(`^(?:[yY]|[yY]es|YES|[nN]|[nN]o|NO|[oO]n|ON|[oO]ff|OFF|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?|[-+]?0[0-7_]+|[-+]?0b[01_]+)$`)
 
+// yamlNode turns a plain value into a node of YAML that every reader takes
+// for the same value: keys are sorted, floats always look like floats, and a
+// string that YAML 1.1 would read as something else is quoted. A text of
+// several lines is written as a block when a block can hold it exactly.
 func yamlNode(v any, depth int) (*yaml.Node, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("value nested deeper than %d", maxDepth)
@@ -190,6 +195,8 @@ func literalSafe(s string) bool {
 
 // --- format.table ------------------------------------------------------------
 
+// formatTable is format.table(rows, header, align): the rows as columns of
+// text. When a row or the header is not known yet, neither is the table.
 func formatTable(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var rows, header, align starlark.Value = nil, starlark.None, starlark.None
 	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "rows", &rows, "header?", &header, "align?", &align); err != nil {

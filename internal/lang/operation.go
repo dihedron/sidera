@@ -270,6 +270,8 @@ type opEvents struct {
 	args  any
 }
 
+// hostName is the host in the events of the call; "-" for an operation that
+// has none.
 func (e opEvents) hostName() string {
 	if e.host == nil {
 		return "-"
@@ -277,6 +279,8 @@ func (e opEvents) hostName() string {
 	return e.host.h.Name
 }
 
+// emit adds to m what every event of the call says (the operation, its host
+// and its plugin, the label and the endpoint if it has them) and sends it.
 func (e opEvents) emit(typ event.Type, m map[string]any) {
 	m["op"], m["host"], m["plugin"] = e.o.Name(), e.hostName(), e.o.Plugin
 	if e.label != "" {
@@ -391,6 +395,9 @@ type answerRecord struct {
 	AtEnd   [][]byte          `json:"at_end,omitempty"`
 }
 
+// Encode writes an answer for the state store. The secrets are kept apart
+// from the output, by the place they have in it. The store seals the whole
+// record.
 func (c answerCodec) Encode(v any) ([]byte, error) {
 	a := v.(*answer)
 	refs := map[string]*Secret{}
@@ -414,6 +421,8 @@ func (c answerCodec) Encode(v any) ([]byte, error) {
 	return json.Marshal(rec)
 }
 
+// Decode is the reverse of Encode. The secrets go to the redactor before
+// anything else can show them.
 func (c answerCodec) Decode(b []byte) (any, error) {
 	var rec answerRecord
 	if err := json.Unmarshal(b, &rec); err != nil {
@@ -578,6 +587,8 @@ func (e *Endpoint) Truth() starlark.Bool  { return true }
 func (e *Endpoint) Hash() (uint32, error) { return 0, errors.New("an endpoint cannot be hashed") }
 func (e *Endpoint) AttrNames() []string   { return []string{"name", "plugin"} }
 
+// Attr gives a course the name and the plugin of the endpoint, and nothing of
+// what it was opened with.
 func (e *Endpoint) Attr(name string) (starlark.Value, error) {
 	switch name {
 	case "name":
@@ -629,6 +640,8 @@ func (e *Endpoint) open(ctx context.Context, r *runtime) error {
 	return a.err
 }
 
+// connect has the plugin open the endpoint; the secrets among the arguments
+// are read here.
 func (e *Endpoint) connect(ctx context.Context, r *runtime) error {
 	config, secrets, err := r.arguments(ctx, e.in)
 	if err != nil {
@@ -776,6 +789,7 @@ func (o *Operation) predict(r *runtime, scope Scope, ep *Endpoint, call func(boo
 	return a, nil
 }
 
+// scopeHost is the name of the host of s, or "-" where there is none.
 func scopeHost(s Scope) string {
 	if s.Host == nil {
 		return "-"

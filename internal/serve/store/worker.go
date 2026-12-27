@@ -108,6 +108,9 @@ func (w *Worker) Take(ctx context.Context, account string) (*Job, error) {
 	}
 }
 
+// take takes the oldest queued run for this worker, or none. Two workers
+// never get the same one: a row that another is taking is passed over. A run
+// that is taken again keeps its ID and begins a new part of its events.
 func (w *Worker) take(ctx context.Context, account string) (*Job, error) {
 	// known before the run starts, so that nothing of it is ever done twice
 	id, err := event.NewRunID(time.Now())
@@ -130,6 +133,9 @@ func (w *Worker) take(ctx context.Context, account string) (*Job, error) {
 	return &Job{Run: r}, nil
 }
 
+// prepare completes a job with its voyage, project and fleet. The rights of
+// the person who asked are checked again, since they may have lost them while
+// the run waited.
 func (s *Store) prepare(ctx context.Context, account string, j *Job) (err error) {
 	if j.VoyageID == nil {
 		return fmt.Errorf("the voyage: %w", ErrNotFound)
@@ -169,6 +175,7 @@ func (w *Worker) Append(ctx context.Context, account string, run int64, events [
 	return cancel, err
 }
 
+// record adds the events of a run, all in one go.
 func record(ctx context.Context, tx pgx.Tx, account string, run int64, events []Event) error {
 	if len(events) == 0 {
 		return nil

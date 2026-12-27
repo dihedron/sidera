@@ -356,6 +356,7 @@ func (c *credentials) signers() ([]ssh.Signer, error) {
 	return out, nil
 }
 
+// close ends the connection to the SSH agent, if there is one.
 func (c *credentials) close() {
 	if c.conn != nil {
 		_ = c.conn.Close()

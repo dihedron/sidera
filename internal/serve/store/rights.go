@@ -71,6 +71,8 @@ type Object struct {
 // Account is the whole account.
 var Account = Object{Kind: OfAccount}
 
+// String is the object in the audit log and in errors: its kind and its
+// number.
 func (o Object) String() string {
 	if o.Kind == OfAccount {
 		return string(o.Kind)
@@ -115,6 +117,8 @@ func grantsOf(ctx context.Context, q querier, account string, user int64) ([]Gra
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Grant])
 }
 
+// allowed is ErrDenied unless the grants of the actor permit the action on o.
+// The server itself may do everything.
 func allowed(ctx context.Context, q querier, account string, by Actor, action Action, o Object) error {
 	if by.server {
 		return nil
@@ -142,6 +146,7 @@ func (s *Store) Grants(ctx context.Context, account string, user int64) ([]Grant
 // Subject is a user or a group: one of them is not 0.
 type Subject struct{ User, Group int64 }
 
+// String is the user or the group in the audit log, by number.
 func (t Subject) String() string {
 	if t.Group != 0 {
 		return fmt.Sprintf("group %d", t.Group)
@@ -149,6 +154,7 @@ func (t Subject) String() string {
 	return fmt.Sprintf("user %d", t.User)
 }
 
+// args are the two columns of a grant, one of which is null.
 func (t Subject) args() (user, group *int64) {
 	if t.User != 0 {
 		user = &t.User

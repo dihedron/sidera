@@ -145,6 +145,7 @@ func (s *Store) exists(rel string) bool {
 	return err == nil && info.IsDir()
 }
 
+// remember keeps the hash of a tree of files, so that a run computes it once.
 func (s *Store) remember(rel, h string) {
 	if s.checked == nil {
 		s.checked = map[string]string{}
@@ -152,6 +153,9 @@ func (s *Store) remember(rel, h string) {
 	s.checked[rel] = h
 }
 
+// check compares the files of a module at rel with their hash in sidera.lock,
+// and fails if anything was changed, added or removed since the module was
+// locked. Each tree is read once for each store.
 func (s *Store) check(rel string, p plugin.ModulePin) error {
 	h, ok := s.checked[rel]
 	if !ok {

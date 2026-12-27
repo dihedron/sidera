@@ -71,6 +71,9 @@ var (
 	DotEnvVarName string
 )
 
+// init completes what the linker did not set with what Go recorded in the
+// binary: the version of Go, and the system and processor that it was built
+// for.
 func init() {
 	if Name == "" {
 		Name = program()

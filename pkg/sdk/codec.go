@@ -42,6 +42,9 @@ type tag struct {
 	def                   *string
 }
 
+// parseTag reads the tag of a field: its name, then its options. An unknown
+// option is an error, so that a misspelt "required" does not pass for an
+// optional field.
 func parseTag(f reflect.StructField) (tag, error) {
 	s, ok := f.Tag.Lookup(tagName)
 	if !ok {
@@ -77,6 +80,11 @@ func schemaOf[T any](output bool) (*pluginv1.Schema, error) {
 	return structSchema(reflect.TypeFor[T](), output, 0)
 }
 
+// structSchema is the schema of a struct, a field for each of its own. It
+// refuses options that mean nothing where they are: required and default in
+// an output, known_after_apply in an input or below the top level,
+// project_file anywhere but in a string at the top of an input. depth counts
+// the structs around t.
 func structSchema(t reflect.Type, output bool, depth int) (*pluginv1.Schema, error) {
 	if t.Kind() != reflect.Struct {
 		return nil, fmt.Errorf("%s is not a struct", t)
@@ -124,6 +132,9 @@ func structSchema(t reflect.Type, output bool, depth int) (*pluginv1.Schema, err
 	return s, nil
 }
 
+// typeOf is the schema type for a Go type: a pointer is optional, a slice a
+// list, []byte bytes, and a struct a record. Secret, Path and time.Duration
+// have types of their own.
 func typeOf(t reflect.Type, output bool, depth int) (*pluginv1.Type, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("%s: nested deeper than %d", t, maxDepth)
@@ -169,6 +180,7 @@ func typeOf(t reflect.Type, output bool, depth int) (*pluginv1.Type, error) {
 	return nil, fmt.Errorf("type %s has no schema type", t)
 }
 
+// parseDefault reads the default in a tag as a value of type t.
 func parseDefault(t *pluginv1.Type, s string) (*pluginv1.Value, error) {
 	switch t.GetKind() {
 	case pluginv1.Kind_KIND_BOOL:
@@ -203,6 +215,8 @@ func decode[T any](m *pluginv1.Map, secrets map[string][]byte) (T, error) {
 	return out, err
 }
 
+// decodeStruct fills the struct rv from the fields of m; at is its place in
+// the whole message, where the secrets are looked up.
 func decodeStruct(m *pluginv1.Map, secrets map[string][]byte, at string, rv reflect.Value) error {
 	for i := range rv.NumField() {
 		tg, err := parseTag(rv.Type().Field(i))
@@ -216,6 +230,8 @@ func decodeStruct(m *pluginv1.Map, secrets map[string][]byte, at string, rv refl
 	return nil
 }
 
+// join is the place of a field in what surrounds it, as in a.b. The engine
+// names the places of secrets in the same way.
 func join(at, name string) string {
 	if at == "" {
 		return name
@@ -223,6 +239,9 @@ func join(at, name string) string {
 	return at + "." + name
 }
 
+// decodeValue puts v into rv. A secret comes from secrets, by its place. A
+// value that is absent leaves the zero value, or a nil pointer. A number that
+// does not fit the Go type is an error.
 func decodeValue(v *pluginv1.Value, secrets map[string][]byte, at string, rv reflect.Value) error {
 	if rv.Type() == secretType {
 		if s, ok := secrets[at]; ok {
@@ -333,6 +352,9 @@ func encode[T any](v T, predicted bool) (*pluginv1.Map, map[string][]byte, error
 	return m, secrets, err
 }
 
+// encodeStruct is the reverse of decodeStruct. In a predicted output it
+// leaves out the fields that are known after apply only, and the engine makes
+// them unknown.
 func encodeStruct(rv reflect.Value, at string, secrets map[string][]byte, predicted bool) (*pluginv1.Map, error) {
 	m := &pluginv1.Map{Fields: map[string]*pluginv1.Value{}}
 	for i := range rv.NumField() {
@@ -350,6 +372,8 @@ func encodeStruct(rv reflect.Value, at string, secrets map[string][]byte, predic
 	return m, nil
 }
 
+// encodeValue is the reverse of decodeValue: the secrets go to the map, by
+// their place, and leave an empty value where they were.
 func encodeValue(rv reflect.Value, at string, secrets map[string][]byte) (*pluginv1.Value, error) {
 	str := func(s string) *pluginv1.Value { return &pluginv1.Value{Kind: &pluginv1.Value_String_{String_: s}} }
 	switch rv.Type() {

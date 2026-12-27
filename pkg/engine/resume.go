@@ -149,6 +149,7 @@ func (w whole) Run(ctx context.Context, s durability.RunSpec, main func(context.
 	})
 }
 
+// fromRoot is the path of file as seen from root, with slashes.
 func fromRoot(root, file string) (string, error) {
 	abs, err := filepath.Abs(file)
 	if err != nil {

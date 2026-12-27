@@ -136,12 +136,16 @@ func (r *runtime) render(ctx context.Context, st *secretTemplate) ([]byte, error
 	return []byte(out), nil
 }
 
+// hide gives the value of a secret to the redactor.
 func (r *runtime) hide(v []byte) {
 	if r.protect != nil {
 		r.protect(string(v))
 	}
 }
 
+// newRuntime makes the state of one run of a program. No log, no steps and no
+// sleep mean the defaults: a log that nobody reads, DefaultMaxSteps and a
+// real wait.
 func newRuntime(events Events, log *slog.Logger, maxSteps uint64, sleep func(context.Context, time.Duration) error) *runtime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -155,6 +159,7 @@ func newRuntime(events Events, log *slog.Logger, maxSteps uint64, sleep func(con
 	return &runtime{events: events, log: log, maxSteps: maxSteps, sleep: sleep, hosts: hostCache{}, mode: "apply", unknownHosts: map[*fleet.Host]string{}, mocks: map[string]*mock{}, calls: map[string][]starlark.Value{}}
 }
 
+// sleepCtx waits for d, or until ctx ends: then the error is the cause.
 func sleepCtx(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
 	defer t.Stop()
@@ -166,6 +171,8 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// emit adds an event to the run. One that cannot be written is logged, and
+// does not stop the course.
 func (r *runtime) emit(taskID string, typ event.Type, attrs map[string]any) {
 	if r.events == nil {
 		return
@@ -226,6 +233,8 @@ func runtimeOf(thr *starlark.Thread) *runtime {
 	return r
 }
 
+// taskOf is the task that thr runs, with its context. A module that is being
+// loaded has none, and so cannot run operations.
 func taskOf(thr *starlark.Thread) (*sched.Task, context.Context, error) {
 	tk, _ := thr.Local(localTask).(*sched.Task)
 	ctx, _ := thr.Local(localContext).(context.Context)
@@ -235,6 +244,7 @@ func taskOf(thr *starlark.Thread) (*sched.Task, context.Context, error) {
 	return tk, ctx, nil
 }
 
+// taskID is the ID of the task that thr runs, or "" outside one.
 func taskID(thr *starlark.Thread) string {
 	if tk, _ := thr.Local(localTask).(*sched.Task); tk != nil {
 		return tk.ID()

@@ -16,6 +16,8 @@ import (
 	"github.com/dihedron/sidera/pkg/engine"
 )
 
+// main applies or simulates the course named on the command line, and exits
+// with the status that the sidera command would give.
 func main() {
 	apply := flag.Bool("apply", false, "make the changes")
 	flag.Parse()

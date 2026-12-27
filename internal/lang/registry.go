@@ -72,6 +72,8 @@ func (o *Operation) Inputs() []Field { return describe(o.in, o.Desc.GetInput()) 
 // Outputs describes the fields of Result.out.
 func (o *Operation) Outputs() []Field { return describe(o.out, o.Desc.GetOutput()) }
 
+// describe is the fields of a record for the documentation of an operation. s
+// is the schema that rt was made from, where the texts are.
 func describe(rt *RecordType, s *pluginv1.Schema) []Field {
 	out := make([]Field, len(rt.fields))
 	for i, n := range rt.fields {

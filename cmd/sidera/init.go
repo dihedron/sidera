@@ -125,6 +125,9 @@ func openPrivate(filename string) (*os.File, error) {
 	return os.OpenFile(filepath.Clean(filename), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600) //nolint:gosec // the path comes from the user's environment
 }
 
+// cleanup writes the profiles that the environment asked for, before the
+// process ends. A profile that cannot be written is logged and does not
+// change the exit status.
 func cleanup() {
 	if cpuprof != nil {
 		pprof.StopCPUProfile()

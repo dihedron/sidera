@@ -52,6 +52,8 @@ func (o Options) look(ctx context.Context, w *store.Worker) {
 	}
 }
 
+// fetcher is the Git to fetch with: that of the options, which tests set, or
+// a plain one.
 func (o Options) fetcher() *module.Git {
 	if o.Git != nil {
 		return o.Git
