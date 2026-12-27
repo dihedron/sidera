@@ -157,4 +157,4 @@ A target needs `sshd` and a POSIX `sh` only; anything beyond the utilities of th
 
 === Cleaning up
 
-`Host.AtEnd` leaves a scriptlet to run at the end of the run, whether it succeeds or not, last left first run: for what must not stay on the host, such as a temporary key. A failure there is a warning.
+`Host.AtEnd` leaves a scriptlet to run at the end of the run, whether it succeeds or not, last left first run: for what must not stay on the host, such as a temporary key. A failure there is a warning. A run that is cut short at that moment and resumed runs it again, so it must work when its job is already done.

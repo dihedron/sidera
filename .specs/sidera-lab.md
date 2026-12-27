@@ -59,3 +59,18 @@ The LXD objects and the machines are courses since the LXD plugin (backlog B-17)
 - **Start:** LXD's legacy BIOS (`security.csm`). NetBSD did not come up with LXD's UEFI.
 - **Reset:** a machine is removed and made again from its image.
 - **Checks:** `down` and `up` touch only objects tagged `user.sidera-bsd=yes`.
+
+## 7. Runs cut short
+
+`test/lab/resume/resume.py` checks `course resume` (`sidera-durability.md` §7) on real hosts, for hours if asked. It applies `main.star` with a PostgreSQL of its own in a container, cuts each run short up to five times at random moments, and resumes it until it ends:
+
+- `SIGKILL`, `SIGINT` or `SIGTERM` to sidera;
+- PostgreSQL restarted, killed, or not answering for a few seconds or for longer than sidera waits.
+
+The commands of the course are not idempotent: each adds a line to a journal on its host. After a run, no line may be missing, and a line may be there twice only if `resume` had reported that command as in flight. No temporary directory may be left, and a lease only by a run that was killed after its end was recorded.
+
+```
+test/lab/resume/resume.py --sidera dist/sidera --fleet test/lab/bsd/.state/fleet.star --identity test/lab/bsd/.state/id_ed25519 --hours 8
+```
+
+`--state` and `--fault` take a database of the operator and the command that harms it, such as a Patroni cluster and a switch of its leader. Each run is a line of JSON in `--out`, with its seed; the tool stops after three bad runs and keeps their logbook.

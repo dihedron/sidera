@@ -16,6 +16,7 @@ import (
 
 	"github.com/dihedron/sidera/internal/command/state"
 	"github.com/dihedron/sidera/internal/config"
+	"github.com/dihedron/sidera/internal/durability"
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
@@ -128,6 +129,24 @@ func (c *Apply) durable(ctx context.Context, red *redact.Redactor, l *lang.Loade
 		return nil, err
 	}
 	return dbos.Start(ctx, *c.database, runID, b)
+}
+
+// whole counts the clean-up of a run as part of it: a run cut short during
+// that goes on with it, as its end is not recorded yet.
+type whole struct {
+	durability.Durability
+	finish func()
+}
+
+// Run runs main, then finish, unless the run was interrupted.
+func (w whole) Run(ctx context.Context, s durability.RunSpec, main func(context.Context) (durability.Value, error)) (durability.Value, error) {
+	return w.Durability.Run(ctx, s, func(ctx context.Context) (durability.Value, error) {
+		v, err := main(ctx)
+		if ctx.Err() == nil {
+			w.finish()
+		}
+		return v, err
+	})
 }
 
 func fromRoot(root, file string) (string, error) {
