@@ -1,0 +1,27 @@
+{{define "members"}}{{$x := .}}<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Name</th>{{if eq .Kind "host"}}<th scope="col">Address</th>{{end}}<th scope="col">Groups</th><th scope="col">All settings</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+<tbody>{{range .Members}}
+<tr><td>{{.Name}}</td>{{if eq $x.Kind "host"}}<td class="mono" data-label="Address">{{.Address}}</td>{{end}}<td data-label="Groups">{{.Groups}}</td><td data-label="All settings"><details><summary>JSON</summary><pre>{{.Spec}}</pre></details></td>
+<td>{{if $x.Edit}}<form method="post" action="/fleets/{{$x.Fleet}}/take" hx-post="/fleets/{{$x.Fleet}}/take" hx-confirm="Remove the {{$x.Kind}} {{.Name}}?" {{hx}}><input type="hidden" name="kind" value="{{$x.Kind}}"><input type="hidden" name="name" value="{{.Name}}"><button class="button-danger">Remove</button></form>{{end}}</td></tr>{{else}}
+<tr><td colspan="5" class="muted">None yet.</td></tr>{{end}}
+</tbody></table></div>{{end}}
+{{define "content"}}{{$f := .Fleet}}<h1>{{$f.Name}}</h1>
+{{if $f.Project}}<p>Its hosts are those of <span class="mono">{{$f.Source}}</span> in its project. Change them there.</p>{{else}}
+<h2>Hosts</h2>
+{{template "members" (members "host" $f.ID .Edit .Hosts)}}
+<h2>Groups</h2>
+{{template "members" (members "group" $f.ID .Edit .Groups)}}
+{{if .Edit}}<h2>Add or replace</h2>
+<form class="card" method="post" action="/fleets/{{$f.ID}}/put" hx-post="/fleets/{{$f.ID}}/put" {{hx}}>
+  <label>A <select name="kind"><option value="host">host</option><option value="group">group</option></select></label>
+  <label>Name <input name="name" required spellcheck="false"></label>
+  <label>Address <input name="address" class="mono" spellcheck="false" aria-describedby="address-hint"></label>
+  <p id="address-hint" class="hint">Of a host. Empty if its name is one that the worker can reach.</p>
+  <label>User <input name="user" class="mono" spellcheck="false"></label>
+  <label>Groups <input name="groups" spellcheck="false" aria-describedby="groups-hint"></label>
+  <p id="groups-hint" class="hint">Groups of a host, which must exist, with commas.</p>
+  <label>Other settings <textarea name="more" class="mono" rows="3" spellcheck="false" aria-describedby="more-hint"></textarea></label>
+  <p id="more-hint" class="hint">A JSON object, as in a fleet file: <span class="mono">{"port": 2222, "vars": {"role": "web"}}</span>. A password is a reference: <span class="mono">{"$secret": "vault:kv/web#password"}</span>.</p>
+  <button>Save</button>
+</form>{{end}}{{end}}
+{{if .Administer}}<p><button class="button-danger" hx-post="/fleets/{{$f.ID}}/remove" hx-confirm="Remove the fleet {{$f.Name}}?" {{hx}}>Remove the fleet</button></p>{{end}}{{end}}

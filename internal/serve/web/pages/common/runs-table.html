@@ -1,0 +1,7 @@
+{{define "runs-table"}}<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Run</th><th scope="col">Voyage</th><th scope="col">Mode</th><th scope="col">State</th><th scope="col" class="num">Changes</th><th scope="col">Asked by</th><th scope="col">Asked</th></tr></thead>
+<tbody>{{range .}}
+<tr><td><a href="/runs/{{.ID}}">{{.ID}}</a></td><td data-label="Voyage">{{.Voyage}}</td><td data-label="Mode">{{.Mode}}</td><td data-label="State"><span class="{{badge .State}}">{{.State}}</span></td>
+<td class="num" data-label="Changes">{{.Changed}}</td><td data-label="Asked by">{{.AskedName}}</td><td class="nowrap" data-label="Asked">{{when .AskedAt}}</td></tr>{{else}}
+<tr><td colspan="7" class="muted">No runs yet.</td></tr>{{end}}
+</tbody></table></div>{{end}}

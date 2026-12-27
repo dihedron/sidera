@@ -1,0 +1,7 @@
+{{define "content"}}<h1>Audit log</h1>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">From</th><th scope="col">What</th><th scope="col">On</th><th scope="col">Result</th></tr></thead>
+<tbody>{{range .Entries}}
+<tr><td class="nowrap">{{when .At}}</td><td data-label="Who">{{.Actor}}</td><td class="mono" data-label="From">{{.Source}}</td><td data-label="What">{{.Action}}</td><td data-label="On">{{.Object}}</td><td data-label="Result"><span class="badge{{if eq .Result "ok"}} badge-success{{else}} badge-danger{{end}}">{{.Result}}</span></td></tr>{{end}}
+</tbody></table></div>
+{{with .Next}}<p><a href="/audit?before={{.}}">Older entries</a></p>{{end}}{{end}}

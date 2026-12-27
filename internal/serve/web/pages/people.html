@@ -1,0 +1,44 @@
+{{define "content"}}{{$me := .Me}}{{$users := .Users}}<h1>People and roles</h1>
+<h2>Users</h2>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col">New password</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+<tbody>{{range .Users}}
+<tr><td>{{.Name}}</td><td data-label="State">{{if .Disabled}}<span class="badge">disabled</span>{{else if .MustChange}}<span class="badge badge-warning">must change the password</span>{{else}}<span class="badge badge-success">active</span>{{end}}</td>
+<td>{{if ne .ID $me}}<form class="cell-actions" method="post" action="/users/{{.ID}}/password" hx-post="/users/{{.ID}}/password" {{hx}}><input type="password" name="password" required minlength="12" autocomplete="new-password" aria-label="New password of {{.Name}}"><button class="button-secondary">Reset</button></form>{{end}}</td>
+<td>{{if eq .ID $me}}<span class="muted">you</span>{{else if .Disabled}}<button class="button-secondary" hx-post="/users/{{.ID}}/enable" {{hx}}>Enable</button>{{else}}<button class="button-danger" hx-post="/users/{{.ID}}/disable" hx-confirm="Disable {{.Name}}? Its sessions end." {{hx}}>Disable</button>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+<form class="card" method="post" action="/users" hx-post="/users" autocomplete="off" {{hx}}>
+  <h2>New user</h2>
+  <label>Name <input name="name" required autocapitalize="none" spellcheck="false"></label>
+  <label>First password <input name="password" type="password" required minlength="12" autocomplete="new-password" aria-describedby="first-hint"></label>
+  <p id="first-hint" class="hint">At least 12 characters. The user must change it at the first sign-in, and may do nothing until granted a role.</p>
+  <button>Add</button>
+</form>
+<h2>Groups</h2>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Group</th><th scope="col">Members</th><th scope="col">Add</th></tr></thead>
+<tbody>{{range .Groups}}{{$g := .}}
+<tr><td>{{.Name}}</td><td data-label="Members">{{range .Members}}<form class="cell-actions" method="post" action="/groups/{{$g.ID}}/take" hx-post="/groups/{{$g.ID}}/take" {{hx}}><input type="hidden" name="user" value="{{.}}">{{.}} <button class="button-secondary" aria-label="Take {{.}} out of {{$g.Name}}">Take out</button></form> {{else}}<span class="muted">nobody</span>{{end}}</td>
+<td><form class="cell-actions" method="post" action="/groups/{{.ID}}/add" hx-post="/groups/{{.ID}}/add" {{hx}}><select name="user" aria-label="Who joins {{.Name}}">{{range $users}}<option>{{.Name}}</option>{{end}}</select><button class="button-secondary">Add</button></form></td></tr>{{else}}
+<tr><td colspan="3" class="muted">None yet.</td></tr>{{end}}
+</tbody></table></div>
+<form class="card" method="post" action="/groups" hx-post="/groups" {{hx}}>
+  <h2>New group</h2>
+  <label>Name <input name="name" required autocapitalize="none" spellcheck="false"></label>
+  <button>Add</button>
+</form>
+<h2>Roles</h2>
+<p class="hint">Nothing is allowed unless granted. A viewer sees; an operator also simulates, applies, cancels and resumes; a fleet manager changes hosts and groups; an approver approves commits; an administrator does all of it, and grants roles.</p>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Who</th><th scope="col">Role</th><th scope="col">On</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+<tbody>{{range .Holdings}}
+<tr><td>{{if .Group}}group {{end}}{{.Holder}}</td><td data-label="Role">{{.Role}}</td><td data-label="On">{{if .On}}{{.Kind}} {{.On}}{{else}}everything{{end}}</td>
+<td><form method="post" action="/grants/take" hx-post="/grants/take" hx-confirm="Take the role {{.Role}} from {{.Holder}}?" {{hx}}><input type="hidden" name="who" value="{{if .Group}}group {{.Group}}{{else}}user {{.User}}{{end}}"><input type="hidden" name="role" value="{{.Role}}"><input type="hidden" name="on" value="{{.Kind}} {{.ID}}"><button class="button-danger">Take back</button></form></td></tr>{{end}}
+</tbody></table></div>
+<form class="card" method="post" action="/grants/add" hx-post="/grants/add" {{hx}}>
+  <h2>Grant a role</h2>
+  <label>To <select name="who">{{range .Users}}<option value="user {{.ID}}">{{.Name}}</option>{{end}}{{range .Groups}}<option value="group {{.ID}}">group {{.Name}}</option>{{end}}</select></label>
+  <label>Role <select name="role">{{range .Roles}}<option>{{.}}</option>{{end}}</select></label>
+  <label>On <select name="on">{{range .Objects}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
+  <button>Grant</button>
+</form>{{end}}

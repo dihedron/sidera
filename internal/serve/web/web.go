@@ -1,0 +1,377 @@
+// Package web serves the pages of "sidera serve" (.specs/sidera-serve.md
+// §4.4): made here with html/template, their parts changed by htmx. It has no
+// SSH key, starts no plugin and runs no course: it reads and writes the
+// store, which checks the rights of who asks.
+package web
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"embed"
+	"errors"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/dihedron/sidera/internal/serve/store"
+)
+
+//go:embed pages static
+var files embed.FS
+
+// Options say how the pages are served.
+type Options struct {
+	Store   *store.Store
+	Account string
+	// Development is for a server on the loopback address, over HTTP.
+	Development bool
+	Version     string
+	// Source is where the source code of this version is, for AGPL-3.0 §13.
+	Source string
+	Log    *slog.Logger
+}
+
+type server struct {
+	Options
+	pages map[string]*template.Template
+}
+
+// New is the handler of all pages.
+func New(o Options) (http.Handler, error) {
+	s := &server{Options: o, pages: map[string]*template.Template{}}
+	names, err := fs.Glob(files, "pages/*.html")
+	if err != nil {
+		return nil, err
+	}
+	common, err := template.New("").Funcs(functions("", "")).ParseFS(files, "pages/common/*.html")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		t, err := template.Must(common.Clone()).ParseFS(files, name)
+		if err != nil {
+			return nil, err
+		}
+		s.pages[strings.TrimSuffix(strings.TrimPrefix(name, "pages/"), ".html")] = t
+	}
+	return s.secure(s.routes()), nil
+}
+
+func (s *server) routes() http.Handler {
+	mux := http.NewServeMux()
+	static := http.FileServerFS(files)
+	mux.HandleFunc("GET /static/{file}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		static.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /login", s.loginPage)
+	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("POST /logout", s.logout)
+	mux.HandleFunc("GET /password", s.in(s.passwordPage))
+	mux.HandleFunc("POST /password", s.in(s.password))
+	for route, h := range map[string]handler{
+		"GET /{$}":                   s.voyages,
+		"GET /voyages/new":           s.newVoyage,
+		"POST /voyages":              s.addVoyage,
+		"GET /voyages/{id}":          s.voyage,
+		"GET /voyages/{id}/form":     s.voyageForm,
+		"POST /voyages/{id}/runs":    s.ask,
+		"POST /voyages/{id}/remove":  s.removeVoyage,
+		"GET /runs":                  s.runs,
+		"GET /runs/{id}":             s.run,
+		"GET /runs/{id}/state":       s.runState,
+		"GET /runs/{id}/live":        s.live,
+		"POST /runs/{id}/cancel":     s.cancel,
+		"POST /runs/{id}/resume":     s.resume,
+		"POST /runs/{id}/apply":      s.applySimulated,
+		"GET /fleets":                s.fleets,
+		"POST /fleets":               s.addFleet,
+		"GET /fleets/{id}":           s.fleet,
+		"POST /fleets/{id}/put":      s.putInFleet,
+		"POST /fleets/{id}/take":     s.takeFromFleet,
+		"POST /fleets/{id}/remove":   s.removeFleet,
+		"GET /projects":              s.projects,
+		"POST /projects":             s.addProject,
+		"POST /projects/{id}/remove": s.removeProject,
+		"GET /people":                s.people,
+		"POST /users":                s.addUser,
+		"POST /users/{id}/{action}":  s.changeUser,
+		"POST /groups":               s.addGroup,
+		"POST /groups/{id}/{action}": s.member,
+		"POST /grants/{action}":      s.grant,
+		"GET /audit":                 s.audit,
+	} {
+		mux.HandleFunc(route, s.in(s.settled(h)))
+	}
+	return mux
+}
+
+type nonceKey struct{}
+
+// secure sets the headers of every answer, and refuses requests that another
+// site makes.
+func (s *server) secure(next http.Handler) http.Handler {
+	next = http.NewCrossOriginProtection().Handler(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		nonce := rand.Text()
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self'; img-src 'self'; connect-src 'self'; "+
+			"form-action 'self'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types htmx")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cache-Control", "no-store")
+		// a name that somebody points at this machine is not it
+		if s.Development && !loopback(r.Host) {
+			http.Error(w, "the development mode answers on localhost only", http.StatusMisdirectedRequest)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), nonceKey{}, nonce)))
+	})
+}
+
+func loopback(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return host == "localhost" || ip != nil && ip.IsLoopback()
+}
+
+// asker is who asks, and how.
+type asker struct {
+	store.Actor
+	user  *store.User
+	token string
+}
+
+// handler answers a person who has signed in. An error is shown to them.
+type handler func(w http.ResponseWriter, r *http.Request, by *asker) error
+
+const themeCookie = "sidera_theme"
+
+func (s *server) cookie() string {
+	if s.Development {
+		return "sidera_session"
+	}
+	return "__Host-sidera_session"
+}
+
+func (s *server) setCookie(w http.ResponseWriter, token string) {
+	c := &http.Cookie{Name: s.cookie(), Value: token, Path: "/", HttpOnly: true, Secure: !s.Development, SameSite: http.SameSiteLaxMode} //nolint:gosec // development has no TLS, and listens on loopback only
+	if token == "" {
+		c.MaxAge = -1
+	}
+	http.SetCookie(w, c)
+}
+
+// in lets in who has a session, and shows the others the way to sign in.
+func (s *server) in(h handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(s.cookie())
+		var u *store.User
+		if err == nil {
+			u, err = s.Store.Session(r.Context(), s.Account, c.Value)
+		}
+		switch {
+		case errors.Is(err, http.ErrNoCookie) || errors.Is(err, store.ErrNotFound):
+			s.to(w, r, "/login")
+			return
+		case err != nil:
+			s.fail(w, r, nil, err)
+			return
+		}
+		by := &asker{Actor: store.Actor{ID: u.ID, Name: u.Name, Source: source(r)}, user: u, token: c.Value}
+		if err := h(w, r, by); err != nil {
+			s.fail(w, r, by, err)
+		}
+	}
+}
+
+// settled sends who has a password of somebody else's making to change it.
+func (s *server) settled(h handler) handler {
+	return func(w http.ResponseWriter, r *http.Request, by *asker) error {
+		if by.user.MustChange {
+			s.to(w, r, "/password")
+			return nil
+		}
+		return h(w, r, by)
+	}
+}
+
+func source(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// to sends the browser to another page.
+func (s *server) to(w http.ResponseWriter, r *http.Request, path string) {
+	if r.Header.Get("HX-Request") != "" {
+		w.Header().Set("HX-Redirect", path)
+		return
+	}
+	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+// fail shows an error: in the page that is there, or as a page of its own.
+func (s *server) fail(w http.ResponseWriter, r *http.Request, by *asker, err error) {
+	if r.Context().Err() != nil {
+		return // nobody is there
+	}
+	status, text := http.StatusUnprocessableEntity, err.Error()
+	var (
+		wait   *store.WaitError
+		pe     *pgconn.PgError
+		ce     *pgconn.ConnectError
+		ne     net.Error
+		large  *http.MaxBytesError
+		broken = errors.As(err, &pe) || errors.As(err, &ce) || errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded)
+	)
+	switch {
+	case errors.Is(err, store.ErrDenied):
+		status, text = http.StatusForbidden, "You are not allowed to do this."
+	case errors.Is(err, store.ErrNotFound):
+		status, text = http.StatusNotFound, "There is no such thing, or it is gone."
+	case errors.Is(err, store.ErrSignIn):
+		status = http.StatusForbidden
+	case errors.As(err, &wait):
+		status = http.StatusTooManyRequests
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.For.Seconds())+1))
+	case errors.As(err, &large):
+		status = http.StatusRequestEntityTooLarge
+	case errors.Is(err, store.ErrState), errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrExists), errors.Is(err, store.ErrLastAdministrator):
+		status = http.StatusConflict
+	case broken:
+		s.Log.ErrorContext(r.Context(), "a request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+		status, text = http.StatusInternalServerError, "The server could not do this. Its log says why."
+	}
+	if r.Header.Get("HX-Request") != "" {
+		w.Header().Set("HX-Retarget", "#errors")
+		w.Header().Set("HX-Reswap", "innerHTML")
+		s.render(w, r, status, "message", "alert", text)
+		return
+	}
+	s.page(w, r, by, status, "message", "Not done", text)
+}
+
+// view is what the layout gets.
+type view struct {
+	Title, Path, User string
+	Admin             bool // of the whole account
+	Options           Options
+	Data              any
+}
+
+func (s *server) page(w http.ResponseWriter, r *http.Request, by *asker, status int, name, title string, data any) {
+	v := view{Title: title, Path: r.URL.Path, Options: s.Options, Data: data}
+	if by != nil && !by.user.MustChange {
+		v.User = by.Name
+		v.Admin = s.Store.Allowed(r.Context(), s.Account, by.Actor, store.Administer, store.Account) == nil
+	}
+	s.render(w, r, status, name, "layout", v)
+}
+
+// render writes the template part of the page name.
+func (s *server) render(w http.ResponseWriter, r *http.Request, status int, name, part string, data any) {
+	nonce, _ := r.Context().Value(nonceKey{}).(string)
+	theme := ""
+	if c, err := r.Cookie(themeCookie); err == nil && (c.Value == "light" || c.Value == "dark") {
+		theme = c.Value
+	}
+	var b bytes.Buffer
+	if err := template.Must(s.pages[name].Clone()).Funcs(functions(nonce, theme)).ExecuteTemplate(&b, part, data); err != nil {
+		s.Log.ErrorContext(r.Context(), "a page is not made", "page", name, "error", err)
+		http.Error(w, "The server could not make this page. Its log says why.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = w.Write(b.Bytes())
+}
+
+const htmxConfig = `{"extensions": "hx-csp, sse", "mode": "same-origin", "noSwap": [204, 304, "5xx"], "includeIndicatorCSS": false, "implicitInheritance": false}`
+
+// functions are those of the templates. Each hx- attribute counts only beside
+// the nonce of its answer (hx-csp): text of a host cannot make one work.
+func functions(nonce, theme string) template.FuncMap {
+	return template.FuncMap{
+		"nonce": func() string { return nonce },
+		"hx": func() template.HTMLAttr {
+			return template.HTMLAttr(`hx-nonce="` + template.HTMLEscapeString(nonce) + `"`) //nolint:gosec // our own text, escaped
+		},
+		"theme":      func() string { return theme },
+		"htmxConfig": func() string { return htmxConfig },
+		"visible":    visible,
+		"when":       when,
+		"badge":      badge,
+		"members": func(kind string, fleet int64, edit bool, of []member) map[string]any {
+			return map[string]any{"Kind": kind, "Fleet": fleet, "Edit": edit, "Members": of}
+		},
+	}
+}
+
+func when(t any) string {
+	switch t := t.(type) {
+	case time.Time:
+		return t.UTC().Format("2006-01-02 15:04:05 UTC")
+	case *time.Time:
+		if t != nil {
+			return when(*t)
+		}
+	}
+	return ""
+}
+
+func badge(state string) string {
+	return "badge " + map[string]string{
+		store.Succeeded: "badge-success", store.Running: "badge-info", store.Interrupted: "badge-warning",
+		store.Failed: "badge-danger", store.Refused: "badge-danger", store.Aborted: "badge-danger",
+	}[state]
+}
+
+// visible shows the characters that a terminal or a browser would act on, and
+// those that change the direction of the text around them.
+func visible(text string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t':
+			return r
+		case r < 0x20:
+			return 0x2400 + r // the picture of it
+		case r == 0x7f:
+			return 0x2421
+		case r >= 0x80 && r < 0xa0, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069, r == 0x200e, r == 0x200f, r == 0x061c:
+			return '\uFFFD'
+		}
+		return r
+	}, text)
+}
+
+func id(r *http.Request) (int64, error) {
+	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, store.ErrNotFound
+	}
+	return n, nil
+}
+
+// number reads a field that a form fills from a list.
+func number(r *http.Request, name string) (int64, error) {
+	n, err := strconv.ParseInt(r.FormValue(name), 10, 64)
+	if err != nil {
+		return 0, errors.New("choose the " + name)
+	}
+	return n, nil
+}

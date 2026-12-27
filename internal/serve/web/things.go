@@ -1,0 +1,217 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/dihedron/sidera/internal/serve/store"
+)
+
+func (s *server) projects(w http.ResponseWriter, r *http.Request, by *asker) error {
+	projects, err := s.Store.Projects(r.Context(), s.Account, by.Actor)
+	if err == nil {
+		s.page(w, r, by, http.StatusOK, "projects", "Projects", projects)
+	}
+	return err
+}
+
+func (s *server) addProject(w http.ResponseWriter, r *http.Request, by *asker) error {
+	_, err := s.Store.AddProject(r.Context(), s.Account, by.Actor, r.FormValue("name"), r.FormValue("directory"))
+	if err == nil {
+		s.to(w, r, "/projects")
+	}
+	return err
+}
+
+func (s *server) removeProject(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err == nil {
+		err = s.Store.RemoveProject(r.Context(), s.Account, by.Actor, n)
+	}
+	if err == nil {
+		s.to(w, r, "/projects")
+	}
+	return err
+}
+
+func (s *server) fleets(w http.ResponseWriter, r *http.Request, by *asker) error {
+	fleets, err := s.Store.Fleets(r.Context(), s.Account, by.Actor)
+	if err != nil {
+		return err
+	}
+	projects, err := s.Store.Projects(r.Context(), s.Account, by.Actor)
+	if err != nil {
+		return err
+	}
+	may := s.Store.Allowed(r.Context(), s.Account, by.Actor, store.EditFleet, store.Account)
+	if may != nil && !errors.Is(may, store.ErrDenied) {
+		return may
+	}
+	s.page(w, r, by, http.StatusOK, "fleets", "Fleets", map[string]any{"Fleets": fleets, "Projects": projects, "Add": may == nil})
+	return nil
+}
+
+func (s *server) addFleet(w http.ResponseWriter, r *http.Request, by *asker) error {
+	var (
+		n   int64
+		err error
+	)
+	if r.FormValue("project") == "" {
+		n, err = s.Store.AddFleet(r.Context(), s.Account, by.Actor, r.FormValue("name"))
+	} else {
+		project, perr := number(r, "project")
+		if perr != nil {
+			return perr
+		}
+		n, err = s.Store.AddProjectFleet(r.Context(), s.Account, by.Actor, r.FormValue("name"), project, r.FormValue("source"))
+	}
+	if err == nil {
+		s.to(w, r, "/fleets/"+strconv.FormatInt(n, 10))
+	}
+	return err
+}
+
+// member is a host or a group of a fleet of the database.
+type member struct{ Name, Address, Groups, Spec string }
+
+func members(raw []json.RawMessage) ([]member, error) {
+	var out []member
+	for _, b := range raw {
+		var h struct {
+			Name, Address string
+			Groups        []string
+		}
+		if err := json.Unmarshal(b, &h); err != nil {
+			return nil, err
+		}
+		out = append(out, member{h.Name, h.Address, strings.Join(h.Groups, ", "), string(b)})
+	}
+	return out, nil
+}
+
+func (s *server) fleet(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err != nil {
+		return err
+	}
+	fleets, err := s.Store.Fleets(r.Context(), s.Account, by.Actor)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(fleets, func(f store.Fleet) bool { return f.ID == n })
+	if i < 0 {
+		return store.ErrNotFound // or not theirs to see
+	}
+	data := map[string]any{"Fleet": fleets[i]}
+	o := store.Object{Kind: store.OfFleet, ID: n}
+	for name, action := range map[string]store.Action{"Edit": store.EditFleet, "Administer": store.Administer} {
+		err := s.Store.Allowed(r.Context(), s.Account, by.Actor, action, o)
+		if err != nil && !errors.Is(err, store.ErrDenied) {
+			return err
+		}
+		data[name] = err == nil
+	}
+	if fleets[i].Project == nil {
+		raw, err := s.Store.FleetJSON(r.Context(), s.Account, by.Actor, n)
+		if err != nil {
+			return err
+		}
+		var all struct{ Hosts, Groups []json.RawMessage }
+		if err := json.Unmarshal(raw, &all); err != nil {
+			return err
+		}
+		if data["Hosts"], err = members(all.Hosts); err != nil {
+			return err
+		}
+		if data["Groups"], err = members(all.Groups); err != nil {
+			return err
+		}
+	}
+	s.page(w, r, by, http.StatusOK, "fleet", "Fleet "+fleets[i].Name, data)
+	return nil
+}
+
+// putInFleet adds or replaces a host or a group: its fields, and any other in
+// JSON.
+func (s *server) putInFleet(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err != nil {
+		return err
+	}
+	spec := map[string]any{}
+	if more := strings.TrimSpace(r.FormValue("more")); more != "" {
+		if err := json.Unmarshal([]byte(more), &spec); err != nil {
+			return fmt.Errorf("the other settings: want a JSON object: %w", err)
+		}
+		if spec == nil { // null
+			return errors.New("the other settings: want a JSON object")
+		}
+	}
+	for _, name := range []string{"name", "address", "user"} {
+		if v := strings.TrimSpace(r.FormValue(name)); v != "" {
+			spec[name] = v
+		}
+	}
+	if groups := strings.FieldsFunc(r.FormValue("groups"), func(c rune) bool { return c == ',' || c == ' ' }); len(groups) > 0 {
+		spec["groups"] = groups
+	}
+	b, err := json.Marshal(spec)
+	if err != nil {
+		return err
+	}
+	put := s.Store.PutHost
+	if r.FormValue("kind") == "group" {
+		put = s.Store.PutGroup
+	}
+	if err := put(r.Context(), s.Account, by.Actor, n, b); err != nil {
+		return err
+	}
+	s.to(w, r, "/fleets/"+strconv.FormatInt(n, 10))
+	return nil
+}
+
+func (s *server) takeFromFleet(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err != nil {
+		return err
+	}
+	take := s.Store.RemoveHost
+	if r.FormValue("kind") == "group" {
+		take = s.Store.RemoveGroup
+	}
+	if err := take(r.Context(), s.Account, by.Actor, n, r.FormValue("name")); err != nil {
+		return err
+	}
+	s.to(w, r, "/fleets/"+strconv.FormatInt(n, 10))
+	return nil
+}
+
+func (s *server) removeFleet(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err == nil {
+		err = s.Store.RemoveFleet(r.Context(), s.Account, by.Actor, n)
+	}
+	if err == nil {
+		s.to(w, r, "/fleets")
+	}
+	return err
+}
+
+func (s *server) audit(w http.ResponseWriter, r *http.Request, by *asker) error {
+	before, _ := strconv.ParseInt(r.FormValue("before"), 10, 64)
+	entries, err := s.Store.Audit(r.Context(), s.Account, by.Actor, before, perPage)
+	if err != nil {
+		return err
+	}
+	data := map[string]any{"Entries": entries}
+	if len(entries) == perPage {
+		data["Next"] = entries[len(entries)-1].ID
+	}
+	s.page(w, r, by, http.StatusOK, "audit", "Audit log", data)
+	return nil
+}

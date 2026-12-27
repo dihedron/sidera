@@ -1,0 +1,3 @@
+{{define "content"}}<h1>Runs</h1>
+{{template "runs-table" .Runs}}
+{{with .Next}}<p><a href="/runs?before={{.}}">Older runs</a></p>{{end}}{{end}}

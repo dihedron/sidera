@@ -70,6 +70,7 @@ func (o Options) serve(ctx context.Context) error {
 	defer runs.Wait()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	runs.Go(func() { o.answer(ctx, w) })
 	slots := make(chan struct{}, o.AtOnce)
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
@@ -239,7 +240,7 @@ func (o Options) hosts(j *store.Job) string { return filepath.Join(o.dir(j), j.R
 // child starts a process for a run. The channel gives what it writes, always
 // with an end; it stops when ctx ends.
 func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
-	s := spec{Job: j, Dir: o.dir(j), State: o.State, Password: o.Password, Key: o.Key}
+	s := &spec{Job: j, Dir: o.dir(j), State: o.State, Password: o.Password, Key: o.Key}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -252,6 +253,18 @@ func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
 			}
 		}
 	}
+	simulation := j.Mode == store.Simulate
+	return o.start(ctx, s, func(why error) *end {
+		e := &end{State: store.Interrupted, Message: fmt.Sprintf("the process of the run ended before the run: %v", why)}
+		if simulation {
+			e.State = store.Failed
+		}
+		return e
+	})
+}
+
+// start starts a child for s. lost is its end, if it does not tell of it.
+func (o Options) start(ctx context.Context, s *spec, lost func(error) *end) (<-chan line, error) {
 	cmd := exec.CommandContext(ctx, o.Command[0], o.Command[1:]...) //nolint:gosec // this binary
 	cmd.Stderr = o.Stderr
 	stdin, err := cmd.StdinPipe()
@@ -282,7 +295,11 @@ func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
 			err := d.Decode(&l)
 			if err != nil {
 				_, _ = io.Copy(io.Discard, r) // until it ends
-				l.End = lost(j, <-waited, err)
+				why := <-waited
+				if why == nil && !errors.Is(err, io.EOF) {
+					why = err
+				}
+				l.End = lost(why)
 			}
 			lines <- l
 			if l.End != nil {
@@ -294,14 +311,42 @@ func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
 	return lines, nil
 }
 
-// lost is the end of a run whose process did not tell of it.
-func lost(j *store.Job, exit, read error) *end {
-	if exit == nil && !errors.Is(read, io.EOF) {
-		exit = read
+// answer describes the courses that somebody asks about, until ctx ends.
+func (o Options) answer(ctx context.Context, w *store.Worker) {
+	for ctx.Err() == nil {
+		q, err := w.Question(ctx, o.Account)
+		if err == nil && q != nil {
+			course, text := o.describe(ctx, q)
+			if ctx.Err() != nil {
+				return // another worker will
+			}
+			err = w.Answer(ctx, o.Account, q, course, text)
+		}
+		if err != nil && ctx.Err() == nil {
+			o.Log.Error("a course is not described", "error", err)
+		}
+		if err != nil || q == nil {
+			select {
+			case <-ctx.Done():
+			case <-time.After(flush):
+			}
+		}
 	}
-	e := &end{State: store.Interrupted, Message: fmt.Sprintf("the process of the run ended before the run: %v", exit)}
-	if j.Mode == store.Simulate {
-		e.State = store.Failed
+}
+
+func (o Options) describe(ctx context.Context, q *store.Question) (course json.RawMessage, text string) {
+	ctx, cancel := context.WithTimeout(ctx, grace)
+	defer cancel()
+	lines, err := o.start(ctx, &spec{Question: q}, func(why error) *end {
+		return &end{Message: fmt.Sprintf("the course was not read: %v", why)}
+	})
+	if err != nil {
+		return nil, err.Error()
 	}
-	return e
+	for l := range lines {
+		if l.End != nil {
+			return l.Course, l.End.Message
+		}
+	}
+	return nil, "" // it always has an end
 }

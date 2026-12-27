@@ -1,0 +1,54 @@
+{{define "layout"}}<!doctype html>
+<html lang="en"{{with theme}} data-theme="{{.}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content="{{htmxConfig}}">
+<title>{{.Title}} · sidera</title>
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="/static/sidera.svg">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+{{if .Options.Development}}<div class="banner banner-warning" role="note">Development mode: one process, local users, projects without approval. Not for production.</div>
+{{end}}<div{{if .User}} class="shell"{{end}}>
+{{if .User}}<aside class="sidebar">
+  <a class="brand" href="/"><img src="/static/sidera.svg" alt=""><span>sidera</span></a>
+  <nav class="app-nav" aria-label="Main">
+    {{$p := .Path}}<a href="/"{{if eq $p "/"}} aria-current="page"{{end}}>Voyages</a>
+    <a href="/runs"{{if eq $p "/runs"}} aria-current="page"{{end}}>Runs</a>
+    <a href="/fleets"{{if eq $p "/fleets"}} aria-current="page"{{end}}>Fleets</a>
+    <a href="/projects"{{if eq $p "/projects"}} aria-current="page"{{end}}>Projects</a>
+    {{if .Admin}}<span class="nav-sep" role="separator"></span>
+    <a href="/people"{{if eq $p "/people"}} aria-current="page"{{end}}>People and roles</a>
+    <a href="/audit"{{if eq $p "/audit"}} aria-current="page"{{end}}>Audit log</a>{{end}}
+  </nav>
+  <details class="user-menu">
+    <summary aria-label="Account menu of {{.User}}"><span class="user-summary">{{.User}}</span></summary>
+    <div class="user-menu-panel">
+      {{$t := theme}}<div class="theme-row"><span id="theme-label">Theme</span><div role="group" aria-labelledby="theme-label" class="cell-actions">
+        <button type="button" class="button-secondary" data-theme-choice="system" aria-pressed="{{if $t}}false{{else}}true{{end}}">System</button>
+        <button type="button" class="button-secondary" data-theme-choice="light" aria-pressed="{{eq $t "light"}}">Light</button>
+        <button type="button" class="button-secondary" data-theme-choice="dark" aria-pressed="{{eq $t "dark"}}">Dark</button>
+      </div></div>
+      <a class="user-menu-item" href="/password">Change the password</a>
+      <form method="post" action="/logout"><button class="user-menu-item menu-link">Sign out</button></form>
+    </div>
+  </details>
+</aside>{{end}}
+<div class="content">
+<div id="error-banner" class="banner banner-danger" role="alert" hidden></div>
+<main id="main"{{if not .User}} class="bare"{{end}}>
+{{template "content" .Data}}
+<div id="errors" class="errors" aria-live="assertive"></div>
+</main>
+<footer>sidera {{.Options.Version}}, AGPL-3.0. <a href="{{.Options.Source}}">Source code of this version</a></footer>
+</div>
+</div>
+<script src="/static/htmx.min.js" nonce="{{nonce}}"></script>
+<script src="/static/hx-csp.min.js" nonce="{{nonce}}"></script>
+<script src="/static/hx-sse.min.js" nonce="{{nonce}}"></script>
+<script src="/static/app.js" nonce="{{nonce}}"></script>
+</body>
+</html>
+{{end}}

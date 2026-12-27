@@ -75,10 +75,10 @@ The command line has what this takes (`sidera-library.md`):
 ### 4.4 The browser
 
 - Pages are made on the server with `html/template`; [htmx](https://htmx.org) swaps the parts that change, and live events come over server-sent events, with htmx's extension for them. htmx, its extension and our styles are files embedded in the binary, at a pinned version with a checksum that a test verifies: no other framework, no build step for them, nothing loaded from elsewhere. Handlers answer with a whole page, or with a part of it when htmx asks (`HX-Request`), from the same templates.
-- The form that starts a voyage is made from the `PARAMS` of its course. `simulate` is the first button, and `apply` shows what the last simulation predicted, if it had the same commit, fleet and parameters.
+- The form that starts a voyage is made from the `PARAMS` of its course, which the web process asks a worker for through the table `courses`. `simulate` is the first button, and the page of a simulation has a button that applies the same parameters and says how many changes were predicted.
 - Every page links to the source of the version that runs, as AGPL-3.0 §13 asks of whoever changes the server.
 - The pages work with a keyboard and a screen reader (WCAG 2.2 AA).
-- What pages do, the API under `/api/v1` does too, with the same checks. Tokens for programs come in a later step.
+- What pages do, an API under `/api/v1` does too, with the same checks. It comes with the tokens for programs (step 5): until then nothing but the pages could use it.
 
 ### 4.5 Who can do what
 
@@ -121,7 +121,7 @@ A session is a random value in a cookie (`Secure`, `HttpOnly`, `SameSite=Lax`); 
 
 In the schema `sidera_serve`, apart from the tables of runs:
 
-`users`, `groups`, `members`, `sessions`, `attempts`, `grants`, `projects`, `revisions`, `fleets`, `hosts`, `host_groups`, `voyages`, `runs`, `events`, `plugins`, `audit`. PostgreSQL 15 or later.
+`users`, `groups`, `members`, `sessions`, `attempts`, `grants`, `projects`, `revisions`, `fleets`, `hosts`, `host_groups`, `voyages`, `runs`, `events`, `courses`, `plugins`, `audit`. PostgreSQL 15 or later.
 
 A run has one row, from the request to its end: queued, running, then succeeded, failed, aborted, interrupted or refused. To cancel or to resume changes that row, and the audit log says who asked. A run outlives its voyage, and then only a role on the whole account shows it. A parameter whose name marks it as a secret (`*password*`, `*token*` and so on, as for redaction) is refused unless it is a reference.
 
@@ -159,7 +159,7 @@ It refuses an address that is not loopback. To go to production is to write the 
 | Whoever writes a course runs code on the worker (`local.*`, plugins) and on every host of its fleets | A commit runs only after its approval, by another person if so set; plugins from an allowed list; runs are children of the worker, apart from the web process | An approver who does not read what changed. Without approval, whoever can push to the branch runs code here. A run can read what the worker's user can: use a worker for each group of fleets that must be kept apart |
 | The web process is taken over | It has no SSH key, plugin or `state.key`, and its database user cannot read sealed results or change the audit log | It can make requests in the name of others until it is stopped: the worker checks the rights of the user named, not the user's presence |
 | The database is written to by others | Results of runs are sealed. Workers take only approved commits, by hash | Whoever writes there can grant roles and approve commits: its access is as good as an administrator's |
-| Text of hosts and courses attacks the browser of an operator | `html/template` escapes; a Content-Security-Policy without inline scripts or `eval`; htmx set to match (`allowEval`, `allowScriptTags` and `includeIndicatorStyles` off, `selfRequestsOnly` on), so no `hx-on` and no `js:` values; event text is shown as text, with control characters made visible | |
+| Text of hosts and courses attacks the browser of an operator | `html/template` escapes; a Content-Security-Policy without inline scripts or `eval`; htmx 4 with its extension `hx-csp`, as in veho and ligo: an `hx-` attribute counts only beside the nonce of its page, so text of a host cannot make one work, and Trusted Types keep other scripts from writing HTML; event text is shown as text, with control characters made visible | |
 | Requests forged from another site | `http.CrossOriginProtection`, and `SameSite` cookies | |
 | Passwords are guessed, or the table of users leaks | Growing delays; Argon2id | Weak passwords of local users: use B-46 in production |
 | A secret reaches the database or a page | Redaction in the child, before an event leaves it; secret parameters are references | A secret that a host prints in a form the redactor does not know |
@@ -170,7 +170,7 @@ It refuses an address that is not loopback. To go to production is to write the 
 
 ## 9. Tests
 
-- Rights: a table of every role, object and action, tried through the API, with the refusals; the same after a grant is withdrawn between the request and its start.
+- Rights: a table of every role, object and action, tried through the pages, with the refusals; the same after a grant is withdrawn between the request and its start.
 - A query without its account, and a row that refers to another account, fail.
 - Fuzz targets: the fleet as data, the configuration, the forms of parameters.
 - Workers killed at random moments in a run, with the chaos tool of `sidera-lab.md` §7 as a base: each run ends once, on one worker.
@@ -182,11 +182,11 @@ It refuses an address that is not loopback. To go to production is to write the 
 Each is a release of its own that can be used:
 
 1. The library (`sidera-library.md`), then `course show` and fleets as data. Useful for the command line too.
-2. Development mode: projects, fleets, voyages, simulate and apply, live events, local users, all five roles, the audit log.
+2. Development mode: projects, fleets, voyages, simulate and apply, live events, local users, all five roles, the audit log. Done for projects that are directories; projects from Git, with approval, are left.
 3. Production: the two roles apart, several workers, resuming after a crash, TLS, packages with systemd units.
 4. B-46: OpenID Connect, then LDAP, then SAML.
 5. Tokens for programs; then, if wanted, runs at a given time and several accounts.
 
 ## 11. Open questions
 
-- **Size.** The binary is 27 MB today. Pages and the server should add less than 2 MB, since PostgreSQL and DBOS are in it already; SAML may add more. To be measured in step 2.
+- **Size.** The binary is 27 MB today. Pages and the server should add less than 2 MB, since PostgreSQL and DBOS are in it already; SAML may add more. Measured in step 2: pages, server and worker add 1.1 MB.

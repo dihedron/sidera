@@ -178,12 +178,16 @@ func record(ctx context.Context, tx pgx.Tx, account string, run int64, events []
 
 // Finish records how a run ended, with its last events.
 func (w *Worker) Finish(ctx context.Context, account string, run int64, end, message string, changed int, events []Event) error {
-	message = strings.ReplaceAll(strings.ToValidUTF8(message, "\uFFFD"), "\x00", "\uFFFD") // what a text column refuses
 	return pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
 		if err := state(one(tx.Exec(ctx, `UPDATE runs SET state = $3, message = $4, changed = $5, ended_at = now() WHERE account = $1 AND id = $2 AND worker = $6 AND state = 'running'`,
-			account, run, end, message, changed, w.id))); err != nil {
+			account, run, end, clean(message), changed, w.id))); err != nil {
 			return err
 		}
 		return record(ctx, tx, account, run, events)
 	})
+}
+
+// clean replaces what a text column refuses.
+func clean(text string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(text, "\uFFFD"), "\x00", "\uFFFD")
 }

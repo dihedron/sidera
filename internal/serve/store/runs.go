@@ -226,3 +226,15 @@ func (s *Store) Events(ctx context.Context, account string, by Actor, run int64,
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Event])
 }
+
+// RunsOf is Runs, for one voyage.
+func (s *Store) RunsOf(ctx context.Context, account string, by Actor, voyage, before int64, limit int) ([]Run, error) {
+	if _, err := s.VoyageOf(ctx, account, by, voyage); err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+runColumns+` FROM runs WHERE account = $1 AND voyage_id = $2 AND ($3 = 0 OR id < $3) ORDER BY id DESC LIMIT $4`, account, voyage, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Run])
+}

@@ -478,6 +478,29 @@ Show what a module needs and provides: its REQUIRES and its TOOLS.
 | Fetch no module from Git: use the vendored copies and the cache only
 |===
 
+==== sidera serve
+
+Serve the pages from which people run courses (preview).
+
+`sidera serve [OPTIONS]`
+
+[cols="3,5"]
+|===
+| Argument or option | Meaning
+
+| `--dev`
+| Development mode, the only one yet: one process on this machine, local users, projects that are directories and need no approval
+
+| `--state=URL`
+| PostgreSQL database of the server and of its runs, as state.url of sidera.yaml; its password in SIDERA_DATABASE_PASSWORD
+
+| `--listen=ADDRESS`
+| Address of the pages, on this machine only (default: 127.0.0.1:7433)
+
+| `--runs=N`
+| Runs that go on at once (default: 4)
+|===
+
 ==== sidera version
 
 Show the version and exit.

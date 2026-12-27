@@ -19,8 +19,10 @@ import (
 	"github.com/dihedron/sidera/pkg/engine"
 )
 
-// spec is what a child reads: its run, and the database that records it.
+// spec is what a child reads: its run, and the database that records it; or a
+// course to describe.
 type spec struct {
+	Question *store.Question // to describe a course, and run nothing
 	Job      *store.Job
 	Hosts    string // the file with the hosts of the database
 	Dir      string // of the logbook
@@ -31,8 +33,9 @@ type spec struct {
 
 // line is what a child writes, one JSON value for each event, then its end.
 type line struct {
-	Event json.RawMessage `json:"event,omitempty"`
-	End   *end            `json:"end,omitempty"`
+	Event  json.RawMessage `json:"event,omitempty"`
+	Course json.RawMessage `json:"course,omitempty"`
+	End    *end            `json:"end,omitempty"`
 }
 
 type end struct {
@@ -73,6 +76,13 @@ func Child(in io.Reader, out io.Writer) error {
 		}
 	}()
 	enc := json.NewEncoder(out)
+	if s.Question != nil {
+		b, err := describe(ctx, s.Question)
+		if err != nil {
+			return enc.Encode(line{End: &end{State: store.Failed, Message: err.Error()}})
+		}
+		return enc.Encode(line{Course: b, End: &end{State: store.Succeeded}})
+	}
 	e := s.run(ctx, func(e engine.Event) error {
 		b, err := json.Marshal(e)
 		if err != nil {
@@ -81,6 +91,18 @@ func Child(in io.Reader, out io.Writer) error {
 		return enc.Encode(line{Event: b})
 	})
 	return enc.Encode(line{End: &e})
+}
+
+func describe(ctx context.Context, q *store.Question) ([]byte, error) {
+	p, err := engine.Open(q.Directory, engine.Options{})
+	if err != nil {
+		return nil, err
+	}
+	c, err := p.Course(ctx, filepath.Join(q.Directory, filepath.FromSlash(q.File)), q.Entry)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(c)
 }
 
 func (s *spec) run(ctx context.Context, events func(engine.Event) error) end {

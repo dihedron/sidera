@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -293,5 +294,26 @@ func TestChildNotStarted(t *testing.T) {
 	w.work()
 	if r := w.until(w.ask(store.Apply, nil), store.Failed); !strings.Contains(r.Message, "did not start") {
 		t.Errorf("%+v", r)
+	}
+}
+
+func TestCourse(t *testing.T) {
+	w := newWorld(t)
+	w.work()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	c, err := w.s.Course(ctx, w.account, w.admin, w.voyage)
+	w.do(err)
+	if len(c.Params) != 2 || c.Params[0].Name != "url" || !c.Params[0].Required || c.Params[1].Default != "env:SERVE_TOKEN" {
+		t.Errorf("%+v", c)
+	}
+	// each question is answered anew
+	w.do(os.WriteFile(filepath.Join(w.dir, "main.star"), []byte("def main(ctx):\n    return 1\n"), 0o600))
+	_, err = w.s.Course(ctx, w.account, w.admin, w.voyage)
+	if e := (*store.CourseError)(nil); !errors.As(err, &e) || !strings.Contains(e.Text, "REQUIRES") {
+		t.Errorf("%v", err)
+	}
+	if _, err := w.s.Course(ctx, w.account, store.Actor{ID: 999}, w.voyage); !errors.Is(err, store.ErrDenied) {
+		t.Errorf("a stranger: %v", err)
 	}
 }
