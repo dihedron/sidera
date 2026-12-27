@@ -34,6 +34,9 @@ type handler struct {
 	err    error // the goroutine's, until done is closed
 }
 
+// handle passes events to f on a goroutine of its own, in order, so that a
+// slow f does not slow the run until the queue is full. After an error of f
+// the rest is dropped; the error is kept in the handler.
 func handle(f func(Event) error) *handler {
 	h := &handler{events: make(chan Event, queued), done: make(chan struct{})}
 	go func() {

@@ -195,6 +195,9 @@ func Create(root, runID string) (*Writer, error) {
 	return open(dir, runID)
 }
 
+// open makes the file of events of a run, which must not be there: two runs
+// never write one record. It is for its owner only, and its lines are JSON
+// with <, > and & as they are.
 func open(dir, runID string) (*Writer, error) {
 	f, err := os.OpenFile(filepath.Join(dir, eventsFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // dir is built from a validated run ID
 	if err != nil {
@@ -313,6 +316,9 @@ func Events(root, runID string) ([]event.Event, error) {
 	return events, nil
 }
 
+// decode reads events written as JSON, one on each line; empty lines are
+// skipped. A line that does not parse is an error with its number, as is one
+// longer than maxLine.
 func decode(r io.Reader) ([]event.Event, error) {
 	var events []event.Event
 	sc := bufio.NewScanner(r)
@@ -411,6 +417,10 @@ type opKey struct {
 	n              int
 }
 
+// outcomes gives the outcome of each operation that ended, by host, task and
+// operation. An operation that a task did more than once is told apart by its
+// count, so that the diff of two runs compares the second call with the
+// second.
 func outcomes(events []event.Event) map[opKey]string {
 	seen := map[opKey]int{}
 	out := map[opKey]string{}

@@ -76,6 +76,10 @@ func (s *Store) AskAgain(ctx context.Context, account string, by Actor, simulati
 	return s.ask(ctx, account, by, *simulation.VoyageID, Apply, params, simulation)
 }
 
+// ask queues a run of a voyage, with the commits that are approved now. The
+// parameters are those given and those the voyage sets, which nobody can
+// change. If as is a simulation, the run is refused when a commit has changed
+// since it, as it would not do what was shown.
 func (s *Store) ask(ctx context.Context, account string, by Actor, voyageID int64, mode string, params map[string]string, as *Run) (id int64, err error) {
 	if mode != Apply && mode != Simulate {
 		return 0, fmt.Errorf("unknown mode %q", mode)
@@ -221,6 +225,8 @@ func (s *Store) Resume(ctx context.Context, account string, by Actor, id int64, 
 	})
 }
 
+// state turns "not found" into ErrState, for a change that looks for a run in
+// a certain state: the run is there, but not in that state.
 func state(err error) error {
 	if errors.Is(err, ErrNotFound) {
 		return ErrState
@@ -228,6 +234,7 @@ func state(err error) error {
 	return err
 }
 
+// operate makes a change to a run, for somebody who may operate its voyage.
 func (s *Store) operate(ctx context.Context, account string, by Actor, id int64, what string, f func(pgx.Tx) error) error {
 	r, err := s.run(ctx, account, id)
 	if err != nil {

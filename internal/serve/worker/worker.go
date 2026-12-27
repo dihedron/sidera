@@ -122,6 +122,7 @@ func (o Options) serve(ctx context.Context) error {
 	}
 }
 
+// alive tells the store that the worker is alive, within ten seconds.
 func alive(ctx context.Context, w *store.Worker) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -346,6 +347,9 @@ func (o Options) answer(ctx context.Context, w *store.Worker) {
 	}
 }
 
+// describe has a child process read the course of a voyage, on the approved
+// commit of its project. It gives either the course, as JSON, or a text for
+// the person that says why there is none.
 func (o Options) describe(ctx context.Context, q *store.Question) (course json.RawMessage, text string) {
 	if q.URL != "" {
 		if q.Commit == "" {

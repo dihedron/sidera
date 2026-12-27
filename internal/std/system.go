@@ -66,6 +66,8 @@ func clean(what, s string) error {
 	return nil
 }
 
+// number is an optional number as the scriptlets take it: "" if the course
+// gave none.
 func number(p *int) (string, error) {
 	if p == nil {
 		return "", nil
@@ -76,6 +78,7 @@ func number(p *int) (string, error) {
 	return strconv.Itoa(*p), nil
 }
 
+// userOps are the operations on local users and groups.
 func userOps() []sdk.Operation {
 	return []sdk.Operation{
 		scripted("user", "Make, change or remove a local user", userScript, func(o *sdk.Output) (userOut, error) {
@@ -91,6 +94,8 @@ func userOps() []sdk.Operation {
 	}
 }
 
+// id reads a user or group ID that a scriptlet reports; -1 if there is none,
+// as for a user that is absent.
 func id(s string) int {
 	n, err := strconv.Atoi(s)
 	if err != nil {
@@ -99,6 +104,11 @@ func id(s string) int {
 	return n
 }
 
+// userScript checks what the course asks of a user, as the values end up in
+// /etc/passwd and /etc/shadow, where a colon or a newline would make another
+// field or another user, and gives the scriptlet that does it. The hash of
+// the password goes on standard input: arguments can be read by every user of
+// the host. "-" for the groups means that the course says nothing about them.
 func userScript(in userIn) (s sdk.Script, err error) {
 	if err := account("name", in.Name); err != nil {
 		return s, err
@@ -155,6 +165,9 @@ type packageOut struct {
 // The % is OpenBSD's, for a branch of a package: jdk%21.
 var packagePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~@%-]*$`)
 
+// pkgOps is the operation on packages. The scriptlet finds the package
+// manager of the host. A version can be asked for one package only, and the
+// output version is empty for more than one, where versions has them all.
 func pkgOps() []sdk.Operation {
 	return []sdk.Operation{
 		scripted("package", "Install, change or remove packages", func(in packageIn) (sdk.Script, error) {
@@ -220,6 +233,8 @@ type serviceDoOut struct {
 
 var servicePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@:\\-]*$`)
 
+// serviceName checks the name of a service, which some init systems use as
+// part of a path.
 func serviceName(s string) error {
 	if !servicePattern.MatchString(s) || strings.Contains(s, "..") {
 		return invalid("name %q: it is not the name of a service", s)
@@ -227,6 +242,9 @@ func serviceName(s string) error {
 	return nil
 }
 
+// serviceOps are the operations on services: service brings one to a state,
+// restart and reload act each time. The scriptlets find the init system of
+// the host.
 func serviceOps() []sdk.Operation {
 	act := func(action, doc string) sdk.Operation {
 		return sdk.TargetOp[serviceDoIn, serviceDoOut]{
@@ -276,6 +294,8 @@ type pingOut struct {
 	LatencyMS int64  `sidera:"latency_ms" doc:"the time of the round trip, in milliseconds"`
 }
 
+// connOps is conn.ping, which does the least that proves that everything
+// between the course and a host works.
 func connOps() []sdk.Operation {
 	return []sdk.Operation{
 		query("ping", "Prove that the host can be reached and runs scriptlets", func(ctx sdk.Ctx, h sdk.Host, _ none) (pingOut, error) {
@@ -303,6 +323,7 @@ type rebootOut struct {
 
 var hostnamePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
 
+// systemOps are the operations on the host as a whole.
 func systemOps() []sdk.Operation {
 	return []sdk.Operation{
 		scripted("hostname", "Set the name of the host", func(in hostnameIn) (sdk.Script, error) {
@@ -478,6 +499,7 @@ func ToolsOut(names []string, found map[string]string) (ToolsResult, error) {
 	return out, nil
 }
 
+// factsOps are the operations that only look at the host.
 func factsOps() []sdk.Operation {
 	return []sdk.Operation{
 		query("gather", "Collect facts about the host", gather),
@@ -504,6 +526,9 @@ func factsOps() []sdk.Operation {
 	}
 }
 
+// getent splits a line of a system database into its fields: at the colons in
+// passwd and group, at blanks in the others. No line means that the entry is
+// not there.
 func getent(db, line string) getentOut {
 	out := getentOut{Found: line != "", Fields: []string{}}
 	if !out.Found {
@@ -517,6 +542,8 @@ func getent(db, line string) getentOut {
 	return out
 }
 
+// gather collects the facts of the subsets that the course names, in one
+// round trip. An unknown subset is refused before the host is reached.
 func gather(ctx sdk.Ctx, h sdk.Host, in gatherIn) (factsOut, error) {
 	for _, s := range in.Subsets {
 		if !slices.Contains(subsets, s) {
@@ -555,6 +582,11 @@ func facts(want []string, get func(string) string) factsOut {
 	return out
 }
 
+// osOf reads the output of uname and /etc/os-release, which may be empty. The
+// family is that of the first name known among ID and ID_LIKE, in lower case,
+// so that derived distributions fall with their parent; without one it is the
+// kernel's name. The BSDs have no os-release: their version is the kernel's
+// release up to the first -.
 func osOf(uname, release string) *osFacts {
 	u := append(strings.Split(uname, "\n"), "", "", "", "")
 	f := &osFacts{Kernel: u[0], Release: u[1], Arch: u[2], Hostname: u[3], Name: u[0], ID: strings.ToLower(u[0])}
@@ -663,6 +695,7 @@ func mounts(df, proc, mount string) []mountFacts {
 	return out
 }
 
+// pairs reads lines of a name, a blank and a value.
 func pairs(s string) map[string]string {
 	out := map[string]string{}
 	for l := range strings.SplitSeq(s, "\n") {

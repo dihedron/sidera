@@ -59,6 +59,7 @@ type served struct {
 	pr *provider
 }
 
+// GRPCServer registers the services of the plugin; go-plugin calls it once.
 func (s *served) GRPCServer(b *goplugin.GRPCBroker, srv *grpc.Server) error {
 	s.pr.dial = func(id uint32) (grpc.ClientConnInterface, error) { return b.Dial(id) }
 	s.pr.register(srv)
@@ -132,6 +133,8 @@ type session struct {
 	v any
 }
 
+// newProvider builds the manifest and all the operations of the plugin, so
+// that a mistake in any of them shows as soon as the plugin starts.
 func newProvider(p *Plugin) (*provider, error) {
 	pr := &provider{p: p, ops: map[string]*operation{}, connectors: map[string]*connector{}, sessions: map[string]session{}}
 	pr.manifest = &pluginv1.Manifest{Name: p.Name, Version: p.Version, Sidera: p.Sidera, Doc: p.Doc}
@@ -177,6 +180,8 @@ func newProvider(p *Plugin) (*provider, error) {
 	return pr, nil
 }
 
+// register adds the services to s: those for a fleet and for secrets only if
+// the plugin has them.
 func (pr *provider) register(s *grpc.Server) {
 	pluginv1.RegisterProviderServer(s, pr)
 	if pr.p.Fleet != nil {
@@ -256,6 +261,8 @@ func (pr *provider) GetManifest(context.Context, *pluginv1.GetManifestRequest) (
 	return pr.manifest, nil
 }
 
+// Configure opens the way back to the engine, for scripts and events, and
+// gives the plugin its settings. It comes before any other call.
 func (pr *provider) Configure(ctx context.Context, r *pluginv1.ConfigureRequest) (_ *pluginv1.ConfigureResponse, err error) {
 	defer guard(&err)
 	conn, err := pr.dial(r.GetCallbackId())
@@ -285,6 +292,10 @@ func (pr *provider) Apply(ctx context.Context, r *pluginv1.CallRequest) (_ *plug
 
 type callFunc = func(Ctx, any, *pluginv1.CallRequest) (*pluginv1.CallResponse, error)
 
+// call runs the check or the apply of an operation, as pick chooses, on its
+// host or on its endpoint. An error of the operation travels inside the
+// answer, with its kind; an error of the call itself is one of a wrong
+// request or of a deadline that passed.
 func (pr *provider) call(ctx context.Context, r *pluginv1.CallRequest, pick func(*operation) callFunc) (*pluginv1.CallResponse, error) {
 	o, ok := pr.ops[r.GetOperation()]
 	if !ok {
@@ -321,6 +332,8 @@ func (pr *provider) call(ctx context.Context, r *pluginv1.CallRequest, pick func
 // engine, whose own timer may fire a moment later, and no answer of the plugin.
 func late(err error) error { return status.Error(codes.DeadlineExceeded, err.Error()) }
 
+// Connect opens an endpoint and keeps what the plugin made of it, under the
+// ID that the engine chose.
 func (pr *provider) Connect(ctx context.Context, r *pluginv1.ConnectRequest) (_ *pluginv1.ConnectResponse, err error) {
 	defer guard(&err)
 	c, ok := pr.connectors[r.GetNamespace()]
@@ -340,6 +353,7 @@ func (pr *provider) Connect(ctx context.Context, r *pluginv1.ConnectRequest) (_ 
 	return &pluginv1.ConnectResponse{}, nil
 }
 
+// Disconnect closes an endpoint. One that is not open is no error.
 func (pr *provider) Disconnect(ctx context.Context, r *pluginv1.DisconnectRequest) (_ *pluginv1.DisconnectResponse, err error) {
 	defer guard(&err)
 	pr.mu.Lock()
@@ -354,6 +368,8 @@ func (pr *provider) Disconnect(ctx context.Context, r *pluginv1.DisconnectReques
 	return &pluginv1.DisconnectResponse{}, nil
 }
 
+// Shutdown closes all the endpoints that are still open, and the source of
+// secrets if it can be closed.
 func (pr *provider) Shutdown(ctx context.Context, _ *pluginv1.ShutdownRequest) (*pluginv1.ShutdownResponse, error) {
 	pr.mu.Lock()
 	var ids []string
@@ -372,6 +388,8 @@ func (pr *provider) Shutdown(ctx context.Context, _ *pluginv1.ShutdownRequest) (
 	return &pluginv1.ShutdownResponse{}, errors.Join(errs...)
 }
 
+// List asks the plugin for its fleet, and turns the variables of hosts and
+// groups into plain values.
 func (pr *provider) List(ctx context.Context, r *pluginv1.ListRequest) (_ *pluginv1.ListResponse, err error) {
 	defer guard(&err)
 	inv, err := pr.p.Fleet.list(ctx, r.GetConfig(), r.GetSecrets())

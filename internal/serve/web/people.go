@@ -40,6 +40,7 @@ func (s *server) objects(r *http.Request, by *asker) ([]choice, error) {
 	return out, nil
 }
 
+// people shows the users, the groups and who has which role on what.
 func (s *server) people(w http.ResponseWriter, r *http.Request, by *asker) error {
 	users, err := s.Store.Users(r.Context(), s.Account, by.Actor)
 	if err != nil {
@@ -76,6 +77,7 @@ func (s *server) addUser(w http.ResponseWriter, r *http.Request, by *asker) erro
 	return s.done(w, r, err)
 }
 
+// changeUser disables or enables a user, or gives them a new password.
 func (s *server) changeUser(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err != nil {
@@ -99,6 +101,7 @@ func (s *server) addGroup(w http.ResponseWriter, r *http.Request, by *asker) err
 	return s.done(w, r, err)
 }
 
+// member adds a user, given by name, to a group, or takes them out.
 func (s *server) member(w http.ResponseWriter, r *http.Request, by *asker) error {
 	group, err := id(r)
 	if err != nil {
@@ -126,6 +129,7 @@ func numbered(text string) (kind string, n int64, err error) {
 	return kind, n, err
 }
 
+// grant gives a role on an object to a user or a group, or takes it back.
 func (s *server) grant(w http.ResponseWriter, r *http.Request, by *asker) error {
 	who, n, err := numbered(r.FormValue("who"))
 	if err != nil {

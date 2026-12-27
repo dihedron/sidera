@@ -165,6 +165,12 @@ func (f *Git) Export(ctx context.Context, dir, commit, dest string) error {
 	return nil
 }
 
+// run executes git in dir, without a shell. Repositories are untrusted, so
+// the settings close what could run code or read elsewhere: only https and
+// ssh are allowed, hooks and submodules are off, the configuration of the
+// system is ignored, and git never asks for a password. Files keep the bytes
+// of the commit whatever the controller, as their hash is compared with
+// sidera.lock. An error carries the end of what git wrote, or that ctx ended.
 func (f *Git) run(ctx context.Context, dir string, stdout io.Writer, args ...string) error {
 	git := f.Binary
 	if git == "" {
@@ -195,6 +201,7 @@ func (f *Git) run(ctx context.Context, dir string, stdout io.Writer, args ...str
 	return nil
 }
 
+// timeout is the deadline of a call of git: the one set, or the default.
 func (f *Git) timeout() time.Duration {
 	if f.Timeout > 0 {
 		return f.Timeout
@@ -202,6 +209,7 @@ func (f *Git) timeout() time.Duration {
 	return DefaultTimeout
 }
 
+// logger is the logger of the caller, or one that drops everything.
 func (f *Git) logger() *slog.Logger {
 	if f.Log != nil {
 		return f.Log
@@ -215,6 +223,8 @@ type limited struct {
 	n int
 }
 
+// Write keeps the first n bytes and drops the rest, but says that it wrote
+// all, so that the process that writes goes on.
 func (l *limited) Write(p []byte) (int, error) {
 	if l.n > 0 {
 		k := min(len(p), l.n)

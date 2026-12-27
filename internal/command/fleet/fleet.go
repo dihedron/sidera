@@ -115,6 +115,7 @@ func secretResolver(root string, red *redact.Redactor) func(context.Context, sec
 	return run.Settings
 }
 
+// redactErr masks the known secrets in the text of err, whose kind is lost.
 func redactErr(red *redact.Redactor, err error) error {
 	if err == nil {
 		return nil
@@ -122,6 +123,10 @@ func redactErr(red *redact.Redactor, err error) error {
 	return errors.New(red.String(err.Error()))
 }
 
+// writeHost writes a line with the host and how it is reached, then one for
+// each of its variables, sorted, with the file or the plugin that gave the
+// value. What was not given is left out. Passwords are references, or masked
+// already.
 func writeHost(b *strings.Builder, h inv.HostView) {
 	fmt.Fprintf(b, "%s", h.Name)
 	if h.Address != "" && h.Address != h.Name {
@@ -170,6 +175,7 @@ func writeHost(b *strings.Builder, h inv.HostView) {
 	}
 }
 
+// base gives the last element of each path, for a short list of sources.
 func base(files []string) []string {
 	out := make([]string, len(files))
 	for i, f := range files {

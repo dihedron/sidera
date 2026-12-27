@@ -38,6 +38,7 @@ func (f *Git) Mirror(ctx context.Context, url, branch, dir string) (commit strin
 	return strings.TrimSpace(out.String()), nil
 }
 
+// bare makes the bare repository dir, or leaves the one that is there.
 func (f *Git) bare(ctx context.Context, dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

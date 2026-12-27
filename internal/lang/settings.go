@@ -53,6 +53,9 @@ func ParseSettings(file string, src []byte) (*yaml.Node, error) {
 // empty is a setting without a value.
 func empty(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.Style == 0 && n.Value == "" }
 
+// plainNode refuses, in n and all that is below it, the parts of YAML that a
+// settings file does without: anchors, aliases, tags, names that are not
+// plain strings and names that are set twice.
 func plainNode(n *yaml.Node, file string, depth int) error {
 	fail := func(n *yaml.Node, what string) error { return fmt.Errorf("%s:%d: %s", file, n.Line, what) }
 	switch {
@@ -125,6 +128,9 @@ func (d settings) fail(n *yaml.Node, format string, args ...any) error {
 	return fmt.Errorf("%s:%d: %w", d.file, n.Line, fmt.Errorf(format, args...))
 }
 
+// fields reads a mapping as the fields of the record rt. A name that the
+// record does not have is an error, which suggests a similar one. Fields
+// that are missing are left to the one who builds the record.
 func (d settings) fields(rt *RecordType, n *yaml.Node, at string) (map[string]starlark.Value, error) {
 	if n.Kind != yaml.MappingNode {
 		return nil, d.fail(n, "%s: want settings, as \"name: value\"", at)
@@ -158,6 +164,10 @@ func (d settings) value(t *Type, n *yaml.Node, at string) (starlark.Value, error
 	return v, nil
 }
 
+// convert reads the node as a value of type t; at is its place in the file,
+// for the errors. The type decides, not what YAML would guess: 1.10 is the
+// string "1.10" where a string is wanted. A secret must be a reference, and
+// an error about one does not show what was written.
 func (d settings) convert(t *Type, n *yaml.Node, at string) (starlark.Value, error) {
 	switch t.kind {
 	case "optional":

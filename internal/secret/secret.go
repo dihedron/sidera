@@ -219,6 +219,11 @@ func (run *Run) Resolve(ctx context.Context, r Ref) ([]byte, error) {
 	}
 }
 
+// resolve reads a secret for the first caller that asks for it, and wakes the
+// others through res.done. A value too large is refused. Before anybody can
+// use the value it is given to Protect, which masks it in all output, and its
+// lease is noted, to be released at the end of the run. A failure is
+// forgotten, so that a later call tries again.
 func (run *Run) resolve(ctx context.Context, r Ref, res *resolution) {
 	defer close(res.done)
 	var lease string

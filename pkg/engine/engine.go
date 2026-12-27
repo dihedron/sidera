@@ -179,6 +179,8 @@ func (p *Project) Course(ctx context.Context, file, entry string) (*Course, erro
 	return out, nil
 }
 
+// module describes the module label from what its file declares with requires
+// and tools.
 func module(l *lang.Loader, label string) Module {
 	m := Module{Label: label}
 	if r := l.RequiresOf(label); r != nil {
@@ -193,6 +195,7 @@ func module(l *lang.Loader, label string) Module {
 	return m
 }
 
+// ranges are the version ranges as text.
 func ranges(of map[string]semver.Range) map[string]string {
 	out := make(map[string]string, len(of))
 	for name, r := range of {
@@ -266,6 +269,8 @@ func usage(err error) error {
 	return &Error{Kind: refused(err), Err: err}
 }
 
+// refused is the kind of an error met before anything ran: versions that do
+// not fit, or else a wrong use.
 func refused(err error) Kind {
 	if in := (*lang.Incompatible)(nil); errors.As(err, &in) {
 		return Incompatible

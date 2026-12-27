@@ -57,6 +57,8 @@ func netFunc(name, param string, n bool, f func(string, int) (starlark.Value, er
 	})
 }
 
+// parseNet reads a network. Bits of the address beyond the prefix are
+// dropped, so 10.0.0.7/24 is 10.0.0.0/24.
 func parseNet(s string) (netip.Prefix, error) {
 	p, err := netip.ParsePrefix(s)
 	if err != nil {
@@ -65,6 +67,7 @@ func parseNet(s string) (netip.Prefix, error) {
 	return p.Masked(), nil
 }
 
+// netContains is net.contains(net, address).
 func netContains(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	if u := unknownOf(thr, args...); u != nil {
 		return u, nil
@@ -107,6 +110,8 @@ func netHost(s string, n int) (starlark.Value, error) {
 	return starlark.String(a.String()), nil
 }
 
+// netMask is the mask of a network, written as an address: 255.255.255.0 for
+// a /24.
 func netMask(s string, _ int) (starlark.Value, error) {
 	p, err := parseNet(s)
 	if err != nil {
@@ -120,6 +125,7 @@ func netMask(s string, _ int) (starlark.Value, error) {
 	return starlark.String(netip.PrefixFrom(ones, p.Bits()).Masked().Addr().String()), nil
 }
 
+// netPrefix is the length of the prefix of a network: 24 for a /24.
 func netPrefix(s string, _ int) (starlark.Value, error) {
 	p, err := parseNet(s)
 	if err != nil {

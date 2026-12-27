@@ -133,6 +133,7 @@ func fieldsOf(v starlark.Value) (map[string]starlark.Value, bool) {
 	return out, true
 }
 
+// within is the place of a field in what surrounds it, as in a.b.
 func within(at, name string) string {
 	if at == "" {
 		return name
@@ -154,6 +155,10 @@ func wireRecord(r *Record, at string, secrets map[string]*Secret) (*pluginv1.Map
 	return m, nil
 }
 
+// wireValue turns a value into the form that goes to a plugin. A secret
+// leaves an empty value at its place, and is put into secrets under that
+// place: who sends the message reads it and passes it apart from the rest, so
+// that nothing that shows arguments can show it.
 func wireValue(v starlark.Value, at string, secrets map[string]*Secret) (*pluginv1.Value, error) {
 	switch x := v.(type) {
 	case starlark.NoneType:

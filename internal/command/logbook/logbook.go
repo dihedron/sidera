@@ -121,6 +121,9 @@ func (c *Discard) Execute([]string) error {
 	return dbos.Discard(context.Background(), d, c.Args.RunID)
 }
 
+// records writes the table of the runs, one line for each. The changes and
+// failures are the sums over the hosts; a host that was not reached counts as
+// a failure.
 func (c *List) records(runs []rec.Summary) error {
 	if len(runs) == 0 {
 		_, err := fmt.Fprintf(Stdout, "no run records in %s\n", c.Dir.Dir)
@@ -140,6 +143,7 @@ func (c *List) records(runs []rec.Summary) error {
 	return tw.Flush()
 }
 
+// dash is what an empty cell of a table shows.
 func dash(s string) string {
 	if s == "" {
 		return "-"

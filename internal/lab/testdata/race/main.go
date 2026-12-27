@@ -11,6 +11,8 @@ import (
 	"strconv"
 )
 
+// main takes the tree, the directory for the links and the victim, in this
+// order.
 func main() {
 	if err := race(os.Args[1], os.Args[2], os.Args[3]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -18,6 +20,9 @@ func main() {
 	}
 }
 
+// race makes directories in tree and links to the victim in links, then keeps
+// swapping the two until it is killed: a recursive change that follows a link
+// reaches the victim. It prints "ready" when the swapping begins.
 func race(tree, links, victim string) error {
 	const n = 500
 	for i := range n {

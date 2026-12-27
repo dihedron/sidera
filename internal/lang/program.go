@@ -215,6 +215,10 @@ func (i *Fleet) AttrNames() []string {
 	return []string{"all", "group", "groups", "host", "limit", "select"}
 }
 
+// Attr gives a course the ways to choose hosts: all, select, group and host,
+// with the names of the groups and the expression of --limit. A choice of no
+// hosts is allowed but gives a warning; a group or a host that is not there
+// is an error, as it is most likely a wrong name.
 func (i *Fleet) Attr(name string) (starlark.Value, error) {
 	inv := i.r.inv
 	set := func(thr *starlark.Thread, what string, s fleet.HostSet) (starlark.Value, error) {

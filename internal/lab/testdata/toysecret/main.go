@@ -24,6 +24,7 @@ type source struct {
 
 func (*source) Backends() []string { return []string{"toy"} }
 
+// Resolve makes up a value from the location, and a lease to be released.
 func (s *source) Resolve(_ context.Context, _, location string) ([]byte, string, error) {
 	if err := s.note("resolve " + location); err != nil {
 		return nil, "", err
@@ -35,6 +36,8 @@ func (s *source) Release(_ context.Context, leases []string) error {
 	return s.note("release " + strings.Join(leases, ","))
 }
 
+// note adds a line to the log of the plugin, where the test reads what was
+// asked of it.
 func (s *source) note(line string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -49,6 +52,8 @@ func (s *source) note(line string) error {
 	return f.Close()
 }
 
+// main serves a source of secrets whose values are made up, for the tests of
+// the lab.
 func main() {
 	s := &source{}
 	sdk.Serve(&sdk.Plugin{

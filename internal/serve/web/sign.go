@@ -11,6 +11,8 @@ func (s *server) loginPage(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, nil, http.StatusOK, "login", "Sign in", "")
 }
 
+// login checks the name and the password and starts a session. The page does
+// not say which of the two was wrong.
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	u, err := s.Store.SignIn(r.Context(), s.Account, r.FormValue("name"), r.FormValue("password"), source(r))
 	var wait *store.WaitError
@@ -39,6 +41,7 @@ func (s *server) session(w http.ResponseWriter, r *http.Request, user int64) {
 	s.to(w, r, "/")
 }
 
+// logout ends the session in the store too, not only in the browser.
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.cookie()); err == nil {
 		if err := s.Store.EndSession(r.Context(), s.Account, c.Value); err != nil {
@@ -55,6 +58,7 @@ func (s *server) passwordPage(w http.ResponseWriter, r *http.Request, by *asker)
 	return nil
 }
 
+// password changes the password of the person, who gets a new session.
 func (s *server) password(w http.ResponseWriter, r *http.Request, by *asker) error {
 	if r.FormValue("new") != r.FormValue("again") {
 		return errors.New("the new password and its repetition differ")

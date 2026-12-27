@@ -64,6 +64,7 @@ type parser struct {
 	tok token
 }
 
+// advance reads the next token into tok.
 func (p *parser) advance() error {
 	t, err := p.lex.next()
 	if err != nil {
@@ -79,6 +80,7 @@ func (p *parser) errorf(format string, args ...any) error {
 
 func (p *parser) keyword(k string) bool { return p.tok.kind == tWord && p.tok.text == k }
 
+// or parses terms joined by or, which binds less than and.
 func (p *parser) or(depth int) (Expr, error) {
 	first, err := p.and(depth)
 	if err != nil {
@@ -101,6 +103,7 @@ func (p *parser) or(depth int) (Expr, error) {
 	return flattenOr(terms), nil
 }
 
+// and parses terms joined by and, which binds less than not.
 func (p *parser) and(depth int) (Expr, error) {
 	first, err := p.unary(depth)
 	if err != nil {
@@ -123,6 +126,9 @@ func (p *parser) and(depth int) (Expr, error) {
 	return flattenAnd(terms), nil
 }
 
+// unary parses a not, an expression in parentheses or an atom. depth is
+// limited, as an expression may come from a user of the web application and
+// each level takes stack.
 func (p *parser) unary(depth int) (Expr, error) {
 	if depth >= maxDepth {
 		return nil, p.errorf("the expression is nested too deep (more than %d levels)", maxDepth)
@@ -161,6 +167,9 @@ func (p *parser) unary(depth int) (Expr, error) {
 	}
 }
 
+// atom parses group:NAME, host:PATTERN, or var:NAME with its comparison: ==,
+// !=, in [...] or exists. Names are checked here, so that a mistake is found
+// before any host is matched.
 func (p *parser) atom() (Expr, error) {
 	t := p.tok
 	kind, arg, _ := strings.Cut(t.text, ":")
@@ -230,6 +239,8 @@ func (p *parser) atom() (Expr, error) {
 	}
 }
 
+// value parses what a variable is compared with: a string in quotes, a
+// number, true or false.
 func (p *parser) value() (literal, error) {
 	t := p.tok
 	var v literal
@@ -260,6 +271,8 @@ func flattenOr(terms []Expr) Expr {
 	return out
 }
 
+// flattenAnd joins an and inside an and into one, so that expressions that
+// mean the same print the same.
 func flattenAnd(terms []Expr) Expr {
 	var out andExpr
 	for _, t := range terms {
@@ -274,6 +287,7 @@ func flattenAnd(terms []Expr) Expr {
 
 type orExpr []Expr
 
+// Match is true if one of the terms matches.
 func (e orExpr) Match(h *Host) bool {
 	for _, t := range e {
 		if t.Match(h) {
@@ -288,6 +302,7 @@ func (e orExpr) prec() int      { return 1 }
 
 type andExpr []Expr
 
+// Match is true if all the terms match.
 func (e andExpr) Match(h *Host) bool {
 	for _, t := range e {
 		if !t.Match(h) {
@@ -309,6 +324,8 @@ func join(terms []Expr, sep string, prec int) string {
 	return strings.Join(parts, sep)
 }
 
+// paren writes an expression inside one of precedence prec, in parentheses if
+// it would be read otherwise without them.
 func paren(e Expr, prec int) string {
 	if e.prec() <= prec && e.prec() < 3 {
 		return "(" + e.String() + ")"
@@ -344,6 +361,7 @@ type literal struct {
 	b    bool
 }
 
+// String writes the literal as an expression has it.
 func (l literal) String() string {
 	switch l.kind {
 	case 's':
@@ -355,6 +373,9 @@ func (l literal) String() string {
 	}
 }
 
+// equals compares the literal with the value of a variable. Types are not
+// converted, but for integers and floats, which are both numbers: "1" is not
+// 1.
 func (l literal) equals(v any) bool {
 	switch x := v.(type) {
 	case string:
@@ -375,6 +396,8 @@ type varExpr struct {
 	values []literal
 }
 
+// Match compares the variable of a host. A host without the variable matches
+// != and nothing else.
 func (e varExpr) Match(h *Host) bool {
 	v, ok := h.Vars[e.name]
 	switch e.op {
@@ -395,6 +418,7 @@ func (e varExpr) Match(h *Host) bool {
 	}
 }
 
+// String writes the comparison as an expression has it.
 func (e varExpr) String() string {
 	switch e.op {
 	case "exists":
@@ -438,6 +462,7 @@ type token struct {
 	pos  int
 }
 
+// String is the token as an error names it.
 func (t token) String() string {
 	if t.kind == tEOF {
 		return "the end"
@@ -454,6 +479,9 @@ func (l *lexer) errorf(pos int, format string, args ...any) error {
 	return fmt.Errorf("selection: column %d: %s", pos+1, fmt.Sprintf(format, args...))
 }
 
+// next reads a token, skipping blanks. An atom, such as host:web*, goes to
+// the next blank or parenthesis, as patterns hold characters that are tokens
+// elsewhere, such as [.
 func (l *lexer) next() (token, error) {
 	for l.pos < len(l.src) && (l.src[l.pos] == ' ' || l.src[l.pos] == '\t' || l.src[l.pos] == '\n' || l.src[l.pos] == '\r') {
 		l.pos++
@@ -539,6 +567,8 @@ func (l *lexer) quoted(start int) (token, error) {
 	return token{kind: tString, text: b.String(), pos: start}, nil
 }
 
+// number reads a number that starts at start, with its sign, fraction and
+// exponent. One that a float cannot hold is an error.
 func (l *lexer) number(start int) (token, error) {
 	end := start + 1
 	for end < len(l.src) && strings.IndexByte("0123456789.eE+-", l.src[end]) >= 0 {

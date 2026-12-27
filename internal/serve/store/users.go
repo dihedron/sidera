@@ -27,6 +27,7 @@ const userColumns = `id, name, provider, must_change, disabled`
 
 var userName = regexp.MustCompile(`^[a-z0-9][a-z0-9._@-]{0,63}$`)
 
+// checkName refuses a name that a user or an object cannot have.
 func checkName(name string) error {
 	if !userName.MatchString(name) {
 		return fmt.Errorf("the name %q: want at most 64 of a-z, 0-9 and . _ @ -, starting with a letter or a digit", name)
@@ -120,6 +121,8 @@ func (s *Store) ResetPassword(ctx context.Context, account string, by Actor, use
 	return s.setPassword(ctx, account, by, user, password, "reset password", true)
 }
 
+// setPassword gives a local user a new password and ends all their sessions.
+// With must, they have to choose another one when they sign in.
 func (s *Store) setPassword(ctx context.Context, account string, by Actor, user int64, password, what string, must bool) error {
 	if err := checkNewPassword("", password); err != nil {
 		return err

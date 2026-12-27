@@ -97,6 +97,9 @@ func (b *Builder) AddJSON(raw []byte) error {
 	return nil
 }
 
+// access reads the way into a host. A password must be a reference to a
+// secret: one written in the file is refused, and the error does not repeat
+// it.
 func (r reach) access() (Access, error) {
 	a := Access{Jump: r.Jump}
 	for _, f := range []struct {
@@ -132,6 +135,9 @@ func secrets(vars map[string]any) error {
 	return nil
 }
 
+// refs replaces, at any depth of a variable, an object with the one key
+// secretKey by the reference that it holds. Another key next to it is
+// refused, as it would be lost.
 func refs(v any) (any, error) {
 	var err error
 	switch x := v.(type) {

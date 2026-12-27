@@ -53,6 +53,8 @@ func (s *Secret) MarshalJSON() ([]byte, error) {
 // Ref is the reference the secret was made from.
 func (s *Secret) Ref() secret.Ref { return s.ref }
 
+// Attr gives a course the reference of the secret. There is no way to its
+// value.
 func (s *Secret) Attr(name string) (starlark.Value, error) {
 	if name == "ref" {
 		return starlark.String(s.ref.String()), nil
@@ -88,6 +90,7 @@ func NewHost(h *fleet.Host) (*Host, error) {
 // Fleet returns the host it wraps.
 func (h *Host) Fleet() *fleet.Host { return h.h }
 
+// String writes the host as a call, with the user it was given by as_user.
 func (h *Host) String() string {
 	s := fmt.Sprintf("host(%q)", h.h.Name)
 	if h.as != "" {
@@ -99,6 +102,8 @@ func (h *Host) Type() string         { return "host" }
 func (h *Host) Freeze()              {}
 func (h *Host) Truth() starlark.Bool { return true }
 
+// Hash uses the name only: a host and the same host with as_user have the
+// same hash, and differ in the comparison.
 func (h *Host) Hash() (uint32, error) {
 	f := fnv.New32a()
 	_, _ = f.Write([]byte(h.h.Name)) // a hash does not fail
@@ -109,6 +114,9 @@ func (h *Host) AttrNames() []string {
 	return []string{"address", "as_user", "become", "groups", "jump", "name", "port", "runtime", "transport", "user", "vars"}
 }
 
+// Attr gives a course what the fleet says about the host, and as_user, which
+// is the same host with its operations run as another user. Passwords are not
+// among the attributes.
 func (h *Host) Attr(name string) (starlark.Value, error) {
 	switch name {
 	case "name":
@@ -161,6 +169,8 @@ func asUser(with func(user string) starlark.Value) *starlark.Builtin {
 	})
 }
 
+// CompareSameType says whether two values are the same host with the same
+// user. Hosts have no order.
 func (h *Host) CompareSameType(op syntax.Token, y starlark.Value, _ int) (bool, error) {
 	other := y.(*Host)
 	same := h.h == other.h && h.as == other.as
@@ -191,6 +201,7 @@ var (
 // is the same value wherever it appears.
 type hostCache map[*fleet.Host]*Host
 
+// get is the one Starlark value of a host, made at its first use.
 func (c hostCache) get(h *fleet.Host) (*Host, error) {
 	if v, ok := c[h]; ok {
 		return v, nil
@@ -203,6 +214,7 @@ func (c hostCache) get(h *fleet.Host) (*Host, error) {
 	return v, nil
 }
 
+// hostSet is the Starlark value of a set of hosts, in the order of the fleet.
 func (r *runtime) hostSet(s fleet.HostSet) (*HostSet, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -221,6 +233,7 @@ func (r *runtime) hostSet(s fleet.HostSet) (*HostSet, error) {
 // Set returns the fleet set.
 func (s *HostSet) Set() fleet.HostSet { return s.set }
 
+// String writes the set as the names of its hosts.
 func (s *HostSet) String() string {
 	names := make([]string, len(s.hosts))
 	for i, h := range s.hosts {
@@ -238,6 +251,8 @@ func (s *HostSet) Index(i int) starlark.Value { return s.hosts[i] }
 func (s *HostSet) Iterate() starlark.Iterator { return &hostIter{s: s} }
 func (s *HostSet) AttrNames() []string        { return []string{"as_user", "filter", "names"} }
 
+// Attr gives a course the methods of a set: names, filter and as_user, which
+// gives every host the user.
 func (s *HostSet) Attr(name string) (starlark.Value, error) {
 	switch name {
 	case "filter":
@@ -281,6 +296,7 @@ func (s *HostSet) filter(thr *starlark.Thread, b *starlark.Builtin, args starlar
 	return derive(s.set.Filter(func(h *fleet.Host) bool { return keep[h] }), s), nil
 }
 
+// Has is "host in hosts"; the user of the host does not matter.
 func (s *HostSet) Has(y starlark.Value) (bool, error) {
 	h, ok := y.(*Host)
 	if !ok {
@@ -289,6 +305,8 @@ func (s *HostSet) Has(y starlark.Value) (bool, error) {
 	return s.set.Contains(h.h), nil
 }
 
+// Binary is the union (|), the intersection (&) and the difference (-) of two
+// sets. A host that is in both keeps the user it has in the left one.
 func (s *HostSet) Binary(op syntax.Token, y starlark.Value, side starlark.Side) (starlark.Value, error) {
 	o, ok := y.(*HostSet)
 	if !ok {
@@ -336,6 +354,7 @@ type hostIter struct {
 	i int
 }
 
+// Next gives the hosts one after the other, as starlark.Iterator wants.
 func (it *hostIter) Next(p *starlark.Value) bool {
 	if it.i >= len(it.s.hosts) {
 		return false
@@ -387,6 +406,8 @@ func attrs(typ string, fields map[string]starlark.Value) *object {
 	return &object{typ: typ, fields: fields}
 }
 
+// String writes the object as a call with its fields, in the order of their
+// names.
 func (o *object) String() string {
 	var b strings.Builder
 	b.WriteString(o.typ + "(")
@@ -405,6 +426,7 @@ func (o *object) Truth() starlark.Bool                  { return true }
 func (o *object) Hash() (uint32, error)                 { return 0, fmt.Errorf("a %s cannot be hashed", o.typ) }
 func (o *object) Attr(n string) (starlark.Value, error) { return o.fields[n], nil }
 
+// AttrNames are the names of the fields, sorted.
 func (o *object) AttrNames() []string {
 	names := make([]string, 0, len(o.fields))
 	for n := range o.fields {
@@ -439,6 +461,8 @@ var (
 	_ starlark.Sequence = (*PerHost)(nil)
 )
 
+// newPerHost is what a course gets from a fan-out: the outcome of each host.
+// A host that was skipped has an error that says so.
 func newPerHost(f sched.Fanout, hosts *HostSet) *PerHost {
 	p := &PerHost{fan: f, hosts: hosts, outs: map[*fleet.Host]*object{}}
 	for _, o := range f.Outcomes() {
@@ -465,6 +489,7 @@ func (p *PerHost) Hash() (uint32, error)      { return 0, errors.New("a perhost 
 func (p *PerHost) Len() int                   { return p.fan.Len() }
 func (p *PerHost) Iterate() starlark.Iterator { return p.hosts.Iterate() }
 
+// Get is results[host]; the user of the host does not matter.
 func (p *PerHost) Get(k starlark.Value) (starlark.Value, bool, error) {
 	h, ok := k.(*Host)
 	if !ok {
@@ -481,6 +506,9 @@ func (p *PerHost) AttrNames() []string {
 	return []string{"all_ok", "any_changed", "changed", "failed", "items", "ok", "values"}
 }
 
+// Attr gives a course the questions it asks of a fan-out: which hosts are ok,
+// failed or changed, whether all are ok or any changed, and the values and
+// the outcomes in the order of the fleet.
 func (p *PerHost) Attr(name string) (starlark.Value, error) {
 	method := func(fn func() starlark.Value) starlark.Value {
 		return starlark.NewBuiltin(name, func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {

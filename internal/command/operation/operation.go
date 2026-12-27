@@ -124,6 +124,9 @@ func traits(o *lang.Operation) string {
 	return strings.Join(ts, ", ") + "\n"
 }
 
+// fields writes the table of the arguments or of the outputs of an operation,
+// with the default at the end of the description. Nothing when there are
+// none.
 func fields(b *strings.Builder, title string, fs []lang.Field) {
 	if len(fs) == 0 {
 		return

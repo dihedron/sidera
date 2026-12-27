@@ -86,6 +86,7 @@ func templateRender(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tup
 	return starlark.String(out), nil
 }
 
+// execute renders the template, up to MaxTemplateSize.
 func execute(t *template.Template, data map[string]any) (string, error) {
 	out := &capped{max: MaxTemplateSize}
 	if err := t.Execute(out, data); err != nil {
@@ -152,6 +153,7 @@ var templateFuncs = template.FuncMap{
 	"iniquote": iniQuote,
 }
 
+// anys is s as the list that templates work with.
 func anys(s []string) []any {
 	out := make([]any, len(s))
 	for i, e := range s {
@@ -177,6 +179,9 @@ func times(s string, n, per int) *big.Int {
 	return x.Add(x, big.NewInt(int64(len(s))))
 }
 
+// replaceText is the function replace of templates. As with the other
+// functions that can multiply their input, the size of the result is checked
+// before it is built.
 func replaceText(old, repl, s string) (string, error) {
 	if err := fits(times(s, strings.Count(s, old), len(repl)-len(old))); err != nil {
 		return "", err
@@ -184,6 +189,8 @@ func replaceText(old, repl, s string) (string, error) {
 	return strings.ReplaceAll(s, old, repl), nil
 }
 
+// joinText is the function join of templates: the values as text, with sep
+// between them.
 func joinText(sep string, list []any) (string, error) {
 	parts, size := make([]string, len(list)), 0
 	for i, v := range list {
@@ -201,6 +208,8 @@ func joinText(sep string, list []any) (string, error) {
 	return strings.Join(parts, sep), nil
 }
 
+// indentText is the function indent of templates: each line of s after n
+// spaces, the first and the empty ones too.
 func indentText(n int, s string) (string, error) {
 	if n < 0 {
 		return "", errors.New("a negative number of spaces")
@@ -212,6 +221,7 @@ func indentText(n int, s string) (string, error) {
 	return pad + strings.ReplaceAll(s, "\n", "\n"+pad), nil
 }
 
+// repeatText is the function repeat of templates: s, n times.
 func repeatText(n int, s string) (string, error) {
 	if n < 0 {
 		return "", errors.New("a negative number of times")
@@ -277,6 +287,8 @@ func iniQuote(v any) (string, error) {
 	return fitted(`"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`)
 }
 
+// toJSON writes v on one line, with <, > and & as they are: the text goes to
+// a configuration file, not to a web page.
 func toJSON(v any) (string, error) {
 	out := &capped{max: MaxTemplateSize}
 	enc := json.NewEncoder(out)
@@ -287,6 +299,8 @@ func toJSON(v any) (string, error) {
 	return strings.TrimSuffix(out.String(), "\n"), nil
 }
 
+// toYAML writes v as YAML, without the newline at the end, so that a template
+// can indent it.
 func toYAML(v any) (string, error) {
 	s, err := encodeYAML(normal(v), 2)
 	if err != nil {
@@ -310,6 +324,8 @@ func normal(v any) any {
 	return v
 }
 
+// isEmpty says whether v is none, zero, false, "" or a list or map without
+// members.
 func isEmpty(v any) bool {
 	if v == nil {
 		return true
@@ -343,6 +359,7 @@ func arith(op operator) func(a, b any) (int64, error) {
 	}
 }
 
+// divide is an operation that needs a second number other than zero.
 func divide(op operator) func(a, b any) (int64, error) {
 	return func(a, b any) (int64, error) {
 		if y, err := whole(b); err == nil && y.Sign() == 0 {
@@ -352,6 +369,7 @@ func divide(op operator) func(a, b any) (int64, error) {
 	}
 }
 
+// sum applies op to any count of numbers, beginning with start.
 func sum(op operator, start int64) func(vals ...any) (int64, error) {
 	return func(vals ...any) (int64, error) {
 		out := start
@@ -365,6 +383,7 @@ func sum(op operator, start int64) func(vals ...any) (int64, error) {
 	}
 }
 
+// whole is v as a whole number; a float is refused, not rounded.
 func whole(v any) (*big.Int, error) {
 	switch v := v.(type) {
 	case int:

@@ -120,6 +120,9 @@ func CheckPlugin(name, version, sidera string) error {
 
 var pluginName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,62}$`)
 
+// builtinRequires is requires(sidera, plugins, modules): the versions that a
+// module works with. It has to require something, and its arguments have
+// names, so that a line of it reads by itself.
 func builtinRequires(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var (
 		sidera           starlark.String
@@ -159,6 +162,8 @@ func hasKwarg(kwargs []starlark.Tuple, name string) bool {
 	return slices.ContainsFunc(kwargs, func(kv starlark.Tuple) bool { return kv[0] == starlark.String(name) })
 }
 
+// ranges reads a dict of names and version ranges; check refuses a name that
+// cannot be one.
 func ranges(d *starlark.Dict, check func(string) error) (map[string]semver.Range, error) {
 	out := map[string]semver.Range{}
 	if d == nil {

@@ -143,6 +143,8 @@ func (s *Store) AddProjectFleet(ctx context.Context, account string, by Actor, n
 	return s.addFleet(ctx, account, by, Administer, name, &project, &source)
 }
 
+// addFleet adds a fleet: one of the database if project and source are nil,
+// or else one that a file of the project describes.
 func (s *Store) addFleet(ctx context.Context, account string, by Actor, action Action, name string, project *int64, source *string) (id int64, err error) {
 	if err := checkName(name); err != nil {
 		return 0, err
@@ -178,6 +180,8 @@ func (s *Store) PutGroup(ctx context.Context, account string, by Actor, fleet in
 		ON CONFLICT (account, fleet_id, name) DO UPDATE SET spec = excluded.spec`)
 }
 
+// put adds a host or a group to a fleet, or replaces it; spec is its JSON,
+// and what says which of the two it is.
 func (s *Store) put(ctx context.Context, account string, by Actor, id int64, what string, spec []byte, statement string) error {
 	var named struct{ Name string }
 	if err := json.Unmarshal(spec, &named); err != nil {
@@ -235,6 +239,8 @@ type rower interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// fleetJSON is a fleet of the database in the form of a JSON fleet file,
+// ordered by name.
 func fleetJSON(ctx context.Context, q rower, account string, id int64) (raw []byte, err error) {
 	err = q.QueryRow(ctx, `SELECT jsonb_build_object(
 		'groups', (SELECT coalesce(jsonb_agg(g.spec ORDER BY g.name), '[]') FROM host_groups g WHERE g.account = $1 AND g.fleet_id = $2),
@@ -303,6 +309,7 @@ func (s *Store) Voyages(ctx context.Context, account string, by Actor) ([]Voyage
 	return visible(ctx, s, account, by, rows, err, Voyage.object)
 }
 
+// voyage reads a voyage, without asking who may see it.
 func voyage(ctx context.Context, q querier, account string, id int64) (Voyage, error) {
 	rows, err := q.Query(ctx, `SELECT `+voyageColumns+` FROM voyages WHERE account = $1 AND id = $2`, account, id)
 	if err != nil {

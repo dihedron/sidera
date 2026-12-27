@@ -354,6 +354,8 @@ func literalValue(e syntax.Expr) (starlark.Value, bool) {
 	return nil, false
 }
 
+// literalValues are the values of the expressions; false if one of them is
+// not a literal.
 func literalValues(es []syntax.Expr) ([]starlark.Value, bool) {
 	vs := make([]starlark.Value, len(es))
 	for i, x := range es {
@@ -487,6 +489,8 @@ func (c checker) secrets(f *syntax.File) []finding {
 	return fs
 }
 
+// isBuiltin says whether e is the builtin name, and not a variable of the
+// module that hides it.
 func isBuiltin(e syntax.Expr, name string) bool {
 	id, ok := e.(*syntax.Ident)
 	if !ok || id.Name != name {
@@ -570,12 +574,16 @@ func identIn(id *syntax.Ident, vars syntax.Expr) bool {
 	return ok && key(v) == key(id)
 }
 
+// body looks at the statements in order.
 func (a *futures) body(stmts []syntax.Stmt) {
 	for _, s := range stmts {
 		a.stmt(s)
 	}
 }
 
+// stmt looks at every expression of a statement, and tells expr what happens
+// to its value: the words end up in the message to the author. A nested
+// function is looked at on its own, and then joined to the one around it.
 func (a *futures) stmt(s syntax.Stmt) {
 	switch s := s.(type) {
 	case *syntax.AssignStmt:

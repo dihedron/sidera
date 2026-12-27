@@ -39,6 +39,10 @@ type deadline struct {
 	After          time.Duration
 }
 
+// encodeOutcome writes what an operation gave, for the database of runs: its
+// value, or its error with what the course can ask about it (the kind, the
+// deadline, whether the run stopped it). A value larger than maxRecord fails
+// the operation.
 func encodeOutcome(c Codec, v any, err error) ([]byte, error) {
 	var o outcome
 	if err != nil {
@@ -62,6 +66,9 @@ func encodeOutcome(c Codec, v any, err error) ([]byte, error) {
 	return json.Marshal(o)
 }
 
+// decodeOutcome reads what encodeOutcome wrote. stepErr is the error that the
+// operation had, which errors.Is and errors.As take as the first one; err
+// says that the record cannot be read.
 func decodeOutcome(c Codec, b []byte) (v any, stepErr, err error) {
 	var o outcome
 	if err := json.Unmarshal(b, &o); err != nil {

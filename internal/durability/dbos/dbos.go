@@ -83,6 +83,8 @@ type InFlight struct{ Task, Op, Host, Site string }
 // InFlightError stops a resume before it begins.
 type InFlightError struct{ Steps []InFlight }
 
+// Error lists the operations, with their host and the line that called them,
+// since a person must now find out what they did.
 func (e *InFlightError) Error() string {
 	var b strings.Builder
 	b.WriteString("the run stopped during operations that are not safe to repeat, and may have been done:")
@@ -187,6 +189,8 @@ func Resume(ctx context.Context, cfg Config, runID string, rerun bool) (*Store, 
 	return s, header, nil
 }
 
+// open connects to the store for one run. The ID cannot have a slash, which
+// divides it from the task in the names of the workflows.
 func open(ctx context.Context, cfg Config, runID string) (*Store, error) {
 	if runID == "" || strings.Contains(runID, "/") {
 		return nil, fmt.Errorf("invalid run ID %q", runID)
@@ -239,6 +243,8 @@ func connect(ctx context.Context, cfg Config, runID string) (*Store, error) {
 	return s, nil
 }
 
+// newContext starts DBOS on the pool, as a client that knows a single run: it
+// never takes up the work of another.
 func newContext(ctx context.Context, cfg Config, pool *pgxpool.Pool, runID string) (sdk.Context, error) {
 	ignoreEnv()
 	c, err := sdk.NewContext(ctx, sdk.Config{
@@ -271,6 +277,8 @@ func (s *Store) place(taskID string, position int, kind, name string) place {
 	return place{Run: s.runID, Task: taskID, Position: position, Kind: kind, Name: name}
 }
 
+// workflowID is the name of a task's workflow: the run for the main task, and
+// the run and the task for the others.
 func (s *Store) workflowID(taskID string) string {
 	if taskID == mainTask {
 		return s.runID
@@ -278,6 +286,7 @@ func (s *Store) workflowID(taskID string) string {
 	return s.runID + "/" + taskID
 }
 
+// task is what the store knows about the task id, made at its first use.
 func (s *Store) task(id string) *task {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -289,6 +298,7 @@ func (s *Store) task(id string) *task {
 	return t
 }
 
+// workflows are those of this run, with their input and without their output.
 func (s *Store) workflows() ([]sdk.WorkflowStatus, error) {
 	ws, err := sdk.ListWorkflows(s.root, sdk.WithFilterAppVersion(s.runID), sdk.WithFilterLoadInput(true), sdk.WithFilterLoadOutput(false))
 	if err != nil {
@@ -336,6 +346,11 @@ func (s *Store) load(rerun bool) (header []byte, err error) {
 	return header, nil
 }
 
+// loadTask reads the records of a task into t, in order. Each must open at
+// the place where it is found, so one that was changed, moved, added or taken
+// away is an error. An operation that is not safe to repeat has a record of
+// its start before that of its outcome; a start without an outcome was under
+// way when the run stopped, and is added to flight.
 func (s *Store) loadTask(t *task, workflowID string, flight *InFlightError) error {
 	rows, err := sdk.GetWorkflowSteps(s.root, workflowID, sdk.WithStepsLoadOutput(true))
 	if err != nil {
@@ -573,6 +588,8 @@ func (s *Store) State(key durability.StepKey) durability.StepState {
 	return durability.StepNew
 }
 
+// stepName is the name of a step in the store: the operation, and its host if
+// it has one.
 func stepName(st durability.StepSpec) string {
 	if st.Host == "" {
 		return st.Name
@@ -636,6 +653,10 @@ func (s *Store) Step(ctx context.Context, st durability.StepSpec, call func(cont
 	return v, err
 }
 
+// replay gives the recorded outcome of a step instead of running it. The
+// course must ask for the same step as it did then, or diverged makes the
+// error. DBOS counts the steps too, so it is taken past those of the record;
+// a task that had ended has no workflow to keep in step.
 func (s *Store) replay(t *task, st durability.StepSpec, name string, diverged func(string) error) (durability.Result, error) {
 	rec := t.steps[st.Key.Position]
 	if rec.name != name {
@@ -669,6 +690,8 @@ func (s *Store) Close() (err error) {
 	return err
 }
 
+// close ends the workflows, then DBOS, and only then the connection that
+// holds the lock of the run.
 func (s *Store) close() error {
 	s.stop()
 	s.wg.Wait()

@@ -19,6 +19,8 @@ type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
+// audit adds a line to the audit log, in the transaction of the change it is
+// about: neither is kept without the other.
 func audit(ctx context.Context, x execer, account string, by Actor, action, object, result string) error {
 	_, err := x.Exec(ctx, `INSERT INTO audit (account, actor, source, action, object, result) VALUES ($1, $2, $3, $4, $5, $6)`,
 		account, by.Name, by.Source, action, object, result)

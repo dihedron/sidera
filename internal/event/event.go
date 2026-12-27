@@ -158,6 +158,10 @@ func clean(r *redact.Redactor, attrs map[string]any) map[string]any {
 	return out
 }
 
+// value masks what is secret in an attribute of an event, at any depth: all
+// of it when the name of the key says that it is sensitive, and the known
+// secrets inside every string. A type that events do not have becomes text,
+// which is masked too, so that nothing passes unseen.
 func value(r *redact.Redactor, key string, v any) any {
 	if r.Sensitive(key) {
 		return redact.Mask

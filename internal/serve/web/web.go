@@ -65,6 +65,8 @@ func New(o Options) (http.Handler, error) {
 	return s.secure(s.routes()), nil
 }
 
+// routes are the pages. All but the static files and the way in and out need
+// a session, and all but the page to change it need a password of one's own.
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	static := http.FileServerFS(files)
@@ -144,6 +146,8 @@ func (s *server) secure(next http.Handler) http.Handler {
 	})
 }
 
+// loopback says whether the host of an address or of a request is this
+// machine.
 func loopback(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -164,6 +168,9 @@ type handler func(w http.ResponseWriter, r *http.Request, by *asker) error
 
 const themeCookie = "sidera_theme"
 
+// cookie is the name of the session's cookie. With the prefix __Host- a
+// browser takes it only over TLS and from this very host; without TLS, in
+// development, it would refuse it.
 func (s *server) cookie() string {
 	if s.Development {
 		return "sidera_session"
@@ -171,6 +178,7 @@ func (s *server) cookie() string {
 	return "__Host-sidera_session"
 }
 
+// setCookie gives the browser the token of the session; "" takes it away.
 func (s *server) setCookie(w http.ResponseWriter, token string) {
 	c := &http.Cookie{Name: s.cookie(), Value: token, Path: "/", HttpOnly: true, Secure: !s.Development, SameSite: http.SameSiteLaxMode} //nolint:gosec // development has no TLS, and listens on loopback only
 	if token == "" {
@@ -213,6 +221,7 @@ func (s *server) settled(h handler) handler {
 	}
 }
 
+// source is the address that a request comes from, without its port.
 func source(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -279,6 +288,8 @@ type view struct {
 	Data              any
 }
 
+// page writes a whole page, with the menu for the person who asked; by is nil
+// before the sign-in.
 func (s *server) page(w http.ResponseWriter, r *http.Request, by *asker, status int, name, title string, data any) {
 	v := view{Title: title, Path: r.URL.Path, Options: s.Options, Data: data}
 	if by != nil && !by.user.MustChange {
@@ -328,6 +339,7 @@ func functions(nonce, theme string) template.FuncMap {
 	}
 }
 
+// when is a time as the pages show it, always in UTC; "" for none.
 func when(t any) string {
 	switch t := t.(type) {
 	case time.Time:
@@ -340,6 +352,7 @@ func when(t any) string {
 	return ""
 }
 
+// badge is the CSS classes that give a state its colour.
 func badge(state string) string {
 	return "badge " + map[string]string{
 		store.Succeeded: "badge-success", store.Running: "badge-info", store.Interrupted: "badge-warning",
@@ -365,6 +378,8 @@ func visible(text string) string {
 	}, text)
 }
 
+// id is the number in the path of a request. One that is no number names
+// nothing, and is not found.
 func id(r *http.Request) (int64, error) {
 	n, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {

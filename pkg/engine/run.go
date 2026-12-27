@@ -152,6 +152,8 @@ func (p *Project) Run(ctx context.Context, spec Run) (*Result, error) {
 // NewRunID makes an ID for a run.
 func NewRunID() (string, error) { return event.NewRunID(time.Now()) }
 
+// defaults fills in the entry function and the directory of the logbooks
+// where the caller gave none.
 func (r *running) defaults() {
 	if r.spec.Entry == "" {
 		r.spec.Entry = lang.DefaultEntry
@@ -383,6 +385,9 @@ func snapshot(rec Logbook, red *redact.Redactor, inv *fleet.Fleet, params map[st
 	return nil
 }
 
+// redactValue is v without secrets: strings are redacted, and the value of a
+// key with a sensitive name is masked whole. A reference to a secret stays,
+// as it says where the secret is and not what it is.
 func redactValue(red *redact.Redactor, key string, v any) any {
 	if _, isRef := v.(secret.Ref); isRef {
 		return v
@@ -431,6 +436,7 @@ func embedded(deps []*debug.Module) string {
 	return ""
 }
 
+// version is the tag that this binary was built from, or "dev".
 func version() string {
 	if metadata.GitTag != "" {
 		return metadata.GitTag

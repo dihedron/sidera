@@ -44,6 +44,9 @@ func Idempotent(t testing.TB, p *sdk.Plugin, target Target, call string) {
 	}
 }
 
+// idempotent runs the call three times: a simulation, which must predict a
+// change and make none; an apply, which must change something; and another,
+// which must not.
 func idempotent(ctx context.Context, dir string, p *sdk.Plugin, target Target, call string) error {
 	changed, err := once(ctx, dir, p, target, call, "check")
 	switch {
@@ -114,6 +117,8 @@ type Shell struct{ Argv []string }
 
 var _ Target = Shell{}
 
+// target runs the scripts of the engine through the command of s, in place of
+// SSH.
 func (s Shell) target() *remote.Target {
 	return &remote.Target{Run: func(ctx context.Context, command string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 		argv := append(append([]string{}, s.Argv...), "sh", "-c", command)

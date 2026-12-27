@@ -143,6 +143,7 @@ type TargetOp[In, Out any] struct {
 	Fused          func(ctx Ctx, h Host, in In) (Plan[Out], error)
 }
 
+// build makes the operation that the provider serves.
 func (o TargetOp[In, Out]) build() (*operation, error) {
 	return build(&pluginv1.Operation{
 		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_TARGET,
@@ -163,6 +164,7 @@ type APIOp[S, In, Out any] struct {
 	Fused     func(ctx Ctx, session S, in In) (Plan[Out], error)
 }
 
+// build makes the operation that the provider serves.
 func (o APIOp[S, In, Out]) build() (*operation, error) {
 	return build(&pluginv1.Operation{
 		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_API, Effect: pluginv1.Effect(o.Effect), Claimed: o.Claimed, //nolint:gosec // the registry checks it
@@ -178,6 +180,8 @@ type LocalOp[In, Out any] struct {
 	Apply     func(ctx Ctx, in In, p Plan[Out]) (Out, error)
 }
 
+// build makes the operation that the provider serves. A local operation has
+// no target: its functions are wrapped to take an empty one.
 func (o LocalOp[In, Out]) build() (*operation, error) {
 	var (
 		check func(Ctx, struct{}, In) (Plan[Out], error)
@@ -201,6 +205,11 @@ type operation struct {
 	apply func(ctx Ctx, target any, req *pluginv1.CallRequest) (*pluginv1.CallResponse, error)
 }
 
+// build turns the typed functions of an operation into ones that take and
+// give messages. T is what the operation works on: a host, a connected
+// client, or nothing. It checks that the functions fit the effect that the
+// operation declares. Without a Check, the answer to a check is that there
+// will be a change.
 func build[T, In, Out any](desc *pluginv1.Operation, timeout time.Duration,
 	check func(Ctx, T, In) (Plan[Out], error),
 	apply func(Ctx, T, In, Plan[Out]) (Out, error),
@@ -313,6 +322,8 @@ type connector struct {
 	disconnect func(context.Context, any) error
 }
 
+// connector makes the connect operation of a namespace. Disconnect is
+// optional.
 func (e Endpoint[S, In]) connector() (*connector, error) {
 	if e.Connect == nil {
 		return nil, errors.New("no Connect")
@@ -344,6 +355,7 @@ type Settings[In any] func(ctx context.Context, in In) error
 
 func (Settings[In]) schema() (*pluginv1.Schema, error) { return schemaOf[In](false) }
 
+// configure reads the settings of the plugin into In and passes them on.
 func (f Settings[In]) configure(ctx context.Context, m *pluginv1.Map, secrets map[string][]byte) error {
 	in, err := decode[In](m, secrets)
 	if err != nil {
@@ -357,6 +369,7 @@ type FleetList[In any] func(ctx context.Context, in In) (*Fleet, error)
 
 func (FleetList[In]) schema() (*pluginv1.Schema, error) { return schemaOf[In](false) }
 
+// list reads the settings of the fleet source into In and passes them on.
 func (f FleetList[In]) list(ctx context.Context, m *pluginv1.Map, secrets map[string][]byte) (*Fleet, error) {
 	in, err := decode[In](m, secrets)
 	if err != nil {
@@ -471,6 +484,8 @@ func (c Ctx) Progress(msg string, fields ...string) {
 	c.emit(pluginv1.Level_LEVEL_PROGRESS, msg, fields)
 }
 
+// emit sends a log line to the engine; kv are names and values in turn, and a
+// name without a value is dropped.
 func (c Ctx) emit(l pluginv1.Level, msg string, kv []string) {
 	fields := map[string]string{}
 	for i := 0; i+1 < len(kv); i += 2 {

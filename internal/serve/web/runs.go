@@ -19,6 +19,7 @@ import (
 
 const perPage = 50
 
+// voyages is the first page: the voyages and the latest runs.
 func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *asker) error {
 	voyages, err := s.Store.Voyages(r.Context(), s.Account, by.Actor)
 	if err != nil {
@@ -32,6 +33,8 @@ func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *asker) erro
 	return nil
 }
 
+// newVoyage shows the form for a voyage, with the projects and the fleets
+// that the person can see.
 func (s *server) newVoyage(w http.ResponseWriter, r *http.Request, by *asker) error {
 	projects, err := s.Store.Projects(r.Context(), s.Account, by.Actor)
 	if err != nil {
@@ -45,6 +48,8 @@ func (s *server) newVoyage(w http.ResponseWriter, r *http.Request, by *asker) er
 	return nil
 }
 
+// addVoyage adds a voyage. The parameters it sets come one to a line, as
+// NAME=VALUE.
 func (s *server) addVoyage(w http.ResponseWriter, r *http.Request, by *asker) error {
 	project, err := number(r, "project")
 	if err != nil {
@@ -73,6 +78,8 @@ func (s *server) addVoyage(w http.ResponseWriter, r *http.Request, by *asker) er
 	return nil
 }
 
+// voyage shows a voyage and its runs, with the buttons for what the person
+// may do.
 func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err != nil {
@@ -98,6 +105,7 @@ func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error
 	return nil
 }
 
+// removeVoyage removes a voyage and goes back to the first page.
 func (s *server) removeVoyage(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err == nil {
@@ -164,6 +172,8 @@ func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) e
 	return nil
 }
 
+// ask queues a run with the parameters of the form, whose fields are named
+// p.NAME.
 func (s *server) ask(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err != nil {
@@ -182,6 +192,7 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, by *asker) error {
 	return s.start(w, r, by, n, r.PostFormValue("mode"), params)
 }
 
+// start queues a run and goes to its page.
 func (s *server) start(w http.ResponseWriter, r *http.Request, by *asker, voyage int64, mode string, params map[string]string) error {
 	run, err := s.Store.Ask(r.Context(), s.Account, by.Actor, voyage, mode, params)
 	if err != nil {
@@ -191,6 +202,8 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, by *asker, voyage
 	return nil
 }
 
+// runs shows a page of runs, the newest first; before is the last one of the
+// page above.
 func (s *server) runs(w http.ResponseWriter, r *http.Request, by *asker) error {
 	before, _ := strconv.ParseInt(r.FormValue("before"), 10, 64)
 	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, before, perPage)
@@ -212,6 +225,9 @@ type runView struct {
 	Ended   bool
 }
 
+// runOf is the run of the request, and whether the person may operate it. A
+// voyage that is gone, or that they cannot see, leaves them the run to look
+// at.
 func (s *server) runOf(r *http.Request, by *asker) (*runView, error) {
 	n, err := id(r)
 	if err != nil {
@@ -234,6 +250,7 @@ func (s *server) runOf(r *http.Request, by *asker) (*runView, error) {
 	return v, nil
 }
 
+// run shows a run.
 func (s *server) run(w http.ResponseWriter, r *http.Request, by *asker) error {
 	v, err := s.runOf(r, by)
 	if err == nil {
@@ -242,6 +259,7 @@ func (s *server) run(w http.ResponseWriter, r *http.Request, by *asker) error {
 	return err
 }
 
+// runState is the part of the page of a run that changes while it runs.
 func (s *server) runState(w http.ResponseWriter, r *http.Request, by *asker) error {
 	v, err := s.runOf(r, by)
 	if err == nil {
@@ -250,6 +268,7 @@ func (s *server) runState(w http.ResponseWriter, r *http.Request, by *asker) err
 	return err
 }
 
+// cancel asks for the end of a run, and shows its state.
 func (s *server) cancel(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err == nil {
@@ -261,6 +280,8 @@ func (s *server) cancel(w http.ResponseWriter, r *http.Request, by *asker) error
 	return s.runState(w, r, by)
 }
 
+// resume queues an interrupted run again. With rerun, the person says that
+// the operations that were under way may be done a second time.
 func (s *server) resume(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err == nil {
