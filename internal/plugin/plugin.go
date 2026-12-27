@@ -265,6 +265,7 @@ func (s *Set) List(ctx context.Context, b *fleet.Builder, name string) error {
 	}
 	r, err := pluginv1.NewFleetSourceClient(p.conn).List(ctx, &pluginv1.ListRequest{Config: settings, Secrets: secrets})
 	if err != nil {
+		settle(ctx, err)
 		return rpc(err)
 	}
 	for _, g := range r.GetGroups() {
@@ -506,6 +507,7 @@ func (p *Plugin) describe(ctx context.Context) error {
 	defer cancel()
 	var err error
 	p.manifest, err = p.client.GetManifest(ctx, &pluginv1.GetManifestRequest{})
+	settle(ctx, err)
 	return rpc(err)
 }
 
@@ -546,6 +548,7 @@ func (p *Plugin) sendSettings(ctx context.Context, o Options) error {
 		return err
 	}
 	_, err = p.client.Configure(ctx, &pluginv1.ConfigureRequest{RunId: o.RunID, CallbackId: p.callback, Config: settings, Secrets: secrets})
+	settle(ctx, err)
 	return rpc(err)
 }
 
