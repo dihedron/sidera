@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dihedron/sidera/internal/durability"
 	"github.com/dihedron/sidera/internal/fleet"
 )
 
@@ -176,13 +177,20 @@ func (in *interp) check(set fleet.HostSet, f Fanout) {
 
 func runGenerated(t *testing.T, seed uint64, strict bool) (*recorder, *interp) {
 	t.Helper()
+	rec := &recorder{}
+	in, _ := runOn(t, seed, strict, rec)
+	return rec, in
+}
+
+// runOn runs the program of seed on a store.
+func runOn(t *testing.T, seed uint64, strict bool, d durability.Durability) (*interp, error) {
+	t.Helper()
 	const nhosts, forks = 6, 3
 	hs := hosts(t, nhosts)
 	seq := 0
 	prog := gen(rand.New(rand.NewPCG(seed, 1)), 3, nhosts, &seq)
 	jr := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), seed)) //nolint:gosec // jitter only
 	var jmu sync.Mutex
-	rec := &recorder{}
 	in := &interp{
 		all:    hs.Hosts(),
 		c:      &checker{forks: forks, onHost: map[string]int{}},
@@ -194,14 +202,21 @@ func runGenerated(t *testing.T, seed uint64, strict bool) (*recorder, *interp) {
 			return time.Duration(jr.IntN(300)) * time.Microsecond
 		},
 	}
-	_, _ = run(t, Options{Forks: forks, Durability: rec}, func(ctx context.Context, tk *Task) (any, error) {
+	_, err := run(t, Options{Forks: forks, Durability: d}, func(ctx context.Context, tk *Task) (any, error) {
 		return nil, in.run(ctx, tk, nil, prog)
 	})
 	c := in.c
 	if c.worst > forks || c.clashes > 0 || c.badOrd > 0 {
 		t.Fatalf("seed %d: peak ops %d (forks %d), host lock clashes %d, fan-outs out of order %d", seed, c.worst, forks, c.clashes, c.badOrd)
 	}
-	return rec, in
+	return in, err
+}
+
+func (in *interp) outcomes() []string {
+	var trace []string
+	in.trace.Range(func(k, v any) bool { trace = append(trace, k.(string)+"="+v.(string)); return true })
+	slices.Sort(trace)
+	return trace
 }
 
 func snapshot(rec *recorder, in *interp) string {
@@ -209,10 +224,7 @@ func snapshot(rec *recorder, in *interp) string {
 	steps := slices.Clone(rec.steps)
 	slices.Sort(tasks)
 	slices.Sort(steps)
-	var trace []string
-	in.trace.Range(func(k, v any) bool { trace = append(trace, k.(string)+"="+v.(string)); return true })
-	slices.Sort(trace)
-	return fmt.Sprint(tasks, steps, trace)
+	return fmt.Sprint(tasks, steps, in.outcomes())
 }
 
 // TestStressDeterministic runs generated programs twice under random timing:

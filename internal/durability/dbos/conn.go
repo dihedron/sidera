@@ -1,0 +1,135 @@
+package dbos
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// errURL never quotes the URL: it may hold a password.
+var errURL = errors.New("state.url: want postgres://USER@HOST/DATABASE?sslmode=verify-full, or a Unix socket: postgres:///DATABASE?host=/DIRECTORY")
+
+// poolConfig reads state.url. The password comes from state.password only,
+// and a connection over the network is verified in full.
+func poolConfig(raw, password string) (*pgxpool.Config, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" {
+		return nil, errURL
+	}
+	if _, has := u.User.Password(); has || u.Query().Has("password") {
+		return nil, errors.New("state.url holds a password: give it as state.password, a secret reference")
+	}
+	cfg, err := pgxpool.ParseConfig(raw)
+	if err != nil {
+		return nil, errURL
+	}
+	cc := cfg.ConnConfig
+	type target struct {
+		host     string
+		verified bool
+	}
+	targets := []target{{cc.Host, cc.TLSConfig != nil && !cc.TLSConfig.InsecureSkipVerify && cc.TLSConfig.ServerName != ""}}
+	for _, f := range cc.Fallbacks {
+		targets = append(targets, target{f.Host, f.TLSConfig != nil && !f.TLSConfig.InsecureSkipVerify && f.TLSConfig.ServerName != ""})
+	}
+	for _, t := range targets {
+		if network, _ := pgconn.NetworkAddress(t.host, 0); !t.verified && network != "unix" {
+			return nil, errors.New("state.url: want sslmode=verify-full, or a Unix socket: the connection carries the run's records and the password")
+		}
+	}
+	if password != "" {
+		cc.Password = password
+	}
+	return cfg, nil
+}
+
+// lockKey is the advisory lock of a run.
+func lockKey(runID string) int64 {
+	sum := sha256.Sum256([]byte("sidera run " + runID))
+	return int64(binary.BigEndian.Uint64(sum[:8])) //nolint:gosec // any 64 bits will do
+}
+
+// ErrBusy is returned for a run that another controller works on.
+var ErrBusy = errors.New("another controller works on this run")
+
+// lock takes the run's advisory lock on a connection of its own, which holds
+// it until it closes.
+func lock(ctx context.Context, cfg *pgx.ConnConfig, runID string) (*pgx.Conn, error) {
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("state: %w", err)
+	}
+	var got bool
+	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", lockKey(runID)).Scan(&got); err != nil {
+		_ = conn.Close(ctx)
+		return nil, fmt.Errorf("state: lock run %s: %w", runID, err)
+	}
+	if !got {
+		_ = conn.Close(ctx)
+		return nil, fmt.Errorf("run %s: %w", runID, ErrBusy)
+	}
+	return conn, nil
+}
+
+// migrating waits for its turn to make or upgrade the tables, which two
+// controllers must not do at once.
+func migrating(ctx context.Context, conn *pgx.Conn) (done func(), err error) {
+	key := lockKey("/migrate") // no run has a slash in its ID
+	// asked again and again, not waited for: DBOS makes indexes concurrently,
+	// and those wait for every statement that is running
+	for got := false; !got; {
+		if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", key).Scan(&got); err != nil {
+			return nil, fmt.Errorf("state: %w", err)
+		}
+		if got {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	// a connection that breaks here has lost both locks, which watch finds
+	return func() { _, _ = conn.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", key) }, nil
+}
+
+// watch reports the loss of the connection that holds the lock.
+func watch(ctx context.Context, conn *pgx.Conn, every time.Duration, lost func(error)) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		ping, cancel := context.WithTimeout(ctx, 2*every)
+		err := conn.Ping(ping)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			lost(fmt.Errorf("lost the lock on the run: %w", err))
+			return
+		}
+	}
+}
+
+// ignoreEnv removes DBOS's own variables: they would override the version and
+// the executor a run depends on, or send data to DBOS's cloud.
+func ignoreEnv() {
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "DBOS_") {
+			_ = os.Unsetenv(name)
+		}
+	}
+}

@@ -40,6 +40,12 @@
 | `internal/durability`
 | Package durability is the one interface through which the scheduler and the operation layer reach durable execution (spec §12).
 
+| `internal/durability/dbos`
+| Package dbos records runs in PostgreSQL with DBOS Transact, so that a run that stopped can go on (.specs/sidera-durability.md).
+
+| `internal/durability/durabilitytest`
+| Package durabilitytest has a Durability that records in memory, for tests of what a resumed run does.
+
 | `internal/event`
 | Package event is the engine's event stream (spec §11): every run produces one ordered sequence of structured events, and terminal output, CI logs, run records and telemetry are all renderings of it.
 

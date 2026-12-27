@@ -2,6 +2,7 @@ package lang
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -13,6 +14,7 @@ import (
 
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/sched"
@@ -34,11 +36,7 @@ const (
 )
 
 // OpError is a failed operation.
-type OpError struct {
-	Kind, Host, Op, Message string
-}
-
-func (e *OpError) Error() string { return e.Message }
+type OpError = sched.OpError
 
 // options are the engine's own arguments of a call (spec §6).
 type options struct {
@@ -194,16 +192,29 @@ func (o *Operation) call(thr *starlark.Thread, _ *starlark.Builtin, args starlar
 			return nil, err
 		}
 	}
-	v, err := tk.Op(ctx, sched.Call{Host: scope.Host, Op: o.Name(), Shared: o.Desc.GetHostConcurrent(), Timeout: opt.timeout}, func(ctx context.Context) (any, error) {
-		return o.step(ctx, r, scope, host, ep, in, opt.name, rp, mod)
+	ev := opEvents{o: o, r: r, task: scope.TaskID, host: host, ep: ep, label: opt.name}
+	if ev.args, err = FromStarlark(in, MaskSecrets); err != nil {
+		return nil, fmt.Errorf("%s%w", o.Name(), prefixed(err))
+	}
+	ran := false
+	v, err := tk.Op(ctx, sched.Call{
+		Host: scope.Host, Op: o.Name(), Shared: o.Desc.GetHostConcurrent(), Timeout: opt.timeout,
+		Site: callSite(thr), Once: !o.Desc.GetIdempotent(), Codec: answerCodec{o, r},
+	}, func(ctx context.Context) (any, error) {
+		ran = true
+		return o.step(ctx, r, scope, ev, in, rp, mod)
 	})
 	if r.testing() {
 		r.record(o.Name(), callValue(host, ep, in, opt))
 	}
+	a, _ := v.(*answer)
+	if !ran && (err == nil || !errors.Is(err, sched.ErrStopped)) {
+		ev.replayed(a, err)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return v.(starlark.Value), nil
+	return a.value(o, host), nil
 }
 
 // answer is what an operation did.
@@ -211,6 +222,7 @@ type answer struct {
 	changed bool
 	diff    string
 	out     *Record
+	took    time.Duration
 	// check mode: a call that was not sent, why, and the Unknowns it got
 	skipped bool
 	reason  string   // would_run, inputs_unknown, host_unknown, preflight
@@ -218,54 +230,59 @@ type answer struct {
 	origins []string
 }
 
-// step runs the operation between its two events.
-func (o *Operation) step(ctx context.Context, r *runtime, scope Scope, host *Host, ep *Endpoint, in *Record, label string, rp *reply, mod string) (starlark.Value, error) {
-	hostName, hostValue := "-", starlark.Value(starlark.None)
+// value is the Result of spec §4.
+func (a *answer) value(o *Operation, host *Host) starlark.Value {
+	hostValue := starlark.Value(starlark.None)
 	if host != nil {
-		hostName, hostValue = host.h.Name, host
+		hostValue = host
 	}
-	args, err := FromStarlark(in, MaskSecrets)
-	if err != nil {
-		return nil, fmt.Errorf("%s%w", o.Name(), prefixed(err))
+	return attrs(resultType, map[string]starlark.Value{
+		"ok":       starlark.True,
+		"changed":  starlark.Bool(a.changed),
+		"skipped":  starlark.Bool(a.skipped),
+		"out":      a.out,
+		"diff":     starlark.String(a.diff),
+		"error":    starlark.None,
+		"duration": starlark.String(a.took.Round(time.Millisecond).String()),
+		"host":     hostValue,
+		"op":       starlark.String(o.Name()),
+	})
+}
+
+// opEvents are the events of one call.
+type opEvents struct {
+	o     *Operation
+	r     *runtime
+	task  string
+	host  *Host
+	ep    *Endpoint
+	label string
+	args  any
+}
+
+func (e opEvents) hostName() string {
+	if e.host == nil {
+		return "-"
 	}
-	args = r.describe(args)
-	attrsOf := func(more map[string]any) map[string]any {
-		m := map[string]any{"op": o.Name(), "host": hostName, "plugin": o.Plugin}
-		if label != "" {
-			m["name"] = label
-		}
-		if ep != nil {
-			m["endpoint"] = ep.name
-		}
-		for k, v := range more {
-			m[k] = v
-		}
-		return m
+	return e.host.h.Name
+}
+
+func (e opEvents) emit(typ event.Type, m map[string]any) {
+	m["op"], m["host"], m["plugin"] = e.o.Name(), e.hostName(), e.o.Plugin
+	if e.label != "" {
+		m["name"] = e.label
 	}
-	r.emit(scope.TaskID, event.OpStart, attrsOf(map[string]any{"args": args}))
-	start := time.Now()
-	a, err := o.run(ctx, r, scope, ep, in, rp, mod)
-	took := time.Since(start)
-	end := map[string]any{"ok": err == nil, "duration_ms": took.Milliseconds()}
-	if err != nil {
-		kind := "error"
-		var oe *OpError
-		if errors.As(err, &oe) {
-			oe.Host = strings.TrimPrefix(hostName, "-")
-			oe.Op = o.Name()
-			kind = oe.Kind
-		}
-		switch {
-		case errors.Is(ctx.Err(), context.DeadlineExceeded):
-			kind, end["state_unknown"] = "timeout", true
-		case ctx.Err() != nil:
-			kind, end["state_unknown"] = "cancelled", true
-		}
-		end["error"], end["error_kind"] = err.Error(), kind
-		r.emit(scope.TaskID, event.OpEnd, attrsOf(end))
-		return nil, err
+	if e.ep != nil {
+		m["endpoint"] = e.ep.name
 	}
-	end["changed"], end["skipped"] = a.changed, a.skipped
+	e.r.emit(e.task, typ, m)
+}
+
+func (e opEvents) start() { e.emit(event.OpStart, map[string]any{"args": e.r.describe(e.args)}) }
+
+// ok is the op.end of an answer.
+func (e opEvents) ok(a *answer) map[string]any {
+	end := map[string]any{"ok": true, "duration_ms": a.took.Milliseconds(), "changed": a.changed, "skipped": a.skipped}
 	if a.reason != "" {
 		end["reason"] = a.reason
 	}
@@ -278,23 +295,124 @@ func (o *Operation) step(ctx context.Context, r *runtime, scope Scope, host *Hos
 	if a.diff != "" {
 		end["diff"] = a.diff
 	}
-	if end["out"], err = FromStarlark(a.out, MaskSecrets); err != nil {
-		end["out"] = r.describeText(a.out.String())
+	out, err := FromStarlark(a.out, MaskSecrets)
+	if err != nil {
+		end["out"] = e.r.describeText(a.out.String())
 	} else {
-		end["out"] = r.describe(end["out"])
+		end["out"] = e.r.describe(out)
 	}
-	r.emit(scope.TaskID, event.OpEnd, attrsOf(end))
-	return attrs(resultType, map[string]starlark.Value{
-		"ok":       starlark.True,
-		"changed":  starlark.Bool(a.changed),
-		"skipped":  starlark.Bool(a.skipped),
-		"out":      a.out,
-		"diff":     starlark.String(a.diff),
-		"error":    starlark.None,
-		"duration": starlark.String(took.Round(time.Millisecond).String()),
-		"host":     hostValue,
-		"op":       starlark.String(o.Name()),
-	}), nil
+	return end
+}
+
+// replayed reports a call whose recorded outcome a resumed run used again.
+func (e opEvents) replayed(a *answer, err error) {
+	var end map[string]any
+	if err != nil {
+		var kind string
+		var te *sched.TimeoutError
+		var oe *OpError
+		switch {
+		case errors.As(err, &te):
+			kind = te.Kind()
+		case errors.As(err, &oe):
+			kind = oe.Kind
+		default:
+			return // the call never ran, now or then
+		}
+		end = map[string]any{"ok": false, "error": err.Error(), "error_kind": kind}
+	} else {
+		end = e.ok(a)
+	}
+	end["replayed"] = true
+	e.start()
+	e.emit(event.OpEnd, end)
+}
+
+// step runs the operation between its two events.
+func (o *Operation) step(ctx context.Context, r *runtime, scope Scope, ev opEvents, in *Record, rp *reply, mod string) (*answer, error) {
+	ev.start()
+	start := time.Now()
+	a, err := o.run(ctx, r, scope, ev.ep, in, rp, mod)
+	took := time.Since(start)
+	if err != nil {
+		end := map[string]any{"ok": false, "duration_ms": took.Milliseconds()}
+		kind := "error"
+		var oe *OpError
+		if errors.As(err, &oe) {
+			oe.Host = strings.TrimPrefix(ev.hostName(), "-")
+			oe.Op = o.Name()
+			kind = oe.Kind
+		}
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			kind, end["state_unknown"] = "timeout", true
+		case ctx.Err() != nil:
+			kind, end["state_unknown"] = "cancelled", true
+		}
+		end["error"], end["error_kind"] = err.Error(), kind
+		ev.emit(event.OpEnd, end)
+		return nil, err
+	}
+	a.took = took
+	ev.emit(event.OpEnd, ev.ok(a))
+	return a, nil
+}
+
+// answerCodec records the answers of an operation. Secrets are recorded too:
+// a store seals what it keeps.
+type answerCodec struct {
+	o *Operation
+	r *runtime
+}
+
+type answerRecord struct {
+	Changed bool              `json:"changed,omitempty"`
+	Diff    string            `json:"diff,omitempty"`
+	Took    time.Duration     `json:"took,omitempty"`
+	Out     []byte            `json:"out,omitempty"` // a pluginv1.Map
+	Secrets map[string][]byte `json:"secrets,omitempty"`
+}
+
+func (c answerCodec) Encode(v any) ([]byte, error) {
+	a := v.(*answer)
+	refs := map[string]*Secret{}
+	m, err := wireRecord(a.out, "", refs)
+	if err != nil {
+		return nil, err
+	}
+	rec := answerRecord{Changed: a.changed, Diff: a.diff, Took: a.took}
+	if len(refs) > 0 {
+		rec.Secrets = make(map[string][]byte, len(refs))
+	}
+	for at, s := range refs {
+		if s.value == nil {
+			return nil, fmt.Errorf("%s: a secret without its value", at)
+		}
+		rec.Secrets[at] = s.value
+	}
+	if rec.Out, err = proto.Marshal(m); err != nil {
+		return nil, err
+	}
+	return json.Marshal(rec)
+}
+
+func (c answerCodec) Decode(b []byte) (any, error) {
+	var rec answerRecord
+	if err := json.Unmarshal(b, &rec); err != nil {
+		return nil, err
+	}
+	var m pluginv1.Map
+	if err := proto.Unmarshal(rec.Out, &m); err != nil {
+		return nil, err
+	}
+	for _, v := range rec.Secrets {
+		c.r.hide(v)
+	}
+	out, err := unwireRecord(c.o.out, &m, rec.Secrets)
+	if err != nil {
+		return nil, err
+	}
+	return &answer{changed: rec.Changed, diff: rec.Diff, took: rec.Took, out: out}, nil
 }
 
 // run is the lifecycle of spec §6: resolve the secrets, check, apply if a

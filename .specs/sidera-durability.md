@@ -41,12 +41,19 @@ The third mapping is the design.
 | A run | Workflow `RUN_ID` |
 | A `parallel`, `serial` or `spawn` body | Top-level workflow `RUN_ID/TASK_ID`, started from the root context, never from the workflow of the task above |
 | An operation call | Step of its task's workflow. Calls within a task are sequential, so their numbers do not change |
+| `wait_for`, the pauses of `retry` and `serial`, a `spawn` | Steps too: a resumed run does not wait again, and does not look for a host that is gone since |
+| The end of a fan-out, or of a batch | Step of the task above: how each host ended (ok, failed, cancelled or skipped) |
+| The end of a task | The last step of its workflow |
 | Resolving a secret, asking for a masked parameter | Not recorded: done again on resume |
 | Application version and executor ID | The run ID, so that a process only ever picks up its own run |
 
-On resume, DBOS may start a recorded task before the course has reached it. Such a task waits until the course supplies its body.
+DBOS keeps the records and finds the workflows that did not end; it does not run the course. **A resumed run executes the course again from its start**, and each step that is recorded returns its outcome instead of being made. The values that tasks return are therefore not recorded: they are computed again. The function of a workflow lends its context to the task and waits until the task is over, so it does not matter that DBOS may start it before the course gets there.
 
-The `Durability` interface stays as it is. `internal/durability/dbos` is the only package that imports DBOS.
+A failure policy stops tasks at a moment that depends on timing, and a replay has another timing. So once a fan-out has ended, a replay starts the hosts that were started, stops none, and gives each the recorded end. A task that had ended does no step it did not record: it is stopped there.
+
+An interruption is treated as a crash: the workflows are left unfinished, and an operation that the interruption cut short is not recorded.
+
+The `Durability` interface has the name, host and call site of a step, `Begin` for the intent of section 4.3, and `State`, which tells what is recorded of a step. `internal/durability/dbos` is the only package that imports DBOS.
 
 ### 4.2 What is recorded
 
@@ -58,13 +65,13 @@ A result larger than 1 MiB once sealed fails the operation with `too_large`, and
 
 ### 4.3 The operation in flight
 
-DBOS records a step when it ends, not when it starts. For an operation that is not idempotent, sidera first records an *intent*, a step of its own. On resume:
+DBOS records a step when it ends, not when it starts. For an operation that is not idempotent, sidera first records an *intent*, a step of its own, when the operation has the host's lock and is about to act. On resume:
 
 | Recorded | What happens |
 | --- | --- |
 | The result | It is returned; the host is not touched |
 | Nothing | The operation runs |
-| The intent, no result | It may have run. Resume stops before it, naming the host, the operation and the call site. `--rerun-inflight` runs it again |
+| The intent, no result | It may have run. Resume refuses to start, naming the host, the operation and the call site of each. `--rerun-inflight` runs them again |
 
 An idempotent operation has no intent, and runs again: it looks before it changes.
 
@@ -72,7 +79,7 @@ A file made by `file.tempdir` is gone when a run is interrupted in an orderly wa
 
 ### 4.4 One controller for a run
 
-A controller holds a PostgreSQL advisory lock on the run for as long as it works on it. A second `resume` is refused and says so. A controller that loses the connection which holds the lock starts no further operation, and ends as interrupted. The leases on the hosts stay the second guard; a lease held under the same run ID counts as the run's own.
+A controller holds a PostgreSQL advisory lock on the run for as long as it works on it, on a connection of its own. A pooler that hands a connection to several clients in turn (PgBouncer in transaction mode) breaks this: connect to PostgreSQL itself. A second lock lets one controller at a time make or upgrade the tables. A second `resume` is refused and says so. A controller that loses the connection which holds the lock starts no further operation, and ends as interrupted. The leases on the hosts stay the second guard; a lease held under the same run ID counts as the run's own.
 
 If the database cannot be reached when an operation ends, sidera tries for one minute, then ends as interrupted. That operation is then one in flight.
 
@@ -107,9 +114,11 @@ sidera logbook discard RUN_ID         # removes what the database holds of a run
 
 ## 7. Tests
 
-- The scheduler's and the language's tests run against both implementations; PostgreSQL runs in a container.
-- **Crash at every step:** a course with a fan-out, a `spawn`, a `trap` and a failing host is killed after each operation in turn, and resumed. The result and the state of the hosts equal those of a run without a crash, and each operation that ended ran once.
-- The same with two controllers resuming at once, with the database restarted during a run, and with a failover of a Patroni cluster of the library.
+- PostgreSQL runs in a container, reached through its Unix socket.
+- **Random programs**, with failure policies that stop tasks at any moment, are stopped every few steps and resumed, against a store in memory. Each ends as recorded, and a replay does nothing again.
+- A course with every type of output, a secret, a retry and a caught failure is stopped after each step and resumed.
+- **Crash at every operation:** the process of a run with a fan-out, a `spawn` and a failing host is killed before and after each operation in turn, and resumed by another process. The result equals that of a run without a crash.
+- Two controllers for a run, a lock that is lost, a database that stops answering; on the lab, a failover of a Patroni cluster of the library.
 - Tampering: each byte of a stored result changed, results swapped between tasks and between runs. A fuzz target for the decoder.
 - Lab: the kill-and-resume runs against real hosts; then an overnight chaos run.
 - Cost, measured: the time per operation and the size of the binary. The probe suggests a few milliseconds and about 3 MB more than a plain PostgreSQL driver.

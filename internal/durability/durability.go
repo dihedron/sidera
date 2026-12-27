@@ -7,6 +7,7 @@ package durability
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -36,13 +37,52 @@ type StepKey struct {
 
 func (k StepKey) String() string { return fmt.Sprintf("%s:%d", k.TaskID, k.Position) }
 
-// Durability runs a run, its tasks and their operation calls. An
-// implementation that keeps state returns recorded results on replay instead
-// of calling the function.
+// StepSpec is a step: something a task does once, whose outcome a store may
+// record.
+type StepSpec struct {
+	Key StepKey
+	// Name says what the step does; Host is the target's name, if any, and
+	// Site the place in the course. A store shows them.
+	Name, Host, Site string
+	// Encode turns the outcome of a step into bytes; Decode turns them back
+	// into the result and the step's own error. Its last error says that the
+	// bytes are no outcome.
+	Encode func(Result, error) ([]byte, error)
+	Decode func([]byte) (r Result, stepErr, err error)
+}
+
+// StepState is what a store knows of a step.
+type StepState int
+
+// The states of a step.
+const (
+	// StepNew: nothing is recorded; Step calls its function.
+	StepNew StepState = iota
+	// StepRecorded: Step returns the recorded outcome and calls nothing.
+	StepRecorded
+	// StepBeyond: the task ended before it; Step returns ErrEnded.
+	StepBeyond
+)
+
+// ErrEnded is what Step returns, on replay, for a step that a task never got
+// to: the task ended before it, because a failure policy stopped it.
+var ErrEnded = errors.New("the task ended before this step")
+
+// Durability runs a run, its tasks and their steps. An implementation that
+// keeps state returns recorded outcomes on replay instead of calling the
+// function.
 type Durability interface {
+	// Run calls main with a context that ends with ctx, or earlier if the
+	// store is lost: nothing a cancelled run does is recorded.
 	Run(ctx context.Context, run RunSpec, main func(context.Context) (Value, error)) (Value, error)
 	Task(ctx context.Context, taskID string, body func(context.Context) (Value, error)) (Value, error)
-	Step(ctx context.Context, key StepKey, call func(context.Context) (Result, error)) (Result, error)
+	Step(ctx context.Context, step StepSpec, call func(context.Context) (Result, error)) (Result, error)
+	// Begin is called within the call of a step that must not run twice, right
+	// before it acts: a store records it, so that a step cut short is found
+	// when the run is resumed. After an error, the step must not act.
+	Begin(step StepSpec) error
+	// State tells what is recorded of a step, before it is made.
+	State(key StepKey) StepState
 	// Name is the tier, as the run header and run.start name it.
 	Name() string
 }
@@ -62,9 +102,15 @@ func (Direct) Task(ctx context.Context, _ string, body func(context.Context) (Va
 }
 
 // Step calls call.
-func (Direct) Step(ctx context.Context, _ StepKey, call func(context.Context) (Result, error)) (Result, error) {
+func (Direct) Step(ctx context.Context, _ StepSpec, call func(context.Context) (Result, error)) (Result, error) {
 	return call(ctx)
 }
+
+// Begin does nothing.
+func (Direct) Begin(StepSpec) error { return nil }
+
+// State is always StepNew.
+func (Direct) State(StepKey) StepState { return StepNew }
 
 // Name is "none".
 func (Direct) Name() string { return "none" }

@@ -443,12 +443,16 @@ func (r *recorder) Task(ctx context.Context, id string, body func(context.Contex
 	return body(ctx)
 }
 
-func (r *recorder) Step(ctx context.Context, key durability.StepKey, call func(context.Context) (durability.Result, error)) (durability.Result, error) {
+func (r *recorder) Step(ctx context.Context, s durability.StepSpec, call func(context.Context) (durability.Result, error)) (durability.Result, error) {
 	r.mu.Lock()
-	r.steps = append(r.steps, key.String())
+	r.steps = append(r.steps, s.Key.String())
 	r.mu.Unlock()
 	return call(ctx)
 }
+
+func (r *recorder) Begin(durability.StepSpec) error { return nil }
+
+func (r *recorder) State(durability.StepKey) durability.StepState { return durability.StepNew }
 
 func (r *recorder) Name() string { return "recorder" }
 
@@ -486,7 +490,7 @@ func TestDurabilityCalls(t *testing.T) {
 	slices.Sort(rec.steps)
 	if got := fmt.Sprint(rec.runs, rec.tasks, rec.steps); got != "[r] "+
 		"[main/parallel@p:1/h00 main/parallel@p:1/h01 main/spawn@s:1#1] "+
-		"[main/parallel@p:1/h00:0 main/parallel@p:1/h00:1 main/parallel@p:1/h01:0 main/parallel@p:1/h01:1 main:0 main:1]" {
+		"[main/parallel@p:1/h00:0 main/parallel@p:1/h00:1 main/parallel@p:1/h01:0 main/parallel@p:1/h01:1 main:0 main:1 main:2 main:3]" {
 		t.Fatalf("durability saw %s", got)
 	}
 }

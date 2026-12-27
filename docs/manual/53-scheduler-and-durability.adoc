@@ -20,12 +20,12 @@ The failure policy (`sched.Policy`, `sched.SerialPolicy`) counts failures agains
 
 === Operation calls
 
-Every operation call goes through `Task.Op`:
+Every operation call goes through `Task.Op`, which calls `Durability.Step` with the task's next step key. Unless the outcome of that step is recorded:
 
 . it takes the host's lock, so that one target operation at a time runs on a host, whatever the nesting of fan-outs, unless the operation is `host_concurrent`;
 . it takes one of the run's `--forks` slots (50 by default), a limit on operations running at once, not on tasks;
 . it gives the call its own deadline (`_timeout`, else the operation's default, else `op_timeout`);
-. it calls the operation through `Durability.Step`, with the task's next step key.
+. it tells `Durability.Begin` that an operation which is not idempotent is about to act, and calls the operation.
 
 Cancelling a task stops a call from starting; once started, a call runs to its end, unless the run is aborted, reaches its deadline, or the call reaches its own, which gives a `*sched.TimeoutError`. This is why a `fail_fast` never cuts an operation in the middle of a change.
 
@@ -44,12 +44,22 @@ type Durability interface {
         main func(context.Context) (Value, error)) (Value, error)
     Task(ctx context.Context, taskID string,
         body func(context.Context) (Value, error)) (Value, error)
-    Step(ctx context.Context, key StepKey,
+    Step(ctx context.Context, step StepSpec,
         call func(context.Context) (Result, error)) (Result, error)
+    Begin(step StepSpec) error
+    State(key StepKey) StepState
     Name() string
 }
 ----
 
-`Run` wraps a run, `Task` the body of each `parallel`, `serial` and `spawn` (not `main` and not the fan-outs themselves), and `Step` each operation call, keyed by `StepKey`: the task's ID and the call's position in it. The tests run against it, so any implementation behaves the same.
+`Run` wraps a run, `Task` the body of each `parallel`, `serial` and `spawn` (not `main` and not the fan-outs themselves), and `Step` each operation call, keyed by `StepKey`: the task's ID and the step's position in it. What depends on more than the course is a step too (`Task.Record`): `wait_for`, the pauses of `retry` and `serial`, a `spawn`, and how the hosts of a fan-out ended.
 
-v1 has one implementation, `durability.Direct`, which keeps no state and calls each function as it comes: a run that stops is run again from the start, and the operations' idempotence makes that safe. The second tier of spec §12, DBOS on PostgreSQL (backlog B-1), will plug in behind the same interface, so that an interrupted run can resume: a replay will return the recorded result of each step instead of calling the operation again, for every operation, idempotent or not, because a fresh result could send the course down another path. Secrets are not steps: they are resolved again on resume. A simulation is never durable, since it changes nothing.
+There are three implementations:
+
+* `durability.Direct` keeps no state and calls each function as it comes: a run that stops is run again from the start, and the operations' idempotence makes that safe. It is the only one that commands use yet.
+* `internal/durability/dbos` records runs in PostgreSQL with DBOS Transact, so that they can be resumed. Its commands are still to come (backlog B-1).
+* `durabilitytest.Tape` records in memory, for tests.
+
+A resumed run executes the course again from its start: `Step` returns the outcomes that are recorded and calls nothing for them, and the values of tasks are computed again. For that, a replay must go the same way as the run it continues, whatever its timing. A failure policy is what could change it, as it stops tasks at a moment that depends on timing. So the end of a fan-out is recorded, host by host, and a replay that finds this record starts the same hosts, stops none, and reports each as recorded (`Task.runHosts` in `internal/sched/fanout.go`). A task that had ended does no step beyond its last one: `State` is `StepBeyond`, and the scheduler stops the task. `TestReplay` in `internal/sched` checks this with random programs that are stopped again and again.
+
+The outcome of a step is its result or its error, with what a course or a failure policy can tell of the error (`internal/sched/record.go`); the language runtime gives the codec for the result (`answerCodec` in `internal/lang/operation.go`). Secrets that an operation returned are recorded with it, and `dbos` seals each record with AES-256-GCM, bound to its run, task and position. Secrets that a course refers to are not steps: they are resolved again on resume. A simulation is never durable, since it changes nothing.
