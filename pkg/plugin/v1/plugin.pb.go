@@ -168,6 +168,60 @@ func (OperationKind) EnumDescriptor() ([]byte, []int) {
 	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{1}
 }
 
+// Effect is what an operation does to the world. It was a bool, idempotent:
+// on the wire, true is EFFECT_ENSURES.
+type Effect int32
+
+const (
+	// Does its work at each call: applied without a Check, always a change.
+	Effect_EFFECT_ACTS Effect = 0
+	// Brings something to a state: Apply then Check reports no change.
+	Effect_EFFECT_ENSURES Effect = 1
+	// Changes nothing: it has a Check only, which never reports a change.
+	Effect_EFFECT_READS Effect = 2
+)
+
+// Enum value maps for Effect.
+var (
+	Effect_name = map[int32]string{
+		0: "EFFECT_ACTS",
+		1: "EFFECT_ENSURES",
+		2: "EFFECT_READS",
+	}
+	Effect_value = map[string]int32{
+		"EFFECT_ACTS":    0,
+		"EFFECT_ENSURES": 1,
+		"EFFECT_READS":   2,
+	}
+)
+
+func (x Effect) Enum() *Effect {
+	p := new(Effect)
+	*p = x
+	return p
+}
+
+func (x Effect) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Effect) Descriptor() protoreflect.EnumDescriptor {
+	return file_pkg_plugin_v1_plugin_proto_enumTypes[2].Descriptor()
+}
+
+func (Effect) Type() protoreflect.EnumType {
+	return &file_pkg_plugin_v1_plugin_proto_enumTypes[2]
+}
+
+func (x Effect) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Effect.Descriptor instead.
+func (Effect) EnumDescriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{2}
+}
+
 type Level int32
 
 const (
@@ -207,11 +261,11 @@ func (x Level) String() string {
 }
 
 func (Level) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_plugin_v1_plugin_proto_enumTypes[2].Descriptor()
+	return file_pkg_plugin_v1_plugin_proto_enumTypes[3].Descriptor()
 }
 
 func (Level) Type() protoreflect.EnumType {
-	return &file_pkg_plugin_v1_plugin_proto_enumTypes[2]
+	return &file_pkg_plugin_v1_plugin_proto_enumTypes[3]
 }
 
 func (x Level) Number() protoreflect.EnumNumber {
@@ -220,7 +274,7 @@ func (x Level) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Level.Descriptor instead.
 func (Level) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{2}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{3}
 }
 
 // Value mirrors the schema types. A Value with no kind set is None. Paths,
@@ -1035,9 +1089,7 @@ type Operation struct {
 	Kind      OperationKind          `protobuf:"varint,3,opt,name=kind,proto3,enum=sidera.plugin.v1.OperationKind" json:"kind,omitempty"`
 	Input     *Schema                `protobuf:"bytes,4,opt,name=input,proto3" json:"input,omitempty"`
 	Output    *Schema                `protobuf:"bytes,5,opt,name=output,proto3" json:"output,omitempty"`
-	// Apply then Check reports no change. Otherwise the operation is applied
-	// without a Check and always counts as a change.
-	Idempotent bool `protobuf:"varint,6,opt,name=idempotent,proto3" json:"idempotent,omitempty"`
+	Effect    Effect                 `protobuf:"varint,6,opt,name=effect,proto3,enum=sidera.plugin.v1.Effect" json:"effect,omitempty"`
 	// Apply checks and changes in one round trip and reports changed itself.
 	FusedCheck bool `protobuf:"varint,7,opt,name=fused_check,json=fusedCheck,proto3" json:"fused_check,omitempty"`
 	// May run on a host next to another operation.
@@ -1045,8 +1097,12 @@ type Operation struct {
 	RequiresBecome bool   `protobuf:"varint,9,opt,name=requires_become,json=requiresBecome,proto3" json:"requires_become,omitempty"`
 	DefaultTimeout string `protobuf:"bytes,10,opt,name=default_timeout,json=defaultTimeout,proto3" json:"default_timeout,omitempty"` // a duration; empty: the engine's default
 	Doc            string `protobuf:"bytes,11,opt,name=doc,proto3" json:"doc,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// It runs a script of the course: effect is the word of the course's author.
+	Claimed bool `protobuf:"varint,12,opt,name=claimed,proto3" json:"claimed,omitempty"`
+	// Of an operation on a host: what it changes is on the controller.
+	ChangesController bool `protobuf:"varint,13,opt,name=changes_controller,json=changesController,proto3" json:"changes_controller,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Operation) Reset() {
@@ -1114,11 +1170,11 @@ func (x *Operation) GetOutput() *Schema {
 	return nil
 }
 
-func (x *Operation) GetIdempotent() bool {
+func (x *Operation) GetEffect() Effect {
 	if x != nil {
-		return x.Idempotent
+		return x.Effect
 	}
-	return false
+	return Effect_EFFECT_ACTS
 }
 
 func (x *Operation) GetFusedCheck() bool {
@@ -1154,6 +1210,20 @@ func (x *Operation) GetDoc() string {
 		return x.Doc
 	}
 	return ""
+}
+
+func (x *Operation) GetClaimed() bool {
+	if x != nil {
+		return x.Claimed
+	}
+	return false
+}
+
+func (x *Operation) GetChangesController() bool {
+	if x != nil {
+		return x.ChangesController
+	}
+	return false
 }
 
 type ConfigureRequest struct {
@@ -2840,23 +2910,23 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"ttlSeconds\"(\n" +
 	"\x0eReleaseRequest\x12\x16\n" +
 	"\x06leases\x18\x01 \x03(\tR\x06leases\"\x11\n" +
-	"\x0fReleaseResponse\"\xa2\x03\n" +
+	"\x0fReleaseResponse\"\xfd\x03\n" +
 	"\tOperation\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x123\n" +
 	"\x04kind\x18\x03 \x01(\x0e2\x1f.sidera.plugin.v1.OperationKindR\x04kind\x12.\n" +
 	"\x05input\x18\x04 \x01(\v2\x18.sidera.plugin.v1.SchemaR\x05input\x120\n" +
-	"\x06output\x18\x05 \x01(\v2\x18.sidera.plugin.v1.SchemaR\x06output\x12\x1e\n" +
-	"\n" +
-	"idempotent\x18\x06 \x01(\bR\n" +
-	"idempotent\x12\x1f\n" +
+	"\x06output\x18\x05 \x01(\v2\x18.sidera.plugin.v1.SchemaR\x06output\x120\n" +
+	"\x06effect\x18\x06 \x01(\x0e2\x18.sidera.plugin.v1.EffectR\x06effect\x12\x1f\n" +
 	"\vfused_check\x18\a \x01(\bR\n" +
 	"fusedCheck\x12'\n" +
 	"\x0fhost_concurrent\x18\b \x01(\bR\x0ehostConcurrent\x12'\n" +
 	"\x0frequires_become\x18\t \x01(\bR\x0erequiresBecome\x12'\n" +
 	"\x0fdefault_timeout\x18\n" +
 	" \x01(\tR\x0edefaultTimeout\x12\x10\n" +
-	"\x03doc\x18\v \x01(\tR\x03doc\"\x80\x02\n" +
+	"\x03doc\x18\v \x01(\tR\x03doc\x12\x18\n" +
+	"\aclaimed\x18\f \x01(\bR\aclaimed\x12-\n" +
+	"\x12changes_controller\x18\r \x01(\bR\x11changesController\"\x80\x02\n" +
 	"\x10ConfigureRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1f\n" +
 	"\vcallback_id\x18\x02 \x01(\rR\n" +
@@ -3014,7 +3084,11 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x15OPERATION_KIND_TARGET\x10\x01\x12\x16\n" +
 	"\x12OPERATION_KIND_API\x10\x02\x12\x18\n" +
 	"\x14OPERATION_KIND_LOCAL\x10\x03\x12\x1a\n" +
-	"\x16OPERATION_KIND_CONNECT\x10\x04*c\n" +
+	"\x16OPERATION_KIND_CONNECT\x10\x04*?\n" +
+	"\x06Effect\x12\x0f\n" +
+	"\vEFFECT_ACTS\x10\x00\x12\x12\n" +
+	"\x0eEFFECT_ENSURES\x10\x01\x12\x10\n" +
+	"\fEFFECT_READS\x10\x02*c\n" +
 	"\x05Level\x12\x15\n" +
 	"\x11LEVEL_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vLEVEL_DEBUG\x10\x01\x12\x0e\n" +
@@ -3057,138 +3131,140 @@ func file_pkg_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 	return file_pkg_plugin_v1_plugin_proto_rawDescData
 }
 
-var file_pkg_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_pkg_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_pkg_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_pkg_plugin_v1_plugin_proto_goTypes = []any{
 	(Kind)(0),                  // 0: sidera.plugin.v1.Kind
 	(OperationKind)(0),         // 1: sidera.plugin.v1.OperationKind
-	(Level)(0),                 // 2: sidera.plugin.v1.Level
-	(*Value)(nil),              // 3: sidera.plugin.v1.Value
-	(*List)(nil),               // 4: sidera.plugin.v1.List
-	(*Map)(nil),                // 5: sidera.plugin.v1.Map
-	(*Type)(nil),               // 6: sidera.plugin.v1.Type
-	(*Schema)(nil),             // 7: sidera.plugin.v1.Schema
-	(*Field)(nil),              // 8: sidera.plugin.v1.Field
-	(*GetManifestRequest)(nil), // 9: sidera.plugin.v1.GetManifestRequest
-	(*Manifest)(nil),           // 10: sidera.plugin.v1.Manifest
-	(*ResolveRequest)(nil),     // 11: sidera.plugin.v1.ResolveRequest
-	(*ResolveResponse)(nil),    // 12: sidera.plugin.v1.ResolveResponse
-	(*ReleaseRequest)(nil),     // 13: sidera.plugin.v1.ReleaseRequest
-	(*ReleaseResponse)(nil),    // 14: sidera.plugin.v1.ReleaseResponse
-	(*Operation)(nil),          // 15: sidera.plugin.v1.Operation
-	(*ConfigureRequest)(nil),   // 16: sidera.plugin.v1.ConfigureRequest
-	(*ConfigureResponse)(nil),  // 17: sidera.plugin.v1.ConfigureResponse
-	(*CallRequest)(nil),        // 18: sidera.plugin.v1.CallRequest
-	(*CallResponse)(nil),       // 19: sidera.plugin.v1.CallResponse
-	(*Error)(nil),              // 20: sidera.plugin.v1.Error
-	(*ConnectRequest)(nil),     // 21: sidera.plugin.v1.ConnectRequest
-	(*ConnectResponse)(nil),    // 22: sidera.plugin.v1.ConnectResponse
-	(*DisconnectRequest)(nil),  // 23: sidera.plugin.v1.DisconnectRequest
-	(*DisconnectResponse)(nil), // 24: sidera.plugin.v1.DisconnectResponse
-	(*ShutdownRequest)(nil),    // 25: sidera.plugin.v1.ShutdownRequest
-	(*ShutdownResponse)(nil),   // 26: sidera.plugin.v1.ShutdownResponse
-	(*ListRequest)(nil),        // 27: sidera.plugin.v1.ListRequest
-	(*ListResponse)(nil),       // 28: sidera.plugin.v1.ListResponse
-	(*Group)(nil),              // 29: sidera.plugin.v1.Group
-	(*Host)(nil),               // 30: sidera.plugin.v1.Host
-	(*ExecRequest)(nil),        // 31: sidera.plugin.v1.ExecRequest
-	(*ExecResponse)(nil),       // 32: sidera.plugin.v1.ExecResponse
-	(*Record)(nil),             // 33: sidera.plugin.v1.Record
-	(*PutRequest)(nil),         // 34: sidera.plugin.v1.PutRequest
-	(*PutHeader)(nil),          // 35: sidera.plugin.v1.PutHeader
-	(*PutResponse)(nil),        // 36: sidera.plugin.v1.PutResponse
-	(*GetRequest)(nil),         // 37: sidera.plugin.v1.GetRequest
-	(*GetResponse)(nil),        // 38: sidera.plugin.v1.GetResponse
-	(*FeaturesRequest)(nil),    // 39: sidera.plugin.v1.FeaturesRequest
-	(*FeaturesResponse)(nil),   // 40: sidera.plugin.v1.FeaturesResponse
-	(*EmitRequest)(nil),        // 41: sidera.plugin.v1.EmitRequest
-	(*EmitResponse)(nil),       // 42: sidera.plugin.v1.EmitResponse
-	nil,                        // 43: sidera.plugin.v1.Map.FieldsEntry
-	nil,                        // 44: sidera.plugin.v1.ConfigureRequest.SecretsEntry
-	nil,                        // 45: sidera.plugin.v1.CallRequest.SecretsEntry
-	nil,                        // 46: sidera.plugin.v1.CallResponse.SecretsEntry
-	nil,                        // 47: sidera.plugin.v1.ConnectRequest.SecretsEntry
-	nil,                        // 48: sidera.plugin.v1.ListRequest.SecretsEntry
-	nil,                        // 49: sidera.plugin.v1.ExecRequest.EnvEntry
-	nil,                        // 50: sidera.plugin.v1.FeaturesResponse.FeaturesEntry
-	nil,                        // 51: sidera.plugin.v1.EmitRequest.FieldsEntry
+	(Effect)(0),                // 2: sidera.plugin.v1.Effect
+	(Level)(0),                 // 3: sidera.plugin.v1.Level
+	(*Value)(nil),              // 4: sidera.plugin.v1.Value
+	(*List)(nil),               // 5: sidera.plugin.v1.List
+	(*Map)(nil),                // 6: sidera.plugin.v1.Map
+	(*Type)(nil),               // 7: sidera.plugin.v1.Type
+	(*Schema)(nil),             // 8: sidera.plugin.v1.Schema
+	(*Field)(nil),              // 9: sidera.plugin.v1.Field
+	(*GetManifestRequest)(nil), // 10: sidera.plugin.v1.GetManifestRequest
+	(*Manifest)(nil),           // 11: sidera.plugin.v1.Manifest
+	(*ResolveRequest)(nil),     // 12: sidera.plugin.v1.ResolveRequest
+	(*ResolveResponse)(nil),    // 13: sidera.plugin.v1.ResolveResponse
+	(*ReleaseRequest)(nil),     // 14: sidera.plugin.v1.ReleaseRequest
+	(*ReleaseResponse)(nil),    // 15: sidera.plugin.v1.ReleaseResponse
+	(*Operation)(nil),          // 16: sidera.plugin.v1.Operation
+	(*ConfigureRequest)(nil),   // 17: sidera.plugin.v1.ConfigureRequest
+	(*ConfigureResponse)(nil),  // 18: sidera.plugin.v1.ConfigureResponse
+	(*CallRequest)(nil),        // 19: sidera.plugin.v1.CallRequest
+	(*CallResponse)(nil),       // 20: sidera.plugin.v1.CallResponse
+	(*Error)(nil),              // 21: sidera.plugin.v1.Error
+	(*ConnectRequest)(nil),     // 22: sidera.plugin.v1.ConnectRequest
+	(*ConnectResponse)(nil),    // 23: sidera.plugin.v1.ConnectResponse
+	(*DisconnectRequest)(nil),  // 24: sidera.plugin.v1.DisconnectRequest
+	(*DisconnectResponse)(nil), // 25: sidera.plugin.v1.DisconnectResponse
+	(*ShutdownRequest)(nil),    // 26: sidera.plugin.v1.ShutdownRequest
+	(*ShutdownResponse)(nil),   // 27: sidera.plugin.v1.ShutdownResponse
+	(*ListRequest)(nil),        // 28: sidera.plugin.v1.ListRequest
+	(*ListResponse)(nil),       // 29: sidera.plugin.v1.ListResponse
+	(*Group)(nil),              // 30: sidera.plugin.v1.Group
+	(*Host)(nil),               // 31: sidera.plugin.v1.Host
+	(*ExecRequest)(nil),        // 32: sidera.plugin.v1.ExecRequest
+	(*ExecResponse)(nil),       // 33: sidera.plugin.v1.ExecResponse
+	(*Record)(nil),             // 34: sidera.plugin.v1.Record
+	(*PutRequest)(nil),         // 35: sidera.plugin.v1.PutRequest
+	(*PutHeader)(nil),          // 36: sidera.plugin.v1.PutHeader
+	(*PutResponse)(nil),        // 37: sidera.plugin.v1.PutResponse
+	(*GetRequest)(nil),         // 38: sidera.plugin.v1.GetRequest
+	(*GetResponse)(nil),        // 39: sidera.plugin.v1.GetResponse
+	(*FeaturesRequest)(nil),    // 40: sidera.plugin.v1.FeaturesRequest
+	(*FeaturesResponse)(nil),   // 41: sidera.plugin.v1.FeaturesResponse
+	(*EmitRequest)(nil),        // 42: sidera.plugin.v1.EmitRequest
+	(*EmitResponse)(nil),       // 43: sidera.plugin.v1.EmitResponse
+	nil,                        // 44: sidera.plugin.v1.Map.FieldsEntry
+	nil,                        // 45: sidera.plugin.v1.ConfigureRequest.SecretsEntry
+	nil,                        // 46: sidera.plugin.v1.CallRequest.SecretsEntry
+	nil,                        // 47: sidera.plugin.v1.CallResponse.SecretsEntry
+	nil,                        // 48: sidera.plugin.v1.ConnectRequest.SecretsEntry
+	nil,                        // 49: sidera.plugin.v1.ListRequest.SecretsEntry
+	nil,                        // 50: sidera.plugin.v1.ExecRequest.EnvEntry
+	nil,                        // 51: sidera.plugin.v1.FeaturesResponse.FeaturesEntry
+	nil,                        // 52: sidera.plugin.v1.EmitRequest.FieldsEntry
 }
 var file_pkg_plugin_v1_plugin_proto_depIdxs = []int32{
-	4,  // 0: sidera.plugin.v1.Value.list:type_name -> sidera.plugin.v1.List
-	5,  // 1: sidera.plugin.v1.Value.map:type_name -> sidera.plugin.v1.Map
-	3,  // 2: sidera.plugin.v1.List.items:type_name -> sidera.plugin.v1.Value
-	43, // 3: sidera.plugin.v1.Map.fields:type_name -> sidera.plugin.v1.Map.FieldsEntry
+	5,  // 0: sidera.plugin.v1.Value.list:type_name -> sidera.plugin.v1.List
+	6,  // 1: sidera.plugin.v1.Value.map:type_name -> sidera.plugin.v1.Map
+	4,  // 2: sidera.plugin.v1.List.items:type_name -> sidera.plugin.v1.Value
+	44, // 3: sidera.plugin.v1.Map.fields:type_name -> sidera.plugin.v1.Map.FieldsEntry
 	0,  // 4: sidera.plugin.v1.Type.kind:type_name -> sidera.plugin.v1.Kind
-	6,  // 5: sidera.plugin.v1.Type.elem:type_name -> sidera.plugin.v1.Type
-	7,  // 6: sidera.plugin.v1.Type.record:type_name -> sidera.plugin.v1.Schema
-	8,  // 7: sidera.plugin.v1.Schema.fields:type_name -> sidera.plugin.v1.Field
-	6,  // 8: sidera.plugin.v1.Field.type:type_name -> sidera.plugin.v1.Type
-	3,  // 9: sidera.plugin.v1.Field.default:type_name -> sidera.plugin.v1.Value
-	15, // 10: sidera.plugin.v1.Manifest.operations:type_name -> sidera.plugin.v1.Operation
-	7,  // 11: sidera.plugin.v1.Manifest.config:type_name -> sidera.plugin.v1.Schema
-	7,  // 12: sidera.plugin.v1.Manifest.fleet:type_name -> sidera.plugin.v1.Schema
+	7,  // 5: sidera.plugin.v1.Type.elem:type_name -> sidera.plugin.v1.Type
+	8,  // 6: sidera.plugin.v1.Type.record:type_name -> sidera.plugin.v1.Schema
+	9,  // 7: sidera.plugin.v1.Schema.fields:type_name -> sidera.plugin.v1.Field
+	7,  // 8: sidera.plugin.v1.Field.type:type_name -> sidera.plugin.v1.Type
+	4,  // 9: sidera.plugin.v1.Field.default:type_name -> sidera.plugin.v1.Value
+	16, // 10: sidera.plugin.v1.Manifest.operations:type_name -> sidera.plugin.v1.Operation
+	8,  // 11: sidera.plugin.v1.Manifest.config:type_name -> sidera.plugin.v1.Schema
+	8,  // 12: sidera.plugin.v1.Manifest.fleet:type_name -> sidera.plugin.v1.Schema
 	1,  // 13: sidera.plugin.v1.Operation.kind:type_name -> sidera.plugin.v1.OperationKind
-	7,  // 14: sidera.plugin.v1.Operation.input:type_name -> sidera.plugin.v1.Schema
-	7,  // 15: sidera.plugin.v1.Operation.output:type_name -> sidera.plugin.v1.Schema
-	5,  // 16: sidera.plugin.v1.ConfigureRequest.config:type_name -> sidera.plugin.v1.Map
-	44, // 17: sidera.plugin.v1.ConfigureRequest.secrets:type_name -> sidera.plugin.v1.ConfigureRequest.SecretsEntry
-	5,  // 18: sidera.plugin.v1.CallRequest.args:type_name -> sidera.plugin.v1.Map
-	45, // 19: sidera.plugin.v1.CallRequest.secrets:type_name -> sidera.plugin.v1.CallRequest.SecretsEntry
-	19, // 20: sidera.plugin.v1.CallRequest.plan:type_name -> sidera.plugin.v1.CallResponse
-	5,  // 21: sidera.plugin.v1.CallResponse.output:type_name -> sidera.plugin.v1.Map
-	46, // 22: sidera.plugin.v1.CallResponse.secrets:type_name -> sidera.plugin.v1.CallResponse.SecretsEntry
-	20, // 23: sidera.plugin.v1.CallResponse.error:type_name -> sidera.plugin.v1.Error
-	5,  // 24: sidera.plugin.v1.ConnectRequest.config:type_name -> sidera.plugin.v1.Map
-	47, // 25: sidera.plugin.v1.ConnectRequest.secrets:type_name -> sidera.plugin.v1.ConnectRequest.SecretsEntry
-	20, // 26: sidera.plugin.v1.ConnectResponse.error:type_name -> sidera.plugin.v1.Error
-	5,  // 27: sidera.plugin.v1.ListRequest.config:type_name -> sidera.plugin.v1.Map
-	48, // 28: sidera.plugin.v1.ListRequest.secrets:type_name -> sidera.plugin.v1.ListRequest.SecretsEntry
-	29, // 29: sidera.plugin.v1.ListResponse.groups:type_name -> sidera.plugin.v1.Group
-	30, // 30: sidera.plugin.v1.ListResponse.hosts:type_name -> sidera.plugin.v1.Host
-	5,  // 31: sidera.plugin.v1.Group.vars:type_name -> sidera.plugin.v1.Map
-	5,  // 32: sidera.plugin.v1.Host.vars:type_name -> sidera.plugin.v1.Map
-	49, // 33: sidera.plugin.v1.ExecRequest.env:type_name -> sidera.plugin.v1.ExecRequest.EnvEntry
-	33, // 34: sidera.plugin.v1.ExecResponse.records:type_name -> sidera.plugin.v1.Record
-	35, // 35: sidera.plugin.v1.PutRequest.header:type_name -> sidera.plugin.v1.PutHeader
-	50, // 36: sidera.plugin.v1.FeaturesResponse.features:type_name -> sidera.plugin.v1.FeaturesResponse.FeaturesEntry
-	2,  // 37: sidera.plugin.v1.EmitRequest.level:type_name -> sidera.plugin.v1.Level
-	51, // 38: sidera.plugin.v1.EmitRequest.fields:type_name -> sidera.plugin.v1.EmitRequest.FieldsEntry
-	3,  // 39: sidera.plugin.v1.Map.FieldsEntry.value:type_name -> sidera.plugin.v1.Value
-	9,  // 40: sidera.plugin.v1.Provider.GetManifest:input_type -> sidera.plugin.v1.GetManifestRequest
-	16, // 41: sidera.plugin.v1.Provider.Configure:input_type -> sidera.plugin.v1.ConfigureRequest
-	18, // 42: sidera.plugin.v1.Provider.Check:input_type -> sidera.plugin.v1.CallRequest
-	18, // 43: sidera.plugin.v1.Provider.Apply:input_type -> sidera.plugin.v1.CallRequest
-	21, // 44: sidera.plugin.v1.Provider.Connect:input_type -> sidera.plugin.v1.ConnectRequest
-	23, // 45: sidera.plugin.v1.Provider.Disconnect:input_type -> sidera.plugin.v1.DisconnectRequest
-	25, // 46: sidera.plugin.v1.Provider.Shutdown:input_type -> sidera.plugin.v1.ShutdownRequest
-	27, // 47: sidera.plugin.v1.FleetSource.List:input_type -> sidera.plugin.v1.ListRequest
-	11, // 48: sidera.plugin.v1.SecretSource.Resolve:input_type -> sidera.plugin.v1.ResolveRequest
-	13, // 49: sidera.plugin.v1.SecretSource.Release:input_type -> sidera.plugin.v1.ReleaseRequest
-	31, // 50: sidera.plugin.v1.Executor.Exec:input_type -> sidera.plugin.v1.ExecRequest
-	34, // 51: sidera.plugin.v1.Executor.Put:input_type -> sidera.plugin.v1.PutRequest
-	37, // 52: sidera.plugin.v1.Executor.Get:input_type -> sidera.plugin.v1.GetRequest
-	39, // 53: sidera.plugin.v1.Executor.Features:input_type -> sidera.plugin.v1.FeaturesRequest
-	41, // 54: sidera.plugin.v1.Events.Emit:input_type -> sidera.plugin.v1.EmitRequest
-	10, // 55: sidera.plugin.v1.Provider.GetManifest:output_type -> sidera.plugin.v1.Manifest
-	17, // 56: sidera.plugin.v1.Provider.Configure:output_type -> sidera.plugin.v1.ConfigureResponse
-	19, // 57: sidera.plugin.v1.Provider.Check:output_type -> sidera.plugin.v1.CallResponse
-	19, // 58: sidera.plugin.v1.Provider.Apply:output_type -> sidera.plugin.v1.CallResponse
-	22, // 59: sidera.plugin.v1.Provider.Connect:output_type -> sidera.plugin.v1.ConnectResponse
-	24, // 60: sidera.plugin.v1.Provider.Disconnect:output_type -> sidera.plugin.v1.DisconnectResponse
-	26, // 61: sidera.plugin.v1.Provider.Shutdown:output_type -> sidera.plugin.v1.ShutdownResponse
-	28, // 62: sidera.plugin.v1.FleetSource.List:output_type -> sidera.plugin.v1.ListResponse
-	12, // 63: sidera.plugin.v1.SecretSource.Resolve:output_type -> sidera.plugin.v1.ResolveResponse
-	14, // 64: sidera.plugin.v1.SecretSource.Release:output_type -> sidera.plugin.v1.ReleaseResponse
-	32, // 65: sidera.plugin.v1.Executor.Exec:output_type -> sidera.plugin.v1.ExecResponse
-	36, // 66: sidera.plugin.v1.Executor.Put:output_type -> sidera.plugin.v1.PutResponse
-	38, // 67: sidera.plugin.v1.Executor.Get:output_type -> sidera.plugin.v1.GetResponse
-	40, // 68: sidera.plugin.v1.Executor.Features:output_type -> sidera.plugin.v1.FeaturesResponse
-	42, // 69: sidera.plugin.v1.Events.Emit:output_type -> sidera.plugin.v1.EmitResponse
-	55, // [55:70] is the sub-list for method output_type
-	40, // [40:55] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	8,  // 14: sidera.plugin.v1.Operation.input:type_name -> sidera.plugin.v1.Schema
+	8,  // 15: sidera.plugin.v1.Operation.output:type_name -> sidera.plugin.v1.Schema
+	2,  // 16: sidera.plugin.v1.Operation.effect:type_name -> sidera.plugin.v1.Effect
+	6,  // 17: sidera.plugin.v1.ConfigureRequest.config:type_name -> sidera.plugin.v1.Map
+	45, // 18: sidera.plugin.v1.ConfigureRequest.secrets:type_name -> sidera.plugin.v1.ConfigureRequest.SecretsEntry
+	6,  // 19: sidera.plugin.v1.CallRequest.args:type_name -> sidera.plugin.v1.Map
+	46, // 20: sidera.plugin.v1.CallRequest.secrets:type_name -> sidera.plugin.v1.CallRequest.SecretsEntry
+	20, // 21: sidera.plugin.v1.CallRequest.plan:type_name -> sidera.plugin.v1.CallResponse
+	6,  // 22: sidera.plugin.v1.CallResponse.output:type_name -> sidera.plugin.v1.Map
+	47, // 23: sidera.plugin.v1.CallResponse.secrets:type_name -> sidera.plugin.v1.CallResponse.SecretsEntry
+	21, // 24: sidera.plugin.v1.CallResponse.error:type_name -> sidera.plugin.v1.Error
+	6,  // 25: sidera.plugin.v1.ConnectRequest.config:type_name -> sidera.plugin.v1.Map
+	48, // 26: sidera.plugin.v1.ConnectRequest.secrets:type_name -> sidera.plugin.v1.ConnectRequest.SecretsEntry
+	21, // 27: sidera.plugin.v1.ConnectResponse.error:type_name -> sidera.plugin.v1.Error
+	6,  // 28: sidera.plugin.v1.ListRequest.config:type_name -> sidera.plugin.v1.Map
+	49, // 29: sidera.plugin.v1.ListRequest.secrets:type_name -> sidera.plugin.v1.ListRequest.SecretsEntry
+	30, // 30: sidera.plugin.v1.ListResponse.groups:type_name -> sidera.plugin.v1.Group
+	31, // 31: sidera.plugin.v1.ListResponse.hosts:type_name -> sidera.plugin.v1.Host
+	6,  // 32: sidera.plugin.v1.Group.vars:type_name -> sidera.plugin.v1.Map
+	6,  // 33: sidera.plugin.v1.Host.vars:type_name -> sidera.plugin.v1.Map
+	50, // 34: sidera.plugin.v1.ExecRequest.env:type_name -> sidera.plugin.v1.ExecRequest.EnvEntry
+	34, // 35: sidera.plugin.v1.ExecResponse.records:type_name -> sidera.plugin.v1.Record
+	36, // 36: sidera.plugin.v1.PutRequest.header:type_name -> sidera.plugin.v1.PutHeader
+	51, // 37: sidera.plugin.v1.FeaturesResponse.features:type_name -> sidera.plugin.v1.FeaturesResponse.FeaturesEntry
+	3,  // 38: sidera.plugin.v1.EmitRequest.level:type_name -> sidera.plugin.v1.Level
+	52, // 39: sidera.plugin.v1.EmitRequest.fields:type_name -> sidera.plugin.v1.EmitRequest.FieldsEntry
+	4,  // 40: sidera.plugin.v1.Map.FieldsEntry.value:type_name -> sidera.plugin.v1.Value
+	10, // 41: sidera.plugin.v1.Provider.GetManifest:input_type -> sidera.plugin.v1.GetManifestRequest
+	17, // 42: sidera.plugin.v1.Provider.Configure:input_type -> sidera.plugin.v1.ConfigureRequest
+	19, // 43: sidera.plugin.v1.Provider.Check:input_type -> sidera.plugin.v1.CallRequest
+	19, // 44: sidera.plugin.v1.Provider.Apply:input_type -> sidera.plugin.v1.CallRequest
+	22, // 45: sidera.plugin.v1.Provider.Connect:input_type -> sidera.plugin.v1.ConnectRequest
+	24, // 46: sidera.plugin.v1.Provider.Disconnect:input_type -> sidera.plugin.v1.DisconnectRequest
+	26, // 47: sidera.plugin.v1.Provider.Shutdown:input_type -> sidera.plugin.v1.ShutdownRequest
+	28, // 48: sidera.plugin.v1.FleetSource.List:input_type -> sidera.plugin.v1.ListRequest
+	12, // 49: sidera.plugin.v1.SecretSource.Resolve:input_type -> sidera.plugin.v1.ResolveRequest
+	14, // 50: sidera.plugin.v1.SecretSource.Release:input_type -> sidera.plugin.v1.ReleaseRequest
+	32, // 51: sidera.plugin.v1.Executor.Exec:input_type -> sidera.plugin.v1.ExecRequest
+	35, // 52: sidera.plugin.v1.Executor.Put:input_type -> sidera.plugin.v1.PutRequest
+	38, // 53: sidera.plugin.v1.Executor.Get:input_type -> sidera.plugin.v1.GetRequest
+	40, // 54: sidera.plugin.v1.Executor.Features:input_type -> sidera.plugin.v1.FeaturesRequest
+	42, // 55: sidera.plugin.v1.Events.Emit:input_type -> sidera.plugin.v1.EmitRequest
+	11, // 56: sidera.plugin.v1.Provider.GetManifest:output_type -> sidera.plugin.v1.Manifest
+	18, // 57: sidera.plugin.v1.Provider.Configure:output_type -> sidera.plugin.v1.ConfigureResponse
+	20, // 58: sidera.plugin.v1.Provider.Check:output_type -> sidera.plugin.v1.CallResponse
+	20, // 59: sidera.plugin.v1.Provider.Apply:output_type -> sidera.plugin.v1.CallResponse
+	23, // 60: sidera.plugin.v1.Provider.Connect:output_type -> sidera.plugin.v1.ConnectResponse
+	25, // 61: sidera.plugin.v1.Provider.Disconnect:output_type -> sidera.plugin.v1.DisconnectResponse
+	27, // 62: sidera.plugin.v1.Provider.Shutdown:output_type -> sidera.plugin.v1.ShutdownResponse
+	29, // 63: sidera.plugin.v1.FleetSource.List:output_type -> sidera.plugin.v1.ListResponse
+	13, // 64: sidera.plugin.v1.SecretSource.Resolve:output_type -> sidera.plugin.v1.ResolveResponse
+	15, // 65: sidera.plugin.v1.SecretSource.Release:output_type -> sidera.plugin.v1.ReleaseResponse
+	33, // 66: sidera.plugin.v1.Executor.Exec:output_type -> sidera.plugin.v1.ExecResponse
+	37, // 67: sidera.plugin.v1.Executor.Put:output_type -> sidera.plugin.v1.PutResponse
+	39, // 68: sidera.plugin.v1.Executor.Get:output_type -> sidera.plugin.v1.GetResponse
+	41, // 69: sidera.plugin.v1.Executor.Features:output_type -> sidera.plugin.v1.FeaturesResponse
+	43, // 70: sidera.plugin.v1.Events.Emit:output_type -> sidera.plugin.v1.EmitResponse
+	56, // [56:71] is the sub-list for method output_type
+	41, // [41:56] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_pkg_plugin_v1_plugin_proto_init() }
@@ -3214,7 +3290,7 @@ func file_pkg_plugin_v1_plugin_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_plugin_v1_plugin_proto_rawDesc), len(file_pkg_plugin_v1_plugin_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      4,
 			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   5,

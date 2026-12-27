@@ -20,6 +20,7 @@
   {{else}}<input id="{{$id}}" name="p.{{.Name}}" class="mono" spellcheck="false" autocomplete="off"{{if .Required}} required{{end}}{{with .Hint}} placeholder="{{.}}"{{end}} aria-describedby="{{$id}}-hint">{{end}}
   <p id="{{$id}}-hint" class="hint">{{visible .Doc}} <span class="muted">{{.Type}}{{if eq .Type "secret"}}: a reference, such as vault:kv/db#password{{end}}</span></p>
 </div>{{else}}<p class="muted">The course has nothing to choose.</p>{{end}}
+<p class="muted">This course {{visible .Effects}}.</p>
 <div class="actions"><button name="mode" value="simulate">Simulate</button>
 <button name="mode" value="apply" class="button-secondary" hx-post="/voyages/{{.Voyage.ID}}/runs" hx-include="closest form" hx-confirm="Apply {{.Voyage.Name}} to its hosts?" {{hx}}>Apply</button></div>
 </form>{{end}}{{end}}

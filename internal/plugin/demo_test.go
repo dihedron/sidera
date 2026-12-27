@@ -106,7 +106,7 @@ func demo() *sdk.Plugin {
 		Namespaces: []sdk.Namespace{
 			{Name: "demo", Operations: []sdk.Operation{
 				sdk.TargetOp[contentIn, contentOut]{
-					Name: "content", Doc: "Write a file", Idempotent: true, Timeout: time.Minute,
+					Name: "content", Doc: "Write a file", Effect: sdk.Ensures, Timeout: time.Minute,
 					Check: func(ctx sdk.Ctx, h sdk.Host, in contentIn) (sdk.Plan[contentOut], error) {
 						f, err := h.Features(ctx, "sh", "no-such-tool")
 						if err != nil {
@@ -177,7 +177,7 @@ func demo() *sdk.Plugin {
 				sdk.LocalOp[sayIn, none]{Name: "fails", Apply: func(_ sdk.Ctx, in sayIn, _ sdk.Plan[none]) (none, error) {
 					return none{}, fmt.Errorf("wrapped: %w", sdk.Errorf("denied", "no to %s", string(in.Secret)))
 				}},
-				sdk.LocalOp[none, keyOut]{Name: "keypair", Idempotent: true, Check: func(sdk.Ctx, none) (sdk.Plan[keyOut], error) {
+				sdk.LocalOp[none, keyOut]{Name: "keypair", Effect: sdk.Ensures, Check: func(sdk.Ctx, none) (sdk.Plan[keyOut], error) {
 					return sdk.Plan[keyOut]{Out: keyOut{Public: "pub", Private: sdk.Secret("generated-private-key")}}, nil
 				}, Apply: func(sdk.Ctx, none, sdk.Plan[keyOut]) (keyOut, error) {
 					return keyOut{}, errors.New("applied without a change")
@@ -204,7 +204,7 @@ func demo() *sdk.Plugin {
 					},
 				},
 				Operations: []sdk.Operation{sdk.APIOp[*api, nameIn, itemOut]{
-					Name: "item", Idempotent: true,
+					Name: "item", Effect: sdk.Ensures,
 					Check: func(_ sdk.Ctx, a *api, in nameIn) (sdk.Plan[itemOut], error) {
 						a.mu.Lock()
 						defer a.mu.Unlock()

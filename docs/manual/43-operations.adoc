@@ -26,7 +26,7 @@
 
 A namespace belongs to one plugin: two plugins that offer the same one cannot be used in the same project. The operations of a namespace `ns` are `ns.NAME` for courses, which load them with `load("@op//ns", "ns")`.
 
-`sdk.Plugin`, `sdk.Namespace`, the operations and the rest are checked when the plugin starts: a mistake that the SDK can find, such as an idempotent operation without a `Check`, stops it with a message on its standard error, which `sidera plugin install` shows.
+`sdk.Plugin`, `sdk.Namespace`, the operations and the rest are checked when the plugin starts: a mistake that the SDK can find, such as an operation that ensures without a `Check`, stops it with a message on its standard error, which `sidera plugin install` shows.
 
 === Three types of operation
 
@@ -46,16 +46,38 @@ Each kind of operation has its type, generic in the struct of its arguments and 
 | neither
 |===
 
-They have these fields in common: `Name` and `Doc`; `Idempotent`; `Timeout`, the default deadline of a call, which `_timeout` overrides (zero: the engine's, `op_timeout`); and the functions `Check` and `Apply`. `TargetOp` and `APIOp` also have `Fused`. `TargetOp` alone has:
+They have these fields in common: `Name` and `Doc`; `Effect`, the operation's mark (below); `Timeout`, the default deadline of a call, which `_timeout` overrides (zero: the engine's, `op_timeout`); and the functions `Check` and `Apply`. `TargetOp` and `APIOp` also have `Fused`, and `Claimed`: the operation runs a script that the course gives it, so that its effect is the word of the course's author; reports mark it. `TargetOp` alone has:
 
 * `HostConcurrent`: the operation may run on a host next to another one. Without it, the engine runs one operation at a time on each host; set it only for operations that read.
+* `ChangesController`: what the operation changes is on the controller, such as the copy that `file.fetch` makes.
 * `RequiresBecome`: the operation needs root, whatever `_become` says; `sidera operation show` says so.
 
 All three types satisfy the interface `sdk.Operation`, the type of the elements of `Operations`.
 
+=== Reads, ensures, acts
+
+`Effect` says what an operation does to the world. sidera tells it to whoever is about to run a course (<<What an operation does>>), and treats the call by it:
+
+[cols="1,2,3"]
+|===
+| Effect | Functions | Meaning
+
+| `sdk.Acts`, the default
+| `Apply`
+| It does its work at each call. Every call is a change; a simulation does not call the plugin at all: it predicts a change, with Unknown outputs. A resumed run does not repeat it unasked.
+
+| `sdk.Ensures`
+| `Check` and `Apply`, or `Check` and `Fused`
+| It brings something to a state, and leaves it alone if it is there.
+
+| `sdk.Reads`
+| `Check`
+| It changes nothing, on the host or anywhere else. Its plan is never `Changed`: a call that says so fails with `plugin_contract`.
+|===
+
 === Check and apply
 
-An idempotent operation looks before it acts. Its `Check` finds out whether a change is due, without making it, and returns an `sdk.Plan`:
+An operation that ensures looks before it acts. Its `Check` finds out whether a change is due, without making it, and returns an `sdk.Plan`:
 
 [cols="1,4"]
 |===
@@ -73,9 +95,7 @@ An idempotent operation looks before it acts. Its `Check` finds out whether a ch
 
 `Apply` makes the change. The engine calls it only when `Check` said `Changed`, and passes it that plan, so that `Apply` need not look again. What `Apply` returns is the outputs, complete; the call counts as a change. In a simulation the engine calls `Check` only.
 
-`Fused` replaces `Apply` when looking and acting cost one round trip together: it looks, acts if it must, and returns a plan that says whether it changed something. A run calls `Fused` alone; a simulation still calls `Check`, which the operation must therefore also have. `Fused` cannot be combined with `Apply`, nor used by an operation that is not idempotent.
-
-An operation that is not idempotent, such as one that runs a command, has an `Apply` only. Every call is a change, and a simulation does not call the plugin at all: it predicts a change, with Unknown outputs.
+`Fused` replaces `Apply` when looking and acting cost one round trip together: it looks, acts if it must, and returns a plan that says whether it changed something. A run calls `Fused` alone; a simulation still calls `Check`, which the operation must therefore also have. `Fused` cannot be combined with `Apply`, nor used by an operation that does not ensure.
 
 `Check` must not change anything. `sdktest.Idempotent` checks that it does not, and that `Apply` leaves nothing for a second run to do (<<Testing plugins>>).
 

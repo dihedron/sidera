@@ -42,8 +42,11 @@ type Program struct {
 	Params *Params
 	// Warnings are what Lint found that does not stop a run.
 	Warnings []string
-	fn       *starlark.Function
-	loader   *Loader
+	// Uses are the operations that the entry function may reach, by the label
+	// of the module that names them; Lint finds them.
+	Uses   map[string][]Use
+	fn     *starlark.Function
+	loader *Loader
 }
 
 // Load loads the module in file (under the loader's root), with its whole
@@ -302,6 +305,7 @@ func Lint(l *Loader, file, entry string, reg *Registry) (*Program, error) {
 		}
 		return nil
 	}}
+	mods := map[string]*source{}
 	var errs []error
 	for _, m := range l.Modules() {
 		file, mc := "", c
@@ -324,6 +328,18 @@ func Lint(l *Loader, file, entry string, reg *Registry) (*Program, error) {
 		}
 		mc.tools, mc.checked = l.ToolsOf(name), checkedModule(name)
 		errs = append(errs, mc.checkModule(name, src)...)
+		if reg != nil {
+			// a module that does not parse is an error of checkModule already
+			if s, err := readSource(name, src); err == nil {
+				mods[m] = s
+			}
+		}
+	}
+	if reg != nil {
+		p.Uses = reach(mods, loaded{p.Label, p.Entry}, func(from, load string) string {
+			to, _ := inside(from, load) // it loaded, so the label is good
+			return to
+		}, reg)
 	}
 	return p, errors.Join(errs...)
 }

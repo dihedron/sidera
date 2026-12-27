@@ -161,7 +161,7 @@ func toolsRegistry(t testing.TB) *Registry {
 	target := pluginv1.OperationKind_OPERATION_KIND_TARGET
 	text := typ(pluginv1.Kind_KIND_STRING)
 	op := func(ns, name string, fs ...*pluginv1.Field) *pluginv1.Operation {
-		return &pluginv1.Operation{Namespace: ns, Name: name, Kind: target, Idempotent: true, Input: &pluginv1.Schema{Fields: fs}}
+		return &pluginv1.Operation{Namespace: ns, Name: name, Kind: target, Effect: pluginv1.Effect_EFFECT_ENSURES, Input: &pluginv1.Schema{Fields: fs}}
 	}
 	reg, err := NewRegistry(fake{&pluginv1.Manifest{Name: "std", Operations: []*pluginv1.Operation{
 		op("cmd", "sh", &pluginv1.Field{Name: "script", Type: text}, &pluginv1.Field{Name: "src", Type: text}, &pluginv1.Field{Name: "interpreter", Type: text}),

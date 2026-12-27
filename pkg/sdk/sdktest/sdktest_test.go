@@ -26,7 +26,7 @@ type out struct {
 func content(broken bool) *sdk.Plugin {
 	return &sdk.Plugin{Name: "t", Version: "1.0.0", Sidera: "[0.1.0,)", Namespaces: []sdk.Namespace{{Name: "t", Operations: []sdk.Operation{
 		sdk.TargetOp[in, out]{
-			Name: "content", Idempotent: true,
+			Name: "content", Effect: sdk.Ensures,
 			Check: func(ctx sdk.Ctx, h sdk.Host, i in) (sdk.Plan[out], error) {
 				r, err := h.Exec(ctx, sdk.Script{Text: `[ -f "$1" ] && cat -- "$1"`, Args: []string{string(i.Path)}})
 				if err != nil {

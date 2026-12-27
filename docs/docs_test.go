@@ -394,11 +394,12 @@ func TestOperationReference(t *testing.T) {
 	for _, o := range ops {
 		d := o.Desc
 		kind := strings.ToLower(strings.TrimPrefix(d.GetKind().String(), "OPERATION_KIND_"))
-		traits := []string{kind}
-		if d.GetIdempotent() {
-			traits = append(traits, "idempotent")
-		} else {
-			traits = append(traits, "not idempotent")
+		traits := []string{kind, o.Effect()}
+		if d.GetClaimed() {
+			traits = append(traits, "as the author of its script says")
+		}
+		if d.GetChangesController() {
+			traits = append(traits, "changes the controller")
 		}
 		if d.GetRequiresBecome() {
 			traits = append(traits, "needs `_become`")

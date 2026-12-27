@@ -80,11 +80,11 @@ func do(ctx sdk.Ctx, h sdk.Host, s sdk.Script) (*sdk.Output, error) {
 	return out, nil
 }
 
-// planned is an idempotent operation whose plan is made here, from what the
+// planned is an operation that ensures, whose plan is made here, from what the
 // host reports; apply carries it out, and may complete the output.
-func planned[In, Out any](name, doc string, plan func(sdk.Ctx, sdk.Host, In) (p sdk.Plan[Out], apply func(*Out) error, err error)) sdk.Operation {
+func planned[In, Out any](name, doc string, plan func(sdk.Ctx, sdk.Host, In) (p sdk.Plan[Out], apply func(*Out) error, err error)) sdk.TargetOp[In, Out] {
 	return sdk.TargetOp[In, Out]{
-		Name: name, Doc: doc, Idempotent: true,
+		Name: name, Doc: doc, Effect: sdk.Ensures,
 		Check: func(ctx sdk.Ctx, h sdk.Host, in In) (sdk.Plan[Out], error) {
 			p, _, err := plan(ctx, h, in)
 			return p, err
@@ -99,7 +99,7 @@ func planned[In, Out any](name, doc string, plan func(sdk.Ctx, sdk.Host, In) (p 
 	}
 }
 
-// scripted is an idempotent operation that a scriptlet plans and carries out,
+// scripted is an operation that ensures, which a scriptlet plans and carries out,
 // with the vocabulary of change.sh.
 func scripted[In, Out any](name, doc string, script func(In) (sdk.Script, error), read func(*sdk.Output) (Out, error)) sdk.Operation {
 	run := func(mode string) func(sdk.Ctx, sdk.Host, In) (sdk.Plan[Out], error) {
@@ -119,15 +119,24 @@ func scripted[In, Out any](name, doc string, script func(In) (sdk.Script, error)
 			return p, err
 		}
 	}
-	return sdk.TargetOp[In, Out]{Name: name, Doc: doc, Idempotent: true, Check: run("check"), Fused: run("apply")}
+	return sdk.TargetOp[In, Out]{Name: name, Doc: doc, Effect: sdk.Ensures, Check: run("check"), Fused: run("apply")}
 }
 
-// query is an idempotent operation that only looks.
-func query[In, Out any](name, doc string, f func(sdk.Ctx, sdk.Host, In) (Out, error)) sdk.Operation {
-	return planned(name, doc, func(ctx sdk.Ctx, h sdk.Host, in In) (sdk.Plan[Out], func(*Out) error, error) {
-		out, err := f(ctx, h, in)
-		return sdk.Plan[Out]{Out: out}, nil, err
-	})
+// query is an operation that reads.
+func query[In, Out any](name, doc string, f func(sdk.Ctx, sdk.Host, In) (Out, error)) sdk.TargetOp[In, Out] {
+	return sdk.TargetOp[In, Out]{
+		Name: name, Doc: doc, Effect: sdk.Reads,
+		Check: func(ctx sdk.Ctx, h sdk.Host, in In) (sdk.Plan[Out], error) {
+			out, err := f(ctx, h, in)
+			return sdk.Plan[Out]{Out: out}, err
+		},
+	}
+}
+
+// claimed marks an operation that runs a script of the course.
+func claimed[In, Out any](o sdk.TargetOp[In, Out]) sdk.Operation {
+	o.Claimed = true
+	return o
 }
 
 func invalid(format string, args ...any) error {

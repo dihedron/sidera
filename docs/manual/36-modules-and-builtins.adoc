@@ -79,7 +79,7 @@ TOOLS = tools(
 * `packages` are the names `pkg.package` installs: exact, with one `*` at the end (`postgresql-*`), or `*` alone for a module that installs what its parameters name. A module installs nothing it does not declare.
 * `TOOLS` is written with literals only, so that it reads as written. A module without it declares nothing. Each module answers for its own calls: a course that calls the Patroni module needs no `psql` of its own. Test files (`*_test.star`) and the `@std//` library answer for none.
 
-`sidera module show MODULE` prints what a module declares, `REQUIRES` and `TOOLS` (`-o json` for tools), for a file of the project or a label `@git//...` pinned in `sidera.lock`.
+`sidera module show MODULE` prints what a module declares, `REQUIRES` and `TOOLS`, and what its operations do (`-o json` for tools), for a file of the project or a label `@git//...` pinned in `sidera.lock`.
 
 What a module runs is read from its scripts, without a host:
 

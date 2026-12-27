@@ -346,7 +346,7 @@ In `check` mode, output fields the plugin cannot predict (marked `known_after_ap
 
 ### Idempotency contract
 
-Every operation declared `idempotent: true` in its manifest must satisfy: apply followed by check reports `changed = false`. The plugin SDK ships a conformance harness that runs each operation twice against a test container and fails if the second run reports a change. Non-idempotent operations (`cmd.run`, `service.restart`) are declared `idempotent: false`, always report `changed = true` when applied, and are skipped in `check` mode with `skipped = true`.
+Every operation has one of three marks in its manifest (`sidera-operation-marks.md`): it **reads**, and changes nothing; it **ensures** a state, and is safe to repeat; or it **acts** each time. An operation that ensures must satisfy: apply followed by check reports `changed = false`. The plugin SDK ships a conformance harness that runs each operation twice against a test container and fails if the second run reports a change. Operations that act (`cmd.run`, `service.restart`) are declared `idempotent: false`, always report `changed = true` when applied, and are skipped in `check` mode with `skipped = true`.
 
 ### Built-in namespaces
 
@@ -354,7 +354,7 @@ The binary embeds a `std` plugin (same protocol, in-process) so a fresh install 
 
 | Namespace | Operations | Needs on the target, beyond the required tools |
 | --- | --- | --- |
-| `cmd` | `run` (a list of arguments, no shell), `sh` (a script), `raw` (a command line for the login shell, without `srlib`), `query` (a script that only looks: never a change, and it runs in check mode), `ensure` (a script that runs only if a check fails, and the check must succeed after it: idempotent); `sh`, `query` and `ensure` take the script as text or as a file of the project | none |
+| `cmd` | `run` (a list of arguments, no shell), `sh` (a script), `raw` (a command line for the login shell, without `srlib`), `query` (a script that only looks: never a change, and it runs in check mode), `ensure` (a script that runs only if a check fails, and the check must succeed after it); `sh`, `query` and `ensure` take the script as text or as a file of the project | none |
 | `file` | `content`, `copy`, `directory`, `link`, `absent`, `attrs`, `stat`, `read`, `fetch`, `find`, `line`, `block`, `replace`, `tempdir`, `download`, `unpack` | a checksum tool; `tar` or `unzip`, and the decompressor, for `unpack` |
 | `user` | `user`, `group` | `useradd` or BusyBox `adduser`; changing a user needs `usermod`; FreeBSD has `pw` |
 | `pkg` | `package` | one of apt, dnf, yum, apk, zypper, pacman; pkg, pkg_add, pkgin |
@@ -363,7 +363,7 @@ The binary embeds a `std` plugin (same protocol, in-process) so a fresh install 
 | `conn` | `ping` | none |
 | `system` | `hostname`, `reboot` | none |
 | `http` | `get` (changes nothing), `request` | none: they run on the controller |
-| `local` | `read` (a file of the project, with `src`, as text; it changes nothing), `write` (a file of the project, with `dest`, `content`, `mode` and `overwrite`) | none: they run on the controller |
+| `local` | `read` (a file of the project, with `src`, as text; it changes nothing), `write` (a file of the project, with `dest`, `content`, `mode` and `overwrite`), `ssh_key`, `password`, `ca`, `certificate` (made in the project if missing, `sidera-lifecycle.md` §3) | none: they run on the controller |
 
 **Files of the project.** `local.write(dest = ".state/known_hosts", content = text, mode = "0644", overwrite = True)` writes text to a file of the project, which is how a course leaves what later runs and tools read, such as the host keys of machines it has made. `dest` is relative to the project's directory and stays inside it: an absolute path, `..`, or a symbolic link that leads out is refused (`local_file`). Missing directories are created with mode `0700`. The file is written to a temporary file next to it and renamed, so a reader never sees half of it. It replaces a file only when the course says so: without `overwrite = True` (the default is `False`), a file at `dest` whose content or mode differ fails the call (`local_file`, naming the file) and is left as it was. A file with the same content and mode is no change either way, so a second run passes. When it writes, the diff shows the content. `content` is text up to 16 MiB, not a `secret`: secrets are not written to the controller's disk. Replay returns the recorded result and does not write again.
 
@@ -534,7 +534,7 @@ Plugins are separate executables launched by the engine with HashiCorp `go-plugi
 
 ### Manifest
 
-`GetManifest` returns, for each operation: namespace and name, kind (`target`, `api`, `local`), input and output schemas (section 4 types, encoded as a `Schema` protobuf message), flags (`idempotent`, `fused_check`, `host_concurrent`, `requires_become`), default timeout, and documentation strings; and the secret backends the plugin serves, if any. `sidera operation show pkg.package` renders it; the LSP integration uses it for completion and type hints.
+`GetManifest` returns, for each operation: namespace and name, kind (`target`, `api`, `local`), input and output schemas (section 4 types, encoded as a `Schema` protobuf message), its mark (`effect`) and flags (`claimed`, `changes_controller`, `fused_check`, `host_concurrent`, `requires_become`), default timeout, and documentation strings; and the secret backends the plugin serves, if any. `sidera operation show pkg.package` renders it; the LSP integration uses it for completion and type hints.
 
 ### Values on the wire
 
@@ -610,7 +610,7 @@ type PackageOut struct {
 
 // listed in sdk.Plugin{Namespaces: ...Operations}, which main passes to sdk.Serve
 var Package = sdk.TargetOp[PackageIn, PackageOut]{
-    Name: "package", Idempotent: true,
+    Name: "package", Effect: sdk.Ensures,
     Check: func(ctx sdk.Ctx, h sdk.Host, in PackageIn) (sdk.Plan[PackageOut], error) { ... },
     Apply: func(ctx sdk.Ctx, h sdk.Host, in PackageIn, p sdk.Plan[PackageOut]) (PackageOut, error) { ... },
 }
@@ -720,6 +720,8 @@ Before its first operation on a host, a run takes a lease there, so that two con
 | Another account swaps a directory for a link, or adds a second name of a file of root, in a tree that root changes with `file.attrs(recurse = True)` | Root first takes the directories over from the top, works when nobody else can write there, and hands them back from the bottom; links are neither followed nor changed; a file with another name is refused | A call that is killed leaves directories with root until the next run |
 | Someone stands between the controller and a host | Strict host keys or a host CA, also through jump hosts (the session is end to end); no fallback to SHA-1 signatures | `--accept-new-hostkeys` trusts the first answer of a host without a known key |
 | A course writes outside its project, such as `~/.ssh/authorized_keys`, or replaces a file of it by mistake | `local.write` resolves `dest` inside the project's directory (Go's `os.Root`): absolute paths, `..` and symbolic links that lead out are refused; values typed `secret` are refused; an existing, different file is replaced only with `overwrite = True` | A course that says `overwrite = True` can replace any file of its own project, its programs included |
+| Somebody reads the keys and passwords that `local.ssh_key`, `local.password` and `local.ca` keep in the project | Files `0600` in directories made `0700`, tightened if they were wider; their contents are in no output, diff, event or error; the private keys of hosts are made on the hosts | They are not encrypted: a project that needs that uses a secret source instead. A file that is committed to Git by mistake is out: the modules of the library write a `.gitignore` |
+| A host that was taken over asks for a certificate in the name of another | `local.certificate` takes a public key only, not a signing request; the names come from the course | Whoever controls the host has a certificate for the host's own name until it ends: there is no revocation |
 | A course supplies the wrong key for a host it made | `host_key` replaces `known_hosts` for that host only, and only for the run; the key is read where the course says, typically through the hypervisor | The key is as trustworthy as the channel it was read from: one read over the same network as the session proves nothing |
 | A fleet source supplies the wrong key for a host | The keys replace `known_hosts` for that host only, and only for the run; the plugin is pinned by hash in `sidera.lock`; `sidera fleet show` prints the fingerprints and where they came from | A plugin that supplies keys vouches for its hosts: it can point a host's name at a machine of its choice. The keys are as trustworthy as the channel the plugin read them through |
 | A fleet plugin that was taken over names a secret of the project as the password of a host of its own | It sends references only, never values, and only those that `sources.NAME.secrets` allows: none by default; a prefix ends where a name does, and `..`, `%` and `\\` are refused | It gets the secrets that the project allows it, and the password of a group of `fleet.star` that it puts its host in |
@@ -771,7 +773,7 @@ All events share `ts`, `seq` (monotonic), `run_id` and `task_id`. The schema is 
 
 Each run writes `.sidera/runs/<run_id>/` containing `events.jsonl`, `summary.json`, the frozen fleet snapshot, effective params, and hashes of every module, plugin and `srlib` used. `sidera logbook show <run_id>` re-renders a past run; `sidera logbook diff <run_a> <run_b>` compares per-host outcomes. Retention is configurable.
 
-Whether an interrupted run can be resumed depends on the state store (section 12). Without one, the default, a run is run again from the start: idempotent operations converge, and `sidera course simulate` shows beforehand what is left to do.
+Whether an interrupted run can be resumed depends on the state store (section 12). Without one, the default, a run is run again from the start: operations that ensure converge, and `sidera course simulate` shows beforehand what is left to do.
 
 ### Program output
 
@@ -850,7 +852,7 @@ The engine’s test suite runs against both implementations, so behaviour other 
 | An operation call | Step, its `Result` checkpointed | Task ID + position of the call within the task |
 | Secret resolution | Not a step: resolved again on resume | Secrets cannot be printed or compared, so a new value cannot change the program’s path |
 
-Every operation is a step, idempotent or not: replay must return the recorded result, because a fresh result could send the program down a different path. Check runs are never durable, since they change nothing.
+Every operation is a step, whatever its mark: replay must return the recorded result, because a fresh result could send the program down a different path. Check runs are never durable, since they change nothing.
 
 ### Resume
 
@@ -859,7 +861,7 @@ Every operation is a step, idempotent or not: replay must return the recorded re
 1. **Binding.** The run’s recorded hashes (program and its locked module graph, params, fleet snapshot, plugin lockfile, `srlib`) must match the current ones; otherwise resume refuses and names what changed.
 2. **Leases.** The run takes its host leases again; a lease held under its own run ID counts as its own (section 10).
 3. **Replay.** The program runs from the start; completed steps return their recorded results without touching the hosts.
-4. **The step in flight** at the crash runs again. An operation declared `idempotent: false` is not re-run blindly: resume refuses, names it, and needs `--rerun-inflight` to go on.
+4. **The step in flight** at the crash runs again. An operation that acts is not re-run blindly: resume refuses, names it, and needs `--rerun-inflight` to go on.
 
 Without a state store, `resume` refuses and points to `--state`. Automatic takeover of a crashed controller’s runs by another controller is left out: an operator resumes the run from any controller that reaches the PostgreSQL database.
 

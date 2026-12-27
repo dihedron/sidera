@@ -93,6 +93,9 @@ func TestModules(t *testing.T) {
 	if s, err := run(show); err != nil || !strings.Contains(s, "sidera    [0.1.0,)\n") || !strings.Contains(s, "required  curl\n") || !strings.Contains(s, "packages  p*\n") || !strings.Contains(s, "optional  -\n") {
 		t.Fatalf("show: %q %v", s, err)
 	}
+	if s, err := run(show); err != nil || !strings.Contains(s, "effects   ") {
+		t.Fatalf("show: no effects in %q %v", s, err)
+	}
 	show.Output = "json"
 	if s, err := run(show); err != nil || !strings.Contains(s, `"sidera": "[0.1.0,)"`) || !strings.Contains(s, `"required": [`) || !strings.Contains(s, `"optional": []`) {
 		t.Fatalf("show json: %q %v", s, err)
@@ -100,6 +103,20 @@ func TestModules(t *testing.T) {
 	show.Output, show.Args.Module = "plain", "main.star"
 	if s, err := run(show); err != nil || !strings.Contains(s, "required  -\n") {
 		t.Fatalf("show of a module without TOOLS: %q %v", s, err)
+	}
+	// a plugin that is not installed: its operations are unknown, with a warning
+	lone := t.TempDir()
+	for name, text := range map[string]string{
+		"sidera.lock": `{"plugins":[{"name":"gone","version":"1.0.0","platforms":{}}]}`,
+		"m.star":      "load(\"@op//gone\", \"gone\")\ndef f():\n    gone.thing()\n",
+	} {
+		if err := os.WriteFile(filepath.Join(lone, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	show.Args.Module = filepath.Join(lone, "m.star")
+	if s, err := run(show); err != nil || !strings.Contains(s, "unknown (gone.thing)") {
+		t.Fatalf("show without the plugin: %q %v", s, err)
 	}
 	show.Args.Module = "no-such.star"
 	if _, err := run(show); err == nil {

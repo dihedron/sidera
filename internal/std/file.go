@@ -339,6 +339,8 @@ type tempdirIn struct {
 }
 
 func fileOps(e Env) []sdk.Operation {
+	fetch := planned("fetch", "Copy a file of the host to the controller", e.fileFetch)
+	fetch.ChangesController = true
 	return append([]sdk.Operation{
 		planned("content", "Write text to a file", fileContent),
 		planned("copy", "Copy a file of the project to the host", e.fileCopy),
@@ -354,7 +356,7 @@ func fileOps(e Env) []sdk.Operation {
 			b, err := h.Get(ctx, string(in.Path), in.MaxSize)
 			return readOut{Data: b, Text: string(b), Size: len(b)}, err
 		}),
-		planned("fetch", "Copy a file of the host to the controller", e.fileFetch),
+		fetch,
 		query("find", "List the paths below a directory", fileFind),
 		sdk.TargetOp[tempdirIn, pathOut]{
 			Name: "tempdir", Doc: "Make a private directory, removed when the run ends", Apply: fileTempdir,

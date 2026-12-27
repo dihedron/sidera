@@ -31,8 +31,12 @@ func checkRegistry(t *testing.T) *Registry {
 	local := pluginv1.OperationKind_OPERATION_KIND_LOCAL
 	text := typ(pluginv1.Kind_KIND_STRING)
 	op := func(name string, idem, fused bool) *pluginv1.Operation {
+		effect := pluginv1.Effect_EFFECT_ACTS
+		if idem {
+			effect = pluginv1.Effect_EFFECT_ENSURES
+		}
 		return &pluginv1.Operation{
-			Namespace: "t", Name: name, Kind: local, Idempotent: idem, FusedCheck: fused,
+			Namespace: "t", Name: name, Kind: local, Effect: effect, FusedCheck: fused,
 			Input: &pluginv1.Schema{Fields: []*pluginv1.Field{{Name: "name", Type: text}}},
 			Output: &pluginv1.Schema{Fields: []*pluginv1.Field{
 				{Name: "name", Type: text},
@@ -114,6 +118,29 @@ func TestCheckTrapStopsTheRun(t *testing.T) {
 	v, _, err := course(t, runCase{files: courseFiles(src), loader: LoaderOptions{Ops: checkRegistry(t).Ops}, opts: RunOptions{Mode: "check"}})
 	if err != nil || strings.Contains(v.String(), markerOpen) || !strings.Contains(v.String(), "t.make().out.addr") {
 		t.Fatalf("got %v, %v", v, err)
+	}
+}
+
+// An operation that reads runs in both modes, by its Check only, and may not
+// report a change.
+func TestReads(t *testing.T) {
+	op := func(name string) *pluginv1.Operation {
+		return &pluginv1.Operation{Namespace: "t", Name: name, Kind: pluginv1.OperationKind_OPERATION_KIND_LOCAL, Effect: pluginv1.Effect_EFFECT_READS}
+	}
+	// scripted fails the test if anything is applied
+	reg, err := NewRegistry(scripted{t: t,
+		m:     &pluginv1.Manifest{Name: "p", Operations: []*pluginv1.Operation{op("look"), op("liar")}},
+		check: map[string]*pluginv1.CallResponse{"t.look": {}, "t.liar": {Changed: true}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"check", "apply"} {
+		src := "load(\"@op//t\", \"t\")\ndef main(ctx):\n    r = t.look()\n    return [r.changed, r.skipped, attempt(t.liar).error.kind]\n"
+		v, _, err := course(t, runCase{files: courseFiles(src), loader: LoaderOptions{Ops: reg.Ops}, opts: RunOptions{Mode: mode}})
+		if err != nil || v.String() != `[False, False, "plugin_contract"]` {
+			t.Errorf("%s: got %v, %v", mode, v, err)
+		}
 	}
 }
 

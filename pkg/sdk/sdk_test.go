@@ -219,15 +219,16 @@ func TestPluginErrors(t *testing.T) {
 	fused := func(Ctx, Host, empty) (Plan[empty], error) { return Plan[empty]{}, nil }
 	type bad struct{ A int }
 	for want, p := range map[string]*Plugin{
-		"n: operation 1: an idempotent operation needs a Check": {Namespaces: []Namespace{{Name: "n", Operations: []Operation{LocalOp[empty, empty]{Idempotent: true, Apply: apply}}}}},
-		"a Fused operation is idempotent":                       {Namespaces: []Namespace{{Operations: []Operation{TargetOp[empty, empty]{Fused: fused}}}}},
-		"no Apply":                                              {Namespaces: []Namespace{{Operations: []Operation{LocalOp[empty, empty]{}}}}},
-		"input: field A":                                        {Namespaces: []Namespace{{Operations: []Operation{LocalOp[bad, empty]{Apply: func(Ctx, bad, Plan[empty]) (empty, error) { return empty{}, nil }}}}}},
-		"output: field A":                                       {Namespaces: []Namespace{{Operations: []Operation{LocalOp[empty, bad]{Apply: func(Ctx, empty, Plan[bad]) (bad, error) { return bad{}, nil }}}}}},
-		"n.connect: no Connect":                                 {Namespaces: []Namespace{{Name: "n", Connect: Endpoint[int, empty]{}}}},
-		"n.connect: input":                                      {Namespaces: []Namespace{{Name: "n", Connect: Endpoint[int, bad]{Connect: func(context.Context, bad) (int, error) { return 0, nil }}}}},
-		"config: field A":                                       {Config: Settings[bad](nil)},
-		"fleet: field A":                                        {Fleet: FleetList[bad](nil)},
+		"n: operation 1: an operation that ensures or reads needs a Check": {Namespaces: []Namespace{{Name: "n", Operations: []Operation{LocalOp[empty, empty]{Effect: Ensures, Apply: apply}}}}},
+		"an operation that reads has a Check only":                         {Namespaces: []Namespace{{Operations: []Operation{LocalOp[empty, empty]{Effect: Reads, Apply: apply, Check: func(Ctx, empty) (Plan[empty], error) { return Plan[empty]{}, nil }}}}}},
+		"a Fused operation ensures":                                        {Namespaces: []Namespace{{Operations: []Operation{TargetOp[empty, empty]{Fused: fused}}}}},
+		"no Apply":                                                         {Namespaces: []Namespace{{Operations: []Operation{LocalOp[empty, empty]{}}}}},
+		"input: field A":                                                   {Namespaces: []Namespace{{Operations: []Operation{LocalOp[bad, empty]{Apply: func(Ctx, bad, Plan[empty]) (empty, error) { return empty{}, nil }}}}}},
+		"output: field A":                                                  {Namespaces: []Namespace{{Operations: []Operation{LocalOp[empty, bad]{Apply: func(Ctx, empty, Plan[bad]) (bad, error) { return bad{}, nil }}}}}},
+		"n.connect: no Connect":                                            {Namespaces: []Namespace{{Name: "n", Connect: Endpoint[int, empty]{}}}},
+		"n.connect: input":                                                 {Namespaces: []Namespace{{Name: "n", Connect: Endpoint[int, bad]{Connect: func(context.Context, bad) (int, error) { return 0, nil }}}}},
+		"config: field A":                                                  {Config: Settings[bad](nil)},
+		"fleet: field A":                                                   {Fleet: FleetList[bad](nil)},
 	} {
 		p.Sidera = "[0.1.0,)"
 		if _, _, err := InProcess(p, pluginv1.UnimplementedExecutorServer{}, pluginv1.UnimplementedEventsServer{}); err == nil || !strings.Contains(err.Error(), want) {

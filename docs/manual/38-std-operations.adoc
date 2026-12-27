@@ -5,6 +5,6 @@
 * `target` operations run on a host, which they take as their first argument, with a script sent over SSH;
 * `local` operations run on the controller, and take no host: `http.*` and `local.*`.
 
-An operation marked _idempotent_ changes nothing when the host is already as asked, and a second run reports no change; one that is not always counts as a change, and does not run in a simulation. _needs `_become`_ means it fails as an unprivileged user. An argument whose type is `+optional[...]+` may be left out, and a field marked _known after apply_ is Unknown in a simulation when a change is due (<<Unknown values>>).
+An operation marked _reads_ changes nothing; one that _ensures_ changes nothing when things are already as asked, and a second run reports no change; one that _acts_ always counts as a change, and does not run in a simulation (<<What an operation does>>). _as the author of its script says_ means that sidera does not check that. _changes the controller_ marks an operation on a host that writes on the controller. _needs `_become`_ means it fails as an unprivileged user. An argument whose type is `+optional[...]+` may be left out, and a field marked _known after apply_ is Unknown in a simulation when a change is due (<<Unknown values>>).
 
 This reference is generated from the operations as sidera has them; `sidera operation show NAME` prints the same for one operation, and for the operations of plugins.

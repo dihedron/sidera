@@ -21,6 +21,7 @@ import (
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/module"
 	"github.com/dihedron/sidera/internal/plugin"
+	"github.com/dihedron/sidera/internal/std"
 	"github.com/dihedron/sidera/pkg/semver"
 )
 
@@ -35,7 +36,7 @@ type Module struct {
 	Lock   Lock   `command:"lock" description:"Pin in sidera.lock the modules from Git that the project loads"`
 	Vendor Vendor `command:"vendor" description:"Copy the pinned modules into vendor/modules, for offline runs"`
 	List   List   `command:"list" description:"List the pinned modules and whether their files are here and match"`
-	Show   Show   `command:"show" description:"Show what a module needs and provides: its REQUIRES and its TOOLS"`
+	Show   Show   `command:"show" description:"Show what a module needs and provides, its REQUIRES and its TOOLS, and what it may do"`
 }
 
 // open makes the store of the project of the current directory.
@@ -130,7 +131,7 @@ func (c *List) Execute([]string) error {
 	return w.Flush()
 }
 
-// Show prints the REQUIRES and the TOOLS of a module
+// Show prints the REQUIRES and the TOOLS of a module, and what it may do
 // (.specs/sidera-versions.md §3.1, .specs/sidera-module-tools.md §2).
 type Show struct {
 	Output  string `long:"output" short:"o" description:"Rendering: plain or json" default:"plain" choice:"plain" choice:"json"`
@@ -140,7 +141,7 @@ type Show struct {
 	} `positional-args:"yes"`
 }
 
-// Execute reads the declarations from the module's source, without running it.
+// Execute reads all of it from the module's source, without running it.
 func (c *Show) Execute([]string) error {
 	file := c.Args.Module
 	if strings.HasPrefix(file, lang.GitPrefix) {
@@ -176,11 +177,15 @@ func (c *Show) Execute([]string) error {
 	if r == nil {
 		r = &lang.Requires{Plugins: map[string]semver.Range{}, Modules: map[string]semver.Range{}}
 	}
+	uses, err := operations(file, c.Args.Module, src)
+	if err != nil {
+		return exitcode.With(exitcode.Usage, err)
+	}
 	if c.Output == "json" {
 		e := json.NewEncoder(Stdout)
 		e.SetEscapeHTML(false) // ranges hold < and >
 		e.SetIndent("", "  ")
-		return e.Encode(map[string]any{"module": c.Args.Module, "requires": r, "tools": orEmpty(t)})
+		return e.Encode(map[string]any{"module": c.Args.Module, "requires": r, "tools": orEmpty(t), "operations": uses})
 	}
 	w := tabwriter.NewWriter(Stdout, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintf(w, "module\t%s\nsidera\t%s\n", c.Args.Module, cmp.Or(r.Sidera.String(), "-"))
@@ -199,7 +204,32 @@ func (c *Show) Execute([]string) error {
 		}
 		_, _ = fmt.Fprintf(w, "%s\t%s\n", row.name, v)
 	}
+	_, _ = fmt.Fprintf(w, "effects\t%s\n", lang.Summary(uses, true))
 	return w.Flush()
+}
+
+// operations lists what the source of a module may do. The plugins of the
+// project that holds file say what their operations do; when they do not
+// start, a warning says why, and their operations are listed as unknown.
+func operations(file, label string, src []byte) ([]lang.Use, error) {
+	ctx := context.Background()
+	root, err := plugin.Root(filepath.Dir(file))
+	if err != nil {
+		return nil, err
+	}
+	set, err := plugin.Open(ctx, plugin.Options{Root: root, Manifests: true, AnyVersion: true})
+	if err != nil {
+		_, _ = fmt.Fprintf(Stderr, "warning: the project's plugins do not start, so their operations are unknown: %v\n", err)
+		if set, err = plugin.Embed(ctx, std.Plugin(std.Env{}), plugin.Options{Manifests: true}); err != nil {
+			return nil, err
+		}
+	}
+	defer set.Close()
+	uses, err := lang.Uses(label, src, set.Registry)
+	if uses == nil {
+		uses = []lang.Use{} // JSON gives a list, never null
+	}
+	return uses, err
 }
 
 // orEmpty gives JSON lists, never null.

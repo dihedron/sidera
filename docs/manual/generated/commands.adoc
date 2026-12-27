@@ -460,7 +460,7 @@ List the pinned modules and whether their files are here and match.
 
 ==== sidera module show
 
-Show what a module needs and provides: its REQUIRES and its TOOLS.
+Show what a module needs and provides, its REQUIRES and its TOOLS, and what it may do.
 
 `sidera module show [OPTIONS] MODULE`
 

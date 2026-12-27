@@ -1,6 +1,6 @@
 == What sidera is
 
-sidera runs *courses* on a *fleet*. A course is a program in Starlark, a small dialect of Python, whose `main(ctx)` calls operations: install a package, write a file from a template, start a service, run a command. Each operation is idempotent: it checks the host first, and changes it only when it differs from what the course asks. The fleet is the hosts and groups the course may touch, described in `fleet.star` or found by a plugin, such as the LXD plugin. Every run is recorded in the *logbook*, so that you can see later what it did and compare two runs.
+sidera runs *courses* on a *fleet*. A course is a program in Starlark, a small dialect of Python, whose `main(ctx)` calls operations: install a package, write a file from a template, start a service, run a command. An operation that ensures a state checks the host first, and changes it only when it differs from what the course asks. The fleet is the hosts and groups the course may touch, described in `fleet.star` or found by a plugin, such as the LXD plugin. Every run is recorded in the *logbook*, so that you can see later what it did and compare two runs.
 
 sidera is agentless. It reaches each host over SSH, as the user you name, and runs short POSIX shell scripts there. Nothing is installed on a host, and nothing is left behind: a host needs `sshd`, a POSIX `sh` and, to act as another user, `sudo` or `doas`.
 

@@ -1,5 +1,5 @@
 // Command sidera-example is the plugin of the sidera Manual's Part IV: one
-// idempotent operation, example.line, that makes sure a file has a line.
+// operation, example.line, that ensures that a file has a line.
 package main
 
 // tag::code[]
@@ -31,9 +31,9 @@ type LineOut struct {
 // line looks before it writes: Check finds out whether a change is due,
 // Apply makes it.
 var line = sdk.TargetOp[LineIn, LineOut]{
-	Name:       "line",
-	Doc:        "Make sure a file has a line",
-	Idempotent: true,
+	Name:   "line",
+	Doc:    "Make sure a file has a line",
+	Effect: sdk.Ensures,
 	Check: func(ctx sdk.Ctx, h sdk.Host, in LineIn) (sdk.Plan[LineOut], error) {
 		out, err := h.Exec(ctx, sdk.Script{Name: "line check", Text: checkScript,
 			Args: []string{string(in.Path), in.Line}})

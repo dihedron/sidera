@@ -25,7 +25,7 @@ Every operation call goes through `Task.Op`, which calls `Durability.Step` with 
 . it takes the host's lock, so that one target operation at a time runs on a host, whatever the nesting of fan-outs, unless the operation is `host_concurrent`;
 . it takes one of the run's `--forks` slots (50 by default), a limit on operations running at once, not on tasks;
 . it gives the call its own deadline (`_timeout`, else the operation's default, else `op_timeout`);
-. it tells `Durability.Begin` that an operation which is not idempotent is about to act, and calls the operation.
+. it tells `Durability.Begin` that an operation that acts is about to, and calls the operation.
 
 Cancelling a task stops a call from starting; once started, a call runs to its end, unless the run is aborted, reaches its deadline, or the call reaches its own, which gives a `*sched.TimeoutError`. This is why a `fail_fast` never cuts an operation in the middle of a change.
 

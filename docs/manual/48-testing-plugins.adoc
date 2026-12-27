@@ -2,7 +2,7 @@
 
 === The conformance harness
 
-`github.com/dihedron/sidera/pkg/sdk/sdktest` checks what makes an idempotent operation safe to run twice. `sdktest.Idempotent(t, PLUGIN, TARGET, CALL)` runs `CALL`, a call as a course writes it, with `h` as the host, three times, each in a course of its own, with the real engine and the plugin served in the test's process:
+`github.com/dihedron/sidera/pkg/sdk/sdktest` checks what makes an operation that ensures safe to run twice. `sdktest.Idempotent(t, PLUGIN, TARGET, CALL)` runs `CALL`, a call as a course writes it, with `h` as the host, three times, each in a course of its own, with the real engine and the plugin served in the test's process:
 
 . a simulation, which must predict a change;
 . a run, which must report a change, proving that the simulation's `Check` did not make it;

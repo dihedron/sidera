@@ -100,7 +100,15 @@ type Module struct {
 	Tools    []string          `json:"tools,omitempty"`          // that every host must have
 	Optional []string          `json:"optional_tools,omitempty"` // that it uses where they are
 	Packages []string          `json:"packages,omitempty"`       // that it may install
+	// Operations are those that its source names and the entry function of the
+	// course may reach, called or not: what it may do.
+	Operations []Operation `json:"operations,omitempty"`
 }
+
+// Operation is an operation that a module may call: its name, its effect
+// (reads, ensures or acts), where that is (hosts, API or controller), and
+// whether the effect is claimed by the author of the script it runs.
+type Operation = lang.Use
 
 // Course is what a course says of itself.
 type Course struct {
@@ -110,6 +118,20 @@ type Course struct {
 	Modules  []Module `json:"modules"`
 	Warnings []string `json:"warnings"`
 }
+
+// Effects says in a line what the course and the modules it loads may do, and
+// where: "only reads on hosts", or "acts on hosts; ensures on controller".
+func (c *Course) Effects() string {
+	var all []Operation
+	for _, m := range c.Modules {
+		all = append(all, m.Operations...)
+	}
+	return lang.Summary(all, false)
+}
+
+// Effects says in a line what the module itself may do and where, with the
+// operations.
+func (m Module) Effects() string { return lang.Summary(m.Operations, true) }
 
 // Course loads a course and checks it without running it, as sidera course
 // preflight does. An empty entry is "main". With an error, the course has its
@@ -145,7 +167,9 @@ func (p *Project) Course(ctx context.Context, file, entry string) (*Course, erro
 	labels := l.Modules()
 	slices.Sort(labels)
 	for _, label := range labels {
-		out.Modules = append(out.Modules, module(l, label))
+		m := module(l, label)
+		m.Operations = c.Uses[label]
+		out.Modules = append(out.Modules, m)
 	}
 	if c.Params != nil {
 		for _, d := range c.Params.Describe() {

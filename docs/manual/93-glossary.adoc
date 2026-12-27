@@ -31,7 +31,7 @@ module::
 A Starlark file that a course loads: from the project (`//`), the standard library (`@std//`) or Git (`@git//`).
 
 operation::
-A unit of change or of reading, such as `file.content`, offered by a plugin; idempotent ones check before they apply.
+A unit of change or of reading, such as `file.content`, offered by a plugin. It reads, ensures or acts.
 
 plugin::
 A program that adds operations or a fleet source; `std`, built into sidera, is one.

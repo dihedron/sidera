@@ -166,8 +166,16 @@ func operationsOf(m *pluginv1.Manifest) (map[string]map[string]*Operation, error
 		if connect != (n == "connect") {
 			return nil, fmt.Errorf("%s: connect is the name, and the only one, of the operation that makes endpoints", o.Name())
 		}
-		if d.GetFusedCheck() && !d.GetIdempotent() {
-			return nil, fmt.Errorf("%s: fused_check is for idempotent operations", o.Name())
+		effect, onHost := d.GetEffect(), d.GetKind() == pluginv1.OperationKind_OPERATION_KIND_TARGET
+		switch {
+		case pluginv1.Effect_name[int32(effect)] == "":
+			return nil, fmt.Errorf("%s: unknown effect %d", o.Name(), effect)
+		case d.GetFusedCheck() && effect != pluginv1.Effect_EFFECT_ENSURES:
+			return nil, fmt.Errorf("%s: fused_check is for operations that ensure", o.Name())
+		case d.GetClaimed() && effect == pluginv1.Effect_EFFECT_ACTS:
+			return nil, fmt.Errorf("%s: claimed is for operations that ensure or read", o.Name())
+		case d.GetChangesController() && (!onHost || effect == pluginv1.Effect_EFFECT_READS):
+			return nil, fmt.Errorf("%s: changes_controller is for operations on hosts that change something", o.Name())
 		}
 		if d.GetKind() != pluginv1.OperationKind_OPERATION_KIND_TARGET && (d.GetRequiresBecome() || d.GetHostConcurrent()) {
 			return nil, fmt.Errorf("%s: requires_become and host_concurrent are for operations on hosts", o.Name())
