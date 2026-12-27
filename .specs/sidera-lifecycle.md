@@ -99,10 +99,10 @@ A module of a cluster has three more, which `patroni` gets first and the others 
 | Course | What it does |
 | --- | --- |
 | `status.star` | Says which member leads and how each one is; changes nothing |
-| `stop.star -p node=NAME` | Takes any member out until `rejoin`. If it leads, it hands the lead over first |
+| `stop.star -p node=NAME` | Takes any member out until `rejoin`; `node=leader` is the one that leads. If it leads, it hands the lead over first |
 | `rejoin.star -p node=NAME` | Brings it back, and waits until it has caught up |
 
-- They work through the service, over SSH, so on any hosts. Those of `patroni-lxd` stop the machine itself, to try out a failure.
+- They work through the service, over SSH, so on any hosts. They belong to the module of the software: `patroni-lxd` has none of its own. To try out a machine that dies, `lxd-nodes/power.star` cuts its power.
 - `stop` refuses, with nothing changed, when less than a majority of the members would work without that one.
 - A member that is stopped stays so after a restart of its host: only `rejoin` brings it back.
 - A member that was out for too long to catch up is copied again only with `-p reinit=true`, as that deletes its copy.
