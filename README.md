@@ -88,7 +88,7 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.17.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.18.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
@@ -121,8 +121,8 @@ The `.deb` and `.rpm` packages are also signed themselves, with the same key; `r
 Plugins are released on their own, signed in the same way with keys of their own. The first is [sidera-lxd-plugin](https://github.com/dihedron/sidera-lxd-plugin), which manages LXD. Download its archive for your platform from its releases, check it as above with the plugin's `signing-key.asc`, then, in the project:
 
 ```bash
-tar xzf sidera-lxd-plugin_0.6.0_Linux_x86_64.tar.gz sidera-lxd
-sidera plugin install lxd@0.6.0 ./sidera-lxd   # copies the binary and pins it in sidera.lock
+tar xzf sidera-lxd-plugin_0.7.0_Linux_x86_64.tar.gz sidera-lxd
+sidera plugin install lxd@0.7.0 ./sidera-lxd   # copies the binary and pins it in sidera.lock
 ```
 
 Courses then `load("@op//lxd", "lxd")`.
@@ -146,6 +146,18 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.18.0
+
+- **A host names the key to log in with** ([spec](.specs/sidera-lifecycle.md)): `ssh_key = secret("file:secrets/ssh")` on `host()`, `group()`, a JSON fleet or a fleet plugin. The key is read when sidera connects, so a course can make the key, make the machine and log in to it in one run. It is the only key that the host is offered.
+- **A time limit for event handlers**, in Go programs that use `pkg/engine` ([spec](.specs/sidera-library.md)): a call of `Events` has 30 seconds, or `EventTimeout`. A handler that never returned held the run for ever.
+- **Fixed**: the hint of a missing `REQUIRES` writes the range as `[VERSION,)`.
+- The S of the logo is thicker, and its two halves are alike.
+
+Before upgrading:
+
+- Nothing to change in courses. A run that 0.17.0 started is resumed by 0.17.0 only.
+- Go programs that use `pkg/engine`: `Events` of `Run` and `Resume` is now `func(context.Context, engine.Event) error`.
 
 ### 0.17.0
 
