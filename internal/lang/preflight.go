@@ -62,6 +62,7 @@ func (c checker) checkModule(rel string, src []byte) []error {
 	fs = append(fs, c.unused(f, rel, src)...)
 	fs = append(fs, patterns(f)...)
 	fs = append(fs, c.secrets(f)...)
+	fs = append(fs, c.templates(f)...)
 	a := &futures{tracked: map[*syntax.Ident]*future{}, outer: map[*syntax.Ident]*future{}}
 	a.body(f.Stmts)
 	a.end()
@@ -767,6 +768,41 @@ func (a *futures) join(call *syntax.CallExpr) {
 	})
 }
 
+// templates checks the files that template.render(src = "...") names.
+func (c checker) templates(f *syntax.File) []finding {
+	var fs []finding
+	add := func(pos syntax.Position, format string, args ...any) {
+		fs = append(fs, finding{pos, fmt.Sprintf(format, args...)})
+	}
+	syntax.Walk(f, func(n syntax.Node) bool {
+		call, ok := n.(*syntax.CallExpr)
+		if !ok {
+			return true
+		}
+		dot, ok := call.Fn.(*syntax.DotExpr)
+		if !ok || dot.Name.Name != "render" || !isBuiltin(dot.X, "template") {
+			return true
+		}
+		for i, a := range call.Args {
+			kw, ok := a.(*syntax.BinaryExpr)
+			if !ok || kw.Op != syntax.EQ {
+				if u, ok := a.(*syntax.UnaryExpr); i == 0 && (!ok || u.Op != syntax.STARSTAR) {
+					return true // the text is given: src is a name in the data
+				}
+				continue
+			}
+			if id, ok := kw.X.(*syntax.Ident); ok && id.Name == "src" {
+				if s, ok := literalValue(kw.Y); ok && s.Type() == "string" {
+					at, _ := kw.Y.Span()
+					c.file(add, at, "src", string(s.(starlark.String)))
+				}
+			}
+		}
+		return true
+	})
+	return fs
+}
+
 // file checks an input that names a file of the project, or of the module
 // from Git that makes the call.
 func (c checker) file(add func(syntax.Position, string, ...any), at syntax.Position, k, s string) {
@@ -801,8 +837,18 @@ func (c checker) toolsOfCall(op string, call *syntax.CallExpr) []string {
 		k, e := id.Name, kw.Y
 		if k == "argv" {
 			k = "argv0"
-			if l, ok := e.(*syntax.ListExpr); ok && len(l.List) > 0 {
-				e = l.List[0]
+			if p, ok := e.(*syntax.ParenExpr); ok {
+				e = p.X
+			}
+			switch l := e.(type) {
+			case *syntax.ListExpr:
+				if len(l.List) > 0 {
+					e = l.List[0]
+				}
+			case *syntax.TupleExpr:
+				if len(l.List) > 0 {
+					e = l.List[0]
+				}
 			}
 		}
 		if v, ok := literalValue(e); ok {

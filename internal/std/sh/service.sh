@@ -1,6 +1,6 @@
-# service.service: NAME STATE ENABLED DAEMON_RELOAD. STATE and ENABLED may be
-# empty: then they stay as they are.
-name=$1 state=$2 enabled=$3 reload=$4
+# service.service: NAME STATE ENABLED DAEMON_RELOAD MASKED. STATE, ENABLED and
+# MASKED may be empty: then they stay as they are.
+name=$1 state=$2 enabled=$3 reload=$4 mask=$5
 
 # runlevels prints those of OpenRC that start the service: "NAME | LEVEL...".
 runlevels() { rc-update show 2>/dev/null | n="$name" awk '$1 == ENVIRON["n"] { for (i = 3; i <= NF; i++) print $i }'; }
@@ -87,6 +87,12 @@ disable() {
 	runit) rm -f "/etc/service/$name" "/var/service/$name" ;;
 	esac
 }
+# masked: systemd refuses to start it, whoever asks.
+masked() {
+	[ "$backend" = systemd ] || return 1
+	case $(systemctl is-enabled -- "$name" 2>/dev/null || :) in masked | masked-runtime) return 0 ;; esac
+	return 1
+}
 # hidden: a unit file in /etc that systemd does not run, because it had loaded
 # one of a package when the file was written: it does not ask for a reload then.
 hidden() {
@@ -112,6 +118,13 @@ start() {
 	esac
 }
 
+# mask: a unit that does not exist can be masked too, so that nothing brings it.
+mask() {
+	! enabled || disable || return 1
+	[ "$state" != stopped ] || ! active "$name" || sr_service "$name" stop || return 1
+	systemctl mask -- "$name"
+}
+
 plan() {
 	if [ "$reload" = 1 ]; then
 		if [ "$backend" != systemd ]; then
@@ -121,7 +134,22 @@ plan() {
 			change "reload the units" systemctl daemon-reload
 		fi
 	fi
-	if ! known "$name"; then
+	if [ "$mask" = true ] && [ "$backend" != systemd ]; then
+		sr_fail "masked is for systemd, and this host runs $backend" unsupported
+	fi
+	if [ "$mask" = false ] && masked; then
+		change "$name: masked -> unmasked" systemctl unmask -- "$name"
+	fi
+	if [ "$mask" = true ]; then
+		# stopped and disabled first: a masked unit can be neither
+		if ! masked; then
+			change "$name: unmasked -> masked" mask
+		elif [ "$state" = stopped ] && active "$name"; then
+			change "$name: started -> stopped" sr_service "$name" stop
+		fi
+		return 0
+	fi
+	if ! known "$name" && ! masked; then
 		unmet precondition "there is no service $name on this host ($backend)"
 		sr_changed # check mode: what brings it may come earlier in the course
 		return 0
@@ -149,3 +177,4 @@ converge plan
 sr_emit out backend "$backend"
 if known "$name" && active "$name"; then sr_emit out active true; else sr_emit out active false; fi
 if known "$name" && enabled; then sr_emit out enabled true; else sr_emit out enabled false; fi
+if masked; then sr_emit out masked true; else sr_emit out masked false; fi

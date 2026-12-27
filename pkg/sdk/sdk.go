@@ -360,6 +360,11 @@ type FleetGroup struct {
 // such as an instance still starting: the host is in the fleet, but sidera
 // never dials it, and each operation on it fails as unreachable. Address
 // is empty then.
+//
+// Jump is the name of a host of the fleet, from any source. Password and
+// BecomePassword are references to secrets, such as
+// "vault:kv/hosts/web-01#password", and never values: the project lists the
+// prefixes that it accepts from the source, and any other fails the listing.
 type FleetHost struct {
 	Name, Address, User, Become string
 	Port                        int32
@@ -367,6 +372,8 @@ type FleetHost struct {
 	Vars                        map[string]any
 	HostKeys                    string
 	Unreachable                 string
+	Jump                        string
+	Password, BecomePassword    string
 }
 
 // Error is a failure with a kind the program can tell apart, such as

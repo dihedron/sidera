@@ -294,8 +294,8 @@ the number of CPUs and the memory
 the FQDN and the addresses
 
 | `mounts`
-| `list[record{path: string,  device: string,  type: string,  size_kb: int,  available_kb: int}]` +
-the mounted file systems: path, device, type, size and space available, in KiB
+| `list[record{path: string,  device: string,  type: string,  options: list[string],  size_kb: int,  available_kb: int}]` +
+the mounted file systems: path, device, type, options (such as rw and nosuid), size and space available, in KiB
 
 | `packages`
 | `map[string, string]` +
@@ -417,7 +417,11 @@ the path
 
 | `mode`
 | `optional[string]` +
-octal, such as "0600"
+octal, such as "0600"; with recurse, of files only
+
+| `dir_mode`
+| `optional[string]` +
+with recurse, the mode of directories (default: as they are)
 
 | `owner`
 | `optional[string]` +
@@ -426,6 +430,10 @@ its owner, by name or number
 | `group`
 | `optional[string]` +
 its group, by name or number
+
+| `recurse`
+| `optional[bool]` +
+a directory with everything in it, but for symbolic links and other file systems
 |===
 
 .Output
@@ -1312,7 +1320,7 @@ the file, relative to the project
 
 === pkg.package
 
-Install, change or remove a package.
+Install, change or remove packages.
 
 _target, idempotent._
 
@@ -1322,8 +1330,12 @@ _target, idempotent._
 | Name | Type and meaning
 
 | `name`
-| `string` +
+| `optional[string]` +
 the package, as the package manager names it
+
+| `names`
+| `optional[list[string]]` +
+several packages, installed or removed in one transaction: instead of name
 
 | `state`
 | `enum{present, absent, latest}` +
@@ -1331,7 +1343,7 @@ present installs it; latest also upgrades it to the newest version; absent remov
 
 | `version`
 | `optional[string]` +
-the version to have; "1.2" accepts any build of it, such as 1.2-3
+with name, the version to have; "1.2" accepts any build of it, such as 1.2-3
 
 | `update_cache`
 | `optional[bool]` +
@@ -1345,7 +1357,11 @@ refresh the lists of packages before a change
 
 | `version`
 | `string` +
-the version installed; empty if it is not
+with name, the version installed; empty if it is not
+
+| `versions`
+| `map[string, string]` +
+the version of each package, by name
 
 | `manager`
 | `string` +
@@ -1427,6 +1443,10 @@ started or stopped; unchanged leaves it as it is (default "unchanged")
 | `optional[bool]` +
 start it at boot (default: as it is)
 
+| `masked`
+| `optional[bool]` +
+true: nothing can start it, whether it exists or not, and it is disabled; false: undo that (systemd only; default: as it is)
+
 | `daemon_reload`
 | `optional[bool]` +
 read the unit again if its file changed (systemd only)
@@ -1448,6 +1468,10 @@ whether it is running
 | `enabled`
 | `bool` +
 whether it starts at boot
+
+| `masked`
+| `bool` +
+whether systemd refuses to start it
 |===
 
 === system.hostname

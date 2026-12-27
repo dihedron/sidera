@@ -225,6 +225,37 @@ func TestRunSingleFlight(t *testing.T) {
 	close(src2.gate)
 }
 
+func TestPrefixes(t *testing.T) {
+	for _, bad := range []string{"", "kv/hosts", "Vault:x", "vault:kv/../x", "vault:kv/%2e%2e/", `file:a\b`} {
+		if ParsePrefix(bad) == nil {
+			t.Errorf("%q is a prefix", bad)
+		}
+	}
+	p := Prefixes{"vault:kv/hosts/", "vault:kv/web", "env:HOST_", "sops:hosts.yaml#", "file:keys"}
+	for _, s := range p {
+		if err := ParsePrefix(s); err != nil {
+			t.Error(err)
+		}
+	}
+	for ref, want := range map[string]bool{
+		"vault:kv/hosts/a#pw": true, "vault:kv/hosts/a/b#pw": true, "vault:kv/web": true, "vault:kv/web#pw": true, "vault:kv/web/a": true,
+		"env:HOST_A": true, "sops:hosts.yaml#a.b": true, "file:keys/a..b": true,
+		"vault:kv/hosts": false, "vault:kv/website#pw": false, "vault:kv/hosts/../a#pw": false, "vault:kv/hosts/a#../b": false,
+		"vault:kv/hosts/%2e%2e/a": false, "env:HOME": false, "sops:hosts.yaml": false, "file:keys/..": false, `file:keys/..\x`: false, "file:key": false,
+	} {
+		r, err := Parse(ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Allow(r) != want {
+			t.Errorf("%s: %v, want %v", ref, !want, want)
+		}
+	}
+	if (Prefixes)(nil).Allow(Ref{Backend: "env", Location: "A"}) {
+		t.Error("nothing listed allows something")
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	for _, s := range []string{"env:A", "file:a/b", "vault:kv/db#pw", "x:", ":", "toy:\n", "a:b:c"} {
 		f.Add(s)

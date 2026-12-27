@@ -81,6 +81,65 @@ func TestAbsentRace(t *testing.T) {
 	}
 }
 
+// TestAttrsRace is the same race against the modes and owners of a tree: what
+// root has elsewhere keeps its own. The container is thrown away, so that the
+// paths that recurse must refuse are tried here only.
+func TestAttrsRace(t *testing.T) {
+	race := buildRace(t)
+	p := std.Plugin(std.Env{Version: "1.0.0", Root: t.TempDir(), RunDir: t.TempDir()})
+	for _, family := range []string{"debian", "alma", "alpine"} {
+		t.Run(family, func(t *testing.T) {
+			image := "sidera-lab-init-" + family
+			docker(t, "build", "-q", "-t", image, "-f", "testdata/init-"+family+".Dockerfile", "testdata")
+			id := docker(t, "run", "-d", "--rm", "--label", "sidera-lab", "--entrypoint", "sleep", image, "600")
+			defer func() { _ = exec.Command("docker", "rm", "-f", id).Run() }()
+			in := func(script string) string { return docker(t, "exec", id, "sh", "-c", script) }
+			run := func(args string) error {
+				_, err := evaluate(t, p, sdktest.Shell{Argv: []string{"docker", "exec", "-i", id}}, t.TempDir(), `file.attrs(h, recurse = True, `+args+`)`)
+				return err
+			}
+			docker(t, "cp", race, id+":/race")
+			in("chmod 755 /race; mkdir -m 755 /victim /srv/r; i=0; while [ $i -lt 200 ]; do : >/victim/$i; i=$((i+1)); done; chmod 600 /victim/*")
+			for round := range 5 {
+				in("mkdir /srv/r/theirs /srv/r/links && chown nobody /srv/r/theirs /srv/r/links")
+				docker(t, "exec", "-d", "-u", "nobody", id, "sh", "-c", "/race /srv/r/theirs /srv/r/links /victim >/srv/r/links/out 2>&1")
+				in("for i in $(seq 100); do grep -q ready /srv/r/links/out && exit 0; sleep 0.1; done; cat /srv/r/links/out; exit 1")
+				err := run(`path = "/srv/r/theirs", owner = "nobody", mode = "0666", dir_mode = "0777"`)
+				if got := in("stat -c '%U %a' /victim /victim/* | sort | uniq -c | xargs"); got != "200 root 600 1 root 755" {
+					t.Fatalf("round %d: %s, %v", round, got, err)
+				}
+				if err != nil {
+					t.Fatalf("round %d: %v", round, err)
+				}
+				in("pkill race; rm -rf /srv/r/theirs /srv/r/links")
+			}
+
+			before := in("stat -c '%n %U %a' / /etc /etc/* /usr/* | cksum")
+			in("ln -s / /srv/root")
+			for _, path := range []string{"/", "/etc", "/etc/", "/srv/../etc/.", "/srv/root/etc"} {
+				if err := run(`path = "` + path + `", mode = "0600"`); err == nil || !strings.Contains(err.Error(), "neither the root directory nor one directly below it") {
+					t.Errorf("%s: %v", path, err)
+				}
+			}
+			if after := in("stat -c '%n %U %a' / /etc /etc/* /usr/* | cksum"); after != before {
+				t.Error("something changed in a directory that recurse refuses")
+			}
+
+			// a second name of a file of root, in the tree of somebody else
+			in("mkdir -m 2775 -p /srv/r/own/sub && ln /victim/1 /srv/r/own/sub/shadow && chown -h nobody /srv/r/own /srv/r/own/sub && chmod 2775 /srv/r/own")
+			if err := run(`path = "/srv/r/own", owner = "nobody", mode = "0666"`); err == nil || !strings.Contains(err.Error(), "/srv/r/own/sub/shadow has another name") {
+				t.Errorf("a hard link: %v", err)
+			}
+			if got := in("stat -c '%U %a' /victim/1 /srv/r/own | xargs"); got != "root 600 nobody 2775" {
+				t.Errorf("after a hard link: %s", got)
+			}
+			if left := in("ls -A /tmp"); left != "" {
+				t.Errorf("left in /tmp: %s", left)
+			}
+		})
+	}
+}
+
 func buildRace(t *testing.T) string {
 	t.Helper()
 	race := filepath.Join(t.TempDir(), "race")
@@ -226,8 +285,8 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 	case "netbsd":
 		hash, kept = "bcrypt", `'ann:$2b$08$' /etc/master.passwd`
 	}
-	// some images have it
-	if _, err := evaluate(t, f.std, target, f.root, `pkg.package(h, name = "`+rsync+`", state = "absent")`); err != nil {
+	// some images have them
+	if _, err := evaluate(t, f.std, target, f.root, `pkg.package(h, names = ["`+rsync+`", "jq"], state = "absent")`); err != nil {
 		t.Error(err)
 	}
 	for _, c := range []struct {
@@ -247,6 +306,8 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 		{`file.copy(h, src = "hash", dest = "/w/b")`, `[ -s /w/b ] && echo ok`},
 		{`file.directory(h, path = "/w/d/e", parents = True, mode = "0750")`, `[ "$(stat -c %a /w/d/e)" = 750 ] && echo ok`},
 		{`file.attrs(h, path = "/w/d", mode = "4755", owner = "nobody")`, `[ "$(stat -c '%U %a' /w/d)" = "nobody 4755" ] && echo ok`},
+		{`file.attrs(h, path = "/w/d", mode = "0640", dir_mode = "2750", owner = "nobody", group = "1", recurse = True)`, `[ "$(stat -c '%U %g %a' /w/d/e)" = "nobody 1 2750" ] && echo ok`},
+		{`file.attrs(h, path = "/w/d", dir_mode = "0711", recurse = True)`, `[ "$(stat -c '%U %a' /w/d/e)" = "nobody 711" ] && echo ok`},
 		{`file.link(h, path = "/w/l", target = "d")`, `[ -L /w/l ] && echo ok`},
 		{`file.absent(h, path = "/w/l")`, `[ ! -L /w/l ] && echo ok`},
 		{`file.absent(h, path = "/w/d", recurse = True)`, `[ ! -e /w/d ] && echo ok`},
@@ -273,7 +334,14 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 		{`pkg.package(h, name = "` + rsync + `")`, `command -v rsync >/dev/null && echo ok`},
 		{`pkg.package(h, name = "` + rsync + `", state = "absent")`, `command -v rsync >/dev/null || echo ok`},
 		{`pkg.package(h, name = "` + rsync + `", state = "latest", update_cache = True)`, `command -v rsync >/dev/null && echo ok`},
+		{`pkg.package(h, names = ["` + rsync + `", "jq"])`, `command -v rsync >/dev/null && command -v jq >/dev/null && echo ok`},
+		{`pkg.package(h, names = ["` + rsync + `", "jq"], state = "absent")`, `command -v rsync || command -v jq || echo ok`},
+		{`pkg.package(h, names = ["jq", "` + rsync + `"], state = "latest")`, `command -v rsync >/dev/null && command -v jq >/dev/null && echo ok`},
 
+		{`service.service(h, name = "veiled", masked = True, state = "stopped")`,
+			`[ "$(systemctl is-enabled veiled)" = masked ] && ! systemctl is-active -q veiled && [ ! -e /etc/systemd/system/multi-user.target.wants/veiled.service ] && echo ok`},
+		{`service.service(h, name = "veiled", masked = False, state = "started", enabled = True)`, `systemctl is-enabled -q veiled && systemctl is-active -q veiled && echo ok`},
+		{`service.service(h, name = "sr-nowhere", masked = True)`, `[ "$(readlink /etc/systemd/system/sr-nowhere.service)" = /dev/null ] && echo ok`},
 		{`service.service(h, name = "lab", state = "started", enabled = True)`, `pgrep -f 'sleep (infinity|99999[9])' >/dev/null && echo ok`},
 		{`service.service(h, name = "packaged", daemon_reload = True)`, `systemctl show -p FragmentPath packaged | grep -q =/etc/ && echo ok`},
 		{`service.service(h, name = "lab", daemon_reload = True)`, `echo ok`},
@@ -290,8 +358,19 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 				}
 				return
 			}
-			if strings.Contains(c.call, "daemon_reload") {
-				if family == "alpine" || strings.HasSuffix(family, "bsd") {
+			if other := family == "alpine" || strings.HasSuffix(family, "bsd"); strings.Contains(c.call, "masked = ") {
+				if other {
+					_, err := evaluate(t, f.std, target, f.root, `service.service(h, name = "lab", masked = True)`)
+					if err == nil || !strings.Contains(err.Error(), "masked is for systemd") {
+						t.Errorf("%v", err)
+					}
+					sdktest.Idempotent(t, f.std, target, `service.service(h, name = "lab", state = "started", masked = False)`)
+					sdktest.Idempotent(t, f.std, target, `service.service(h, name = "lab", state = "stopped")`)
+					return
+				}
+				in(testFile("veiled-unit.sh"))
+			} else if strings.Contains(c.call, "daemon_reload") {
+				if other {
 					t.Skip("for systemd")
 				}
 				// systemd has loaded a package's unit when one of the same name
@@ -369,7 +448,7 @@ func onBSD(t *testing.T, f *fixture, target sdktest.Target, in func(string) stri
 	}
 }
 
-// raceBSD is TestAbsentRace on a machine: the user deploy, not nobody, whose
+// raceBSD is TestAttrsRace and TestAbsentRace on a machine: the user deploy, not nobody, whose
 // shell is nologin.
 func raceBSD(t *testing.T, f *fixture, target sdktest.Target, in func(string) string) {
 	t.Helper()
@@ -387,22 +466,31 @@ func raceBSD(t *testing.T, f *fixture, target sdktest.Target, in func(string) st
 	if err := target.Put(t.Context(), nil, "", &pluginv1.PutHeader{Path: "/race", Mode: 0o755}, file); err != nil {
 		t.Fatal(err)
 	}
-	in("mkdir /victim; i=0; while [ $i -lt 200 ]; do : >/victim/$i; i=$((i+1)); done")
+	in("mkdir /victim /races; i=0; while [ $i -lt 200 ]; do : >/victim/$i; i=$((i+1)); done")
 	for round := range 10 {
 		// others each time: the race may leave OpenBSD a directory with a wrong
 		// count of links, which nothing but fsck removes
-		theirs, links := fmt.Sprintf("/theirs%d", round), fmt.Sprintf("/links%d", round)
+		theirs, links := fmt.Sprintf("/races/theirs%d", round), fmt.Sprintf("/races/links%d", round)
 		in(`mkdir ` + theirs + ` ` + links + ` && chown deploy ` + theirs + ` ` + links + `
 			su deploy -c "/race ` + theirs + ` ` + links + ` /victim >` + links + `/out 2>&1 </dev/null &" 3>&-
 			for i in $(seq 100); do grep -q ready ` + links + `/out && exit 0; sleep 0.1; done; cat ` + links + `/out; exit 1`)
-		_, err := evaluate(t, f.std, target, f.root, `file.absent(h, path = "`+theirs+`", recurse = True)`)
+		before := in("ls -ln /victim | cksum")
+		_, err := evaluate(t, f.std, target, f.root, `file.attrs(h, path = "`+theirs+`", recurse = True, owner = "deploy", mode = "0666", dir_mode = "0777")`)
+		if err != nil && strings.Contains(err.Error(), "another account changed the tree meanwhile") {
+			t.Logf("round %d: attrs: %v", round, err)
+			err = nil
+		}
+		if after := in("ls -ln /victim | cksum"); err != nil || after != before {
+			t.Fatalf("round %d: attrs: %v; the files of root were %s, are %s", round, err, before, after)
+		}
+		_, err = evaluate(t, f.std, target, f.root, `file.absent(h, path = "`+theirs+`", recurse = True)`)
 		t.Logf("round %d: %v", round, err) // it may give up
 		if left := in("ls /victim | wc -l | tr -d ' '"); left != "200" {
 			t.Fatalf("round %d: %s of 200 files left, %v", round, left, err)
 		}
 		in("pkill race; rm -rf " + theirs + " " + links + " || true")
 	}
-	in("rm -rf /victim /race")
+	in("rm -rf /victim /race; rm -rf /races || true")
 }
 
 // unchanged asks BusyBox for what it cannot do: the operation says so before

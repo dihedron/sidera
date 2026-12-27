@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -38,6 +39,7 @@ type bench struct {
 	env  std.Env
 	work string // what the courses call W
 	bus  *event.Bus
+	mode string // of the runs; empty applies
 }
 
 func newBench(t *testing.T) *bench {
@@ -85,7 +87,7 @@ func (b *bench) course(target sdktest.Target, exprs ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	v, err := p.Run(b.t.Context(), lang.RunOptions{Fleet: inv, Now: time.Now(), Resolve: secret.Resolver{Root: b.env.Root}.Resolve})
+	v, err := p.Run(b.t.Context(), lang.RunOptions{Mode: b.mode, Fleet: inv, Now: time.Now(), Resolve: secret.Resolver{Root: b.env.Root}.Resolve})
 	if err != nil {
 		return "", err
 	}
@@ -286,10 +288,67 @@ func TestFileCopyAndFetch(t *testing.T) {
 	b.want(`["invalid_argument"]`, `kind(file.fetch, h, path = W + "/d")`)
 }
 
+// The tree is in the test's own directory, links included; what recurse
+// refuses above that is for the containers of the lab (TestAttrsRace).
+func TestFileTree(t *testing.T) {
+	b := newBench(t)
+	b.twice(`file.directory(h, path = "W/t/a/b", parents = True)`)
+	b.twice(`file.directory(h, path = "W/elsewhere", mode = "0711")`)
+	b.write("t/f", "x")
+	b.write("t/a/b/new\nline", "x")
+	b.write("elsewhere/out", "x")
+	for name, target := range map[string]string{"t/link": "../elsewhere/out", "t/a/dirlink": "../../elsewhere"} {
+		if err := os.Symlink(target, filepath.Join(b.work, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	modes := func(want string) {
+		t.Helper()
+		got := map[string]int{}
+		err := filepath.WalkDir(b.work, func(_ string, d fs.DirEntry, err error) error {
+			if err != nil || d.Type()&fs.ModeSymlink != 0 {
+				return err
+			}
+			fi, err := d.Info()
+			if err == nil {
+				got[fi.Mode().String()]++
+			}
+			return err
+		})
+		if text := fmt.Sprint(got); err != nil || !strings.Contains(text, want) || !strings.Contains(text, "drwx--x--x:1") {
+			t.Errorf("modes %s, %v, want %s", text, err, want)
+		}
+	}
+	b.twice(`file.attrs(h, path = "W/t", mode = "0640", dir_mode = "2750", recurse = True, owner = "` + strconv.Itoa(os.Getuid()) + `", group = "` + strconv.Itoa(os.Getgid()) + `")`)
+	modes("dgrwxr-x---:3")
+	modes("-rw-r-----:2")
+	b.twice(`file.attrs(h, path = "W/t", dir_mode = "0700", recurse = True)`) // the setgid bit goes, too
+	modes("-rw-r-----:2")
+	b.twice(`file.attrs(h, path = "W/t/a", mode = "0400", recurse = True)`)
+	modes("-r--------:1")
+	b.twice(`file.attrs(h, path = "W/t/f", mode = "0600", recurse = True)`)
+	b.want(`["invalid_argument", "invalid_argument", "precondition", "error"]`,
+		`kind(file.attrs, h, path = W + "/t", dir_mode = "0700")`,
+		`kind(file.attrs, h, path = W + "/t", dir_mode = "x", recurse = True)`,
+		`kind(file.attrs, h, path = W + "/t/link", mode = "0644", recurse = True)`,
+		`kind(file.attrs, h, path = W + "/t", owner = "no-such-user", recurse = True)`)
+	for i := range 25 {
+		b.write(fmt.Sprintf("t/many%02d", i), "x")
+	}
+	b.mode = "check"
+	b.want(`[True]`, `"/t: paths that differ from mode 0640, owner no-such-user: 30" in file.attrs(h, path = W + "/t", mode = "0640", owner = "no-such-user", recurse = True).diff`)
+	b.mode = ""
+	b.want(`[True, True, ""]`,
+		`"new\\nline" in file.attrs(h, path = W + "/t/a", mode = "0644", recurse = True).diff`,
+		`"  and 6 more" in file.attrs(h, path = W + "/t", mode = "0644", recurse = True).diff`,
+		`file.attrs(h, path = W + "/t", mode = "0644", recurse = True).diff`)
+}
+
 func TestFilePaths(t *testing.T) {
 	b := newBench(t)
 	b.twice(`file.directory(h, path = "W/d/e/f", parents = True, mode = "0700")`)
 	b.twice(`file.directory(h, path = "W/d", mode = "0750")`)
+	b.twice(`file.attrs(h, path = "W/d", mode = "2700")`)
 	b.twice(`file.attrs(h, path = "W/d", mode = "0700")`)
 	b.twice(`file.link(h, path = "W/l", target = "d")`)
 	b.twice(`file.link(h, path = "W/l", target = "d/e")`)
@@ -725,6 +784,8 @@ func TestRefused(t *testing.T) {
 		`user.user, h, name = "a b"`, `user.user, h, name = "-x"`, `user.user, h, name = "x", uid = -1`, `user.user, h, name = "x", group = "a:b"`,
 		`user.user, h, name = "x", groups = ["ok", ""]`, `user.user, h, name = "x", comment = "a:b"`, `user.group, h, name = ""`,
 		`pkg.package, h, name = "--root=/"`, `pkg.package, h, name = "x", version = "1 2"`, `pkg.package, h, name = "x", version = "1", state = "latest"`,
+		`pkg.package, h`, `pkg.package, h, name = "x", names = ["y"]`, `pkg.package, h, names = ["x", "y"], version = "1"`, `pkg.package, h, names = ["x", "-y"]`,
+		`service.service, h, name = "x", masked = True, state = "started"`, `service.service, h, name = "x", masked = True, enabled = True`,
 		`service.service, h, name = "../x"`, `service.restart, h, name = "a b"`, `system.hostname, h, name = "a_b"`,
 		`facts.gather, h, subsets = ["all"]`, `facts.getent, h, db = "passwd", key = "-s"`,
 	} {
@@ -736,8 +797,8 @@ func TestRefused(t *testing.T) {
 func TestPackageNames(t *testing.T) {
 	b := newBench(t)
 	for _, name := range []string{"g++", "libstdc++6:i386", "python3.12", "openldap-server--", "jdk%21", "p5-DBI--%5"} {
-		c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{"package": {"version=1 manager=pkg_add"}}}
-		if _, err := b.course(c, `pkg.package(h, name = "`+name+`").out.version`); err != nil || c.args["package"][1] != name {
+		c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{"package": {"versions=x|1 manager=pkg_add"}}}
+		if _, err := b.course(c, `pkg.package(h, name = "`+name+`").out.version`); err != nil || c.args["package"][4] != name {
 			t.Errorf("%q: %v, %v", name, c.args["package"], err)
 		}
 	}

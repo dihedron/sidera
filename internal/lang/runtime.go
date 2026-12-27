@@ -29,6 +29,7 @@ const (
 	localTask    = "sr.task"
 	localContext = "sr.context"
 	localSteps   = "sr.steps"
+	localFiles   = "sr.files"
 )
 
 // runtime is what the builtins of one run share. It holds no program state:
@@ -69,6 +70,7 @@ type runtime struct {
 	// project scripts are read from, and the probe of hosts
 	moduleTools func(filename string) *Tools
 	readFile    func(rel string) ([]byte, error)
+	readFrom    func(from, rel string) ([]byte, error) // for template.render
 	features    func(context.Context, *fleet.Host, []string) (map[string]string, error)
 	scripts     map[string][]byte // under mu
 	probed      map[string]bool   // module and host whose required tools are there, under mu
@@ -182,6 +184,7 @@ func (r *runtime) thread(ctx context.Context, tk *sched.Task, name string) (thr 
 	thr = &starlark.Thread{Name: name}
 	thr.SetLocal(localRuntime, r)
 	thr.SetLocal(localTask, tk)
+	thr.SetLocal(localFiles, r.readFrom)
 	thr.SetLocal(localContext, ctx)
 	flag := &stepsExceeded{}
 	thr.SetLocal(localSteps, flag)

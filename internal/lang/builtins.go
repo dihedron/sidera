@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"text/template"
 	"time"
 
 	"go.starlark.net/lib/json"
@@ -268,47 +267,6 @@ func (c *capped) Write(p []byte) (int, error) {
 		return 0, fmt.Errorf("output larger than %d bytes", c.max)
 	}
 	return c.Buffer.Write(p)
-}
-
-// templateRender is template.render(text, **data): Go's text/template, with
-// only the data given (no ambient variables) and missing keys as errors.
-func templateRender(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-	var text string
-	if err := starlark.UnpackPositionalArgs(b.Name(), args, nil, 1, &text); err != nil {
-		return nil, err
-	}
-	data := map[string]any{}
-	for _, kv := range kwargs {
-		k := string(kv[0].(starlark.String))
-		v, err := FromStarlark(kv[1], HoldSecrets)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %s: %w", b.Name(), k, err)
-		}
-		data[k] = v
-	}
-	t, err := template.New("template").Option("missingkey=error").Parse(text)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", b.Name(), err)
-	}
-	// with secrets, the result is a secret, rendered when it is used; this
-	// rendering, with the secrets masked, reports a broken template here
-	masked, held := withSecrets(data, func(*Secret) (any, error) { return "<secret>", nil })
-	out, err := execute(t, masked.(map[string]any))
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", b.Name(), err)
-	}
-	if held {
-		return &Secret{ref: secret.Ref{Backend: "template", Location: "template.render"}, tmpl: &secretTemplate{t: t, data: data}}, nil
-	}
-	return starlark.String(out), nil
-}
-
-func execute(t *template.Template, data map[string]any) (string, error) {
-	out := &capped{max: MaxTemplateSize}
-	if err := t.Execute(out, data); err != nil {
-		return "", err
-	}
-	return out.String(), nil
 }
 
 // withSecrets copies plain data with each *Secret replaced by what f gives,
@@ -887,7 +845,9 @@ func builtinHostSet(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple
 			return nil, fmt.Errorf("%s: [%d]: want a host, got %s", b.Name(), i, v.Type())
 		}
 		hs = append(hs, h.h)
-		byHost[h.h] = h
+		if byHost[h.h] == nil {
+			byHost[h.h] = h
+		}
 	}
 	set := fleet.NewHostSet(hs...)
 	out := &HostSet{set: set}

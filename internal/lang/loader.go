@@ -277,6 +277,18 @@ func (l *Loader) read(rel string) ([]byte, error) {
 	return src, nil
 }
 
+// readFrom reads a file of the project, or of the module from Git that from
+// (a position's file) belongs to.
+func (l *Loader) readFrom(from, rel string) ([]byte, error) {
+	if dir, ok := l.FileDir(from); ok {
+		if err := CheckGitPath(rel); err != nil {
+			return nil, fmt.Errorf("a module's files are paths in its own tree: %w", err)
+		}
+		rel = path.Join(dir, rel)
+	}
+	return l.read(rel)
+}
+
 // exec runs a module's top level in its own thread, with its own budget.
 func (l *Loader) exec(label, filename string, src []byte) (starlark.StringDict, error) {
 	thr := &starlark.Thread{
@@ -302,6 +314,7 @@ func (l *Loader) exec(label, filename string, src []byte) (starlark.StringDict, 
 		},
 	}
 	thr.SetMaxExecutionSteps(l.opts.MaxSteps)
+	thr.SetLocal(localFiles, l.readFrom)
 	l.sums[label] = sha256.Sum256(src)
 	g, err := starlark.ExecFileOptions(fileOptions, thr, filename, src, Predeclared(label))
 	if err != nil {
@@ -323,11 +336,14 @@ func (l *Loader) exec(label, filename string, src []byte) (starlark.StringDict, 
 func (l *Loader) ToolsOf(filename string) *Tools { return l.tools[filename] }
 
 // Predeclared are the names a module starts with: test files also get mock
-// and assert (.specs/sidera-course-test.md §2).
+// and assert (.specs/sidera-course-test.md §2), and those of @std _net.
 func Predeclared(label string) starlark.StringDict {
 	d := programBuiltins()
 	if strings.HasSuffix(label, "_test.star") {
 		d["mock"], d["assert"] = mockModule(), assertModule()
+	}
+	if strings.HasPrefix(label, "@std//") {
+		d["_net"] = netModule()
 	}
 	return d
 }

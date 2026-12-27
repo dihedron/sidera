@@ -1922,9 +1922,16 @@ type Host struct {
 	// address, such as an instance still starting; the host is in the fleet
 	// but never dialled, and each operation on it fails as unreachable.
 	// address is empty then.
-	Unreachable   string `protobuf:"bytes,9,opt,name=unreachable,proto3" json:"unreachable,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Unreachable string `protobuf:"bytes,9,opt,name=unreachable,proto3" json:"unreachable,omitempty"`
+	// jump is the name of a host of the fleet, from any source.
+	Jump string `protobuf:"bytes,10,opt,name=jump,proto3" json:"jump,omitempty"`
+	// password and become_password are references to secrets, such as
+	// "vault:kv/hosts/web-01#password", never values. The project lists the
+	// prefixes it accepts in sources.NAME.secrets; any other fails the listing.
+	Password       string `protobuf:"bytes,11,opt,name=password,proto3" json:"password,omitempty"`
+	BecomePassword string `protobuf:"bytes,12,opt,name=become_password,json=becomePassword,proto3" json:"become_password,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Host) Reset() {
@@ -2016,6 +2023,27 @@ func (x *Host) GetHostKeys() string {
 func (x *Host) GetUnreachable() string {
 	if x != nil {
 		return x.Unreachable
+	}
+	return ""
+}
+
+func (x *Host) GetJump() string {
+	if x != nil {
+		return x.Jump
+	}
+	return ""
+}
+
+func (x *Host) GetPassword() string {
+	if x != nil {
+		return x.Password
+	}
+	return ""
+}
+
+func (x *Host) GetBecomePassword() string {
+	if x != nil {
+		return x.BecomePassword
 	}
 	return ""
 }
@@ -2881,7 +2909,7 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x05hosts\x18\x02 \x03(\v2\x16.sidera.plugin.v1.HostR\x05hosts\"F\n" +
 	"\x05Group\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12)\n" +
-	"\x04vars\x18\x02 \x01(\v2\x15.sidera.plugin.v1.MapR\x04vars\"\xf6\x01\n" +
+	"\x04vars\x18\x02 \x01(\v2\x15.sidera.plugin.v1.MapR\x04vars\"\xcf\x02\n" +
 	"\x04Host\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12\x12\n" +
@@ -2891,7 +2919,11 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x06groups\x18\x06 \x03(\tR\x06groups\x12)\n" +
 	"\x04vars\x18\a \x01(\v2\x15.sidera.plugin.v1.MapR\x04vars\x12\x1b\n" +
 	"\thost_keys\x18\b \x01(\tR\bhostKeys\x12 \n" +
-	"\vunreachable\x18\t \x01(\tR\vunreachable\"\xa6\x02\n" +
+	"\vunreachable\x18\t \x01(\tR\vunreachable\x12\x12\n" +
+	"\x04jump\x18\n" +
+	" \x01(\tR\x04jump\x12\x1a\n" +
+	"\bpassword\x18\v \x01(\tR\bpassword\x12'\n" +
+	"\x0fbecome_password\x18\f \x01(\tR\x0ebecomePassword\"\xa6\x02\n" +
 	"\vExecRequest\x12\x16\n" +
 	"\x06handle\x18\x01 \x01(\tR\x06handle\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +

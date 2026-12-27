@@ -301,21 +301,34 @@ func toolsFindings(t *Tools, op string, vals map[string]starlark.Value, opaque m
 		if st, ok := vals["state"].(starlark.String); ok && st == "absent" {
 			break
 		}
-		if s, ok := vals["name"].(starlark.String); ok && !t.installs(string(s)) {
-			add("pkg.package installs %s, which the module does not declare in TOOLS (provides(packages = ...))", string(s))
+		for _, n := range append(items(vals["names"]), vals["name"]) {
+			if s, ok := n.(starlark.String); ok && !t.installs(string(s)) {
+				add("pkg.package installs %s, which the module does not declare in TOOLS (provides(packages = ...))", string(s))
+			}
 		}
 	case "facts.tools":
-		if l, ok := vals["names"].(*starlark.List); ok {
-			var bad []string
-			for i := range l.Len() {
-				if s, ok := l.Index(i).(starlark.String); ok && !t.probes(string(s)) {
-					bad = append(bad, string(s))
-				}
-			}
-			if len(bad) > 0 {
-				add("facts.tools looks for %s, which the module does not declare in TOOLS as required or optional", toolsList(bad))
+		var bad []string
+		for _, n := range items(vals["names"]) {
+			if s, ok := n.(starlark.String); ok && !t.probes(string(s)) {
+				bad = append(bad, string(s))
 			}
 		}
+		if len(bad) > 0 {
+			add("facts.tools looks for %s, which the module does not declare in TOOLS as required or optional", toolsList(bad))
+		}
+	}
+	return out
+}
+
+// items are those of a value that a list argument takes: a tuple is one too.
+func items(v starlark.Value) []starlark.Value {
+	l, ok := v.(starlark.Indexable)
+	if _, text := v.(starlark.String); !ok || text {
+		return nil
+	}
+	out := make([]starlark.Value, l.Len())
+	for i := range out {
+		out[i] = l.Index(i)
 	}
 	return out
 }
@@ -360,8 +373,8 @@ func (r *runtime) declared(thr *starlark.Thread, o *Operation, given map[string]
 	for k, v := range given {
 		vals[k] = v
 	}
-	if l, ok := given["argv"].(*starlark.List); ok && l.Len() > 0 {
-		vals["argv0"] = l.Index(0)
+	if l := items(given["argv"]); len(l) > 0 {
+		vals["argv0"] = l[0]
 	}
 	msgs := toolsFindings(r.moduleTools(mod), o.Name(), vals, nil, r.script)
 	if len(msgs) > 0 {

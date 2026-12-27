@@ -115,7 +115,7 @@ Modules use Starlark's native `load()`. Three path forms exist:
 | Form | Resolves to |
 | --- | --- |
 | `load("//lib/web.star", "deploy_web")` | A file relative to the project root (the directory holding `sidera.lock`) |
-| `load("@std//net.star", "cidr")` | The standard library embedded in the binary |
+| `load("@std//net.star", "contains")` | The standard library embedded in the binary |
 | `load("@op//pkg", "pkg")` | The operation namespace `pkg` exported by a plugin |
 
 Shared modules come from Git: `load("@git//github.com/org/repo:lib/web.star@v1.2.0", "deploy_web")`. The ref after `@` is resolved once, by `sidera module lock`, and the lockfile pins the module to the commit hash it resolved to; a run never fetches anything the lockfile does not pin. `sidera module vendor` copies the pinned modules into the project for offline or air-gapped runs.
@@ -329,7 +329,7 @@ r = pkg.package(h, name = "nginx", version = ctx.params.nginx_version, state = "
 ```
 
 - The host (for `target` operations) is the only positional argument; everything else is keyword-only.
-- Engine-level options use a leading underscore and are the same for every operation: `_timeout`, `_become` (bool or user name), `_name` (label shown in output), `_check` (force check mode for this call).
+- Engine-level options use a leading underscore and are the same for every operation: `_timeout`, `_become` (bool or user name; without it, the user of `h.as_user(name)`, if the host was given so), `_name` (label shown in output), `_check` (force check mode for this call).
 - A call blocks the calling Starlark thread until the result is in. Concurrency comes from running *callers* concurrently (section 7), not from asynchronous operations.
 - On failure the call raises, aborting the current task. Wrap it in `attempt()` to receive an `Outcome` instead.
 
@@ -716,10 +716,12 @@ Before its first operation on a host, a run takes a lease there, so that two con
 | Threat | Mitigation | Residual risk |
 | --- | --- | --- |
 | Another account controls a directory used by a root file operation | Before root writes content, uploads a file, makes a link, removes a path, or changes owner or mode, every directory of the path is checked from `/` down: it belongs to root, and no other account can write to it, else `precondition`. Links are followed if root made them. In a sticky directory such as `/tmp`, root may make or replace a file of its own and remove any file, but not give one to somebody else. Before `file.absent` removes a tree with an `rm` other than the one of GNU, root takes over its directories, from the top down, so that nobody can put a link in the place of one. For files in the directory of a user, `_become` takes the name of that user | A group of the system (number below 1000, except 100) may write to the directory, as `syslog` in `/var/log` on Ubuntu: its members are trusted. Access control lists are not read. Extraction needs a trusted archive and a trusted tree below the destination |
+| Another account swaps a directory for a link, or adds a second name of a file of root, in a tree that root changes with `file.attrs(recurse = True)` | Root first takes the directories over from the top, works when nobody else can write there, and hands them back from the bottom; links are neither followed nor changed; a file with another name is refused | A call that is killed leaves directories with root until the next run |
 | Someone stands between the controller and a host | Strict host keys or a host CA, also through jump hosts (the session is end to end); no fallback to SHA-1 signatures | `--accept-new-hostkeys` trusts the first answer of a host without a known key |
 | A course writes outside its project, such as `~/.ssh/authorized_keys`, or replaces a file of it by mistake | `local.write` resolves `dest` inside the project's directory (Go's `os.Root`): absolute paths, `..` and symbolic links that lead out are refused; values typed `secret` are refused; an existing, different file is replaced only with `overwrite = True` | A course that says `overwrite = True` can replace any file of its own project, its programs included |
 | A course supplies the wrong key for a host it made | `host_key` replaces `known_hosts` for that host only, and only for the run; the key is read where the course says, typically through the hypervisor | The key is as trustworthy as the channel it was read from: one read over the same network as the session proves nothing |
 | A fleet source supplies the wrong key for a host | The keys replace `known_hosts` for that host only, and only for the run; the plugin is pinned by hash in `sidera.lock`; `sidera fleet show` prints the fingerprints and where they came from | A plugin that supplies keys vouches for its hosts: it can point a host's name at a machine of its choice. The keys are as trustworthy as the channel the plugin read them through |
+| A fleet plugin that was taken over names a secret of the project as the password of a host of its own | It sends references only, never values, and only those that `sources.NAME.secrets` allows: none by default; a prefix ends where a name does, and `..`, `%` and `\\` are refused | It gets the secrets that the project allows it, and the password of a group of `fleet.star` that it puts its host in |
 | A target forges the results of a scriptlet | Records carry a random nonce per invocation; sizes are bounded; the parser has a fuzz target | Root on a target can answer anything about that target |
 | The output of a command looks like a record | The nonce; records travel on their own descriptor up to the end of the pipe | |
 | Other users of the target read arguments or passwords | Everything goes through standard input, nothing through argv or files | The `environ` of a process is readable by its own user and root |

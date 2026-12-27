@@ -68,6 +68,7 @@ func (s *Secret) CompareSameType(syntax.Token, starlark.Value, int) (bool, error
 type Host struct {
 	h    *fleet.Host
 	vars *starlark.Dict
+	as   string // the user of its operations, of as_user; empty: the login user
 }
 
 var (
@@ -87,7 +88,13 @@ func NewHost(h *fleet.Host) (*Host, error) {
 // Fleet returns the host it wraps.
 func (h *Host) Fleet() *fleet.Host { return h.h }
 
-func (h *Host) String() string       { return fmt.Sprintf("host(%q)", h.h.Name) }
+func (h *Host) String() string {
+	s := fmt.Sprintf("host(%q)", h.h.Name)
+	if h.as != "" {
+		s += fmt.Sprintf(".as_user(%q)", h.as)
+	}
+	return s
+}
 func (h *Host) Type() string         { return "host" }
 func (h *Host) Freeze()              {}
 func (h *Host) Truth() starlark.Bool { return true }
@@ -99,7 +106,7 @@ func (h *Host) Hash() (uint32, error) {
 }
 
 func (h *Host) AttrNames() []string {
-	return []string{"address", "become", "groups", "jump", "name", "port", "runtime", "transport", "user", "vars"}
+	return []string{"address", "as_user", "become", "groups", "jump", "name", "port", "runtime", "transport", "user", "vars"}
 }
 
 func (h *Host) Attr(name string) (starlark.Value, error) {
@@ -131,17 +138,37 @@ func (h *Host) Attr(name string) (starlark.Value, error) {
 		return starlark.Bool(h.h.Runtime), nil
 	case "transport":
 		return starlark.String("ssh"), nil
+	case "as_user":
+		return asUser(func(user string) starlark.Value { return h.asUser(user) }), nil
 	}
 	return nil, nil
 }
 
+// asUser is the same host, whose operations run as user.
+func (h *Host) asUser(user string) *Host { return &Host{h: h.h, vars: h.vars, as: user} }
+
+// asUser is the method as_user(name) of a host and of a set of hosts.
+func asUser(with func(user string) starlark.Value) *starlark.Builtin {
+	return starlark.NewBuiltin("as_user", func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+		var user string
+		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &user); err != nil {
+			return nil, err
+		}
+		if !userName.MatchString(user) {
+			return nil, fmt.Errorf("%s: want a user name, got %q", b.Name(), user)
+		}
+		return with(user), nil
+	})
+}
+
 func (h *Host) CompareSameType(op syntax.Token, y starlark.Value, _ int) (bool, error) {
-	other := y.(*Host).h
+	other := y.(*Host)
+	same := h.h == other.h && h.as == other.as
 	switch op {
 	case syntax.EQL:
-		return h.h == other, nil
+		return same, nil
 	case syntax.NEQ:
-		return h.h != other, nil
+		return !same, nil
 	}
 	return false, fmt.Errorf("hosts cannot be ordered with %s", op)
 }
@@ -209,11 +236,20 @@ func (s *HostSet) Hash() (uint32, error)      { return 0, errors.New("a hostset 
 func (s *HostSet) Len() int                   { return len(s.hosts) }
 func (s *HostSet) Index(i int) starlark.Value { return s.hosts[i] }
 func (s *HostSet) Iterate() starlark.Iterator { return &hostIter{s: s} }
-func (s *HostSet) AttrNames() []string        { return []string{"filter", "names"} }
+func (s *HostSet) AttrNames() []string        { return []string{"as_user", "filter", "names"} }
 
 func (s *HostSet) Attr(name string) (starlark.Value, error) {
-	if name == "filter" {
+	switch name {
+	case "filter":
 		return starlark.NewBuiltin("filter", s.filter), nil
+	case "as_user":
+		return asUser(func(user string) starlark.Value {
+			out := &HostSet{set: s.set, hosts: make([]*Host, len(s.hosts))}
+			for i, h := range s.hosts {
+				out.hosts[i] = h.asUser(user)
+			}
+			return out
+		}), nil
 	}
 	if name != "names" {
 		return nil, nil
@@ -276,12 +312,15 @@ func (s *HostSet) Binary(op syntax.Token, y starlark.Value, side starlark.Side) 
 	return derive(r, a, b), nil
 }
 
-// derive builds the HostSet of r from the Host values of a and b.
+// derive builds the HostSet of r from the Host values of from; the first one
+// that has a host says as which user.
 func derive(r fleet.HostSet, from ...*HostSet) *HostSet {
 	byHost := map[*fleet.Host]*Host{}
 	for _, f := range from {
 		for _, h := range f.hosts {
-			byHost[h.h] = h
+			if byHost[h.h] == nil {
+				byHost[h.h] = h
+			}
 		}
 	}
 	hs := r.Hosts()

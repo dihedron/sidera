@@ -26,7 +26,7 @@ Options with a leading underscore are the engine's, the same for every operation
 | Option | Effect
 
 | `_become`
-| `True` runs the operation as root, a string as that user, through the host's `become` (<<SSH and leases>>).
+| `True` runs the operation as root, a string as that user, through the host's `become` (<<SSH and leases>>). `False` runs it as the login user on a host of `h.as_user(...)`.
 
 | `_timeout`
 | The operation's deadline, such as `"30s"`, instead of `--op-timeout`.
@@ -95,6 +95,23 @@ file.content(h, path = "/etc/sudoers.d/deploy", data = rules, mode = "0440",
 `{}` stands for the path of the new file, in one of the arguments; no shell runs it. With any status but 0, the operation fails with `invalid_content` and the old file stays. The program runs only when the content changes, and not in a simulation, whose diff names it.
 
 The program sees that one file, in the directory of the old one, under a name that starts with `.sr.`. So this does not suit a file that is only a part of a configuration, such as a site of nginx, nor a program that wants a certain name, such as `systemd-analyze verify`: check those with `cmd.query` after the change.
+
+=== The modes and the owner of a tree
+
+`file.attrs` with `recurse = True` sets a directory and everything in it:
+
+[source,python]
+----
+file.attrs(h, path = "/srv/www", owner = "www-data", group = "www-data",
+           mode = "0640", dir_mode = "0750", recurse = True, _become = True)
+----
+
+`mode` is for files, and `dir_mode` for directories; without one of them, those modes stay. Symbolic links are neither followed nor changed, and other file systems below the path are left out. Only what differs is changed: the diff gives how many paths differ, and the first 20.
+
+* `/` and the directories directly below it are refused.
+* As root, sidera first takes the directories over, so that nobody can put a link in the place of one while it works, and gives them back at the end. Meanwhile others can read the tree, but not write in it. It takes a second or so for each hundred directories.
+* If another account can write in the tree, a file that has a second name (a hard link) is refused: it could be a file of the system, which would be given away.
+* If the target loses power in the middle, some directories stay with root. Another run repairs them when the call gives `owner` and `dir_mode`.
 
 === Types
 

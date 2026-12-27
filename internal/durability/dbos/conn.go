@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"strings"
@@ -62,6 +63,26 @@ func lockKey(runID string) int64 {
 // ErrBusy is returned for a run that another controller works on.
 var ErrBusy = errors.New("another controller works on this run")
 
+// busyWait is how long a run may look busy before it is: the server needs a
+// moment to notice that a controller was killed, longer when it has much to do.
+const busyWait = 3 * time.Second
+
+// take asks for an advisory lock again and again until it gets it, or wait has
+// passed. It does not wait in the server: DBOS makes indexes concurrently, and
+// those wait for every statement that is running.
+func take(ctx context.Context, conn *pgx.Conn, key int64, wait time.Duration) (got bool, err error) {
+	for end := time.Now().Add(wait); ; {
+		if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", key).Scan(&got); err != nil || got || time.Now().After(end) {
+			return got, err
+		}
+		select {
+		case <-ctx.Done():
+			return false, context.Cause(ctx)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // lock takes the run's advisory lock on a connection of its own, which holds
 // it until it closes.
 func lock(ctx context.Context, cfg *pgx.ConnConfig, runID string) (*pgx.Conn, error) {
@@ -69,8 +90,8 @@ func lock(ctx context.Context, cfg *pgx.ConnConfig, runID string) (*pgx.Conn, er
 	if err != nil {
 		return nil, fmt.Errorf("state: %w", err)
 	}
-	var got bool
-	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", lockKey(runID)).Scan(&got); err != nil {
+	got, err := take(ctx, conn, lockKey(runID), busyWait)
+	if err != nil {
 		_ = conn.Close(ctx)
 		return nil, fmt.Errorf("state: lock run %s: %w", runID, err)
 	}
@@ -85,20 +106,8 @@ func lock(ctx context.Context, cfg *pgx.ConnConfig, runID string) (*pgx.Conn, er
 // controllers must not do at once.
 func migrating(ctx context.Context, conn *pgx.Conn) (done func(), err error) {
 	key := lockKey("/migrate") // no run has a slash in its ID
-	// asked again and again, not waited for: DBOS makes indexes concurrently,
-	// and those wait for every statement that is running
-	for got := false; !got; {
-		if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", key).Scan(&got); err != nil {
-			return nil, fmt.Errorf("state: %w", err)
-		}
-		if got {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return nil, context.Cause(ctx)
-		case <-time.After(100 * time.Millisecond):
-		}
+	if _, err := take(ctx, conn, key, math.MaxInt64); err != nil {
+		return nil, fmt.Errorf("state: %w", err)
 	}
 	// a connection that breaks here has lost both locks, which watch finds
 	return func() { _, _ = conn.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", key) }, nil

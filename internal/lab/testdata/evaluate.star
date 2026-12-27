@@ -6,7 +6,7 @@ load("@op//service", "service")
 load("@op//system", "system")
 load("@op//user", "user")
 
-TOOLS = tools(provides = provides(packages = ["rsync", "no-such-package-at-all"]))
+TOOLS = tools(provides = provides(packages = ["rsync", "jq", "no-such-package-at-all"]))
 
 def look(h):
     version = pkg.package(h, name = "rsync").out.version.split("-")[0]
@@ -16,7 +16,7 @@ def look(h):
     assert_("lab" in f.services, "services: " + str(f.services))
     assert_("ipv4" in [a.family for a in f.net.addresses], "addresses")
     assert_(f.hardware.cpus > 0, "cpus")
-    assert_(len(f.mounts) > 0 and f.mounts[0].type != "", "mounts")
+    assert_(len(f.mounts) > 0 and f.mounts[0].type != "" and ("rw" in f.mounts[0].options or "ro" in f.mounts[0].options), "mounts")
     assert_(attempt(pkg.package, h, name = "no-such-package-at-all").error != None, "a package that does not exist")
     assert_(attempt(service.service, h, name = "nope", state = "started").error.kind == "precondition", "a service that does not exist")
     service.service(h, name = "lab", state = "started")

@@ -79,6 +79,8 @@ type Setting struct {
 const (
 	plugins = "plugins"
 	sources = "sources"
+	// sourceSecrets is the setting of each source that is not the plugin's.
+	sourceSecrets = "secrets"
 )
 
 func field(name string, t *pluginv1.Type, def *pluginv1.Value) *pluginv1.Field {
@@ -305,7 +307,58 @@ func (c *Config) Source(name string, s *pluginv1.Schema) (*pluginv1.Map, map[str
 	if c == nil {
 		c = &Config{}
 	}
-	return lang.Settings(s, c.section(sources, name), c.file, sources+"."+name)
+	n, _, err := c.source(name, s)
+	if err != nil {
+		return nil, nil, err
+	}
+	return lang.Settings(s, n, c.file, sources+"."+name)
+}
+
+// SourceSecrets are the secrets that a fleet plugin may give its hosts, from
+// sources.NAME.secrets, which is a setting of the engine.
+func (c *Config) SourceSecrets(name string, s *pluginv1.Schema) (secret.Prefixes, error) {
+	if c == nil {
+		return nil, nil
+	}
+	_, list, err := c.source(name, s)
+	if err != nil || list == nil {
+		return nil, err
+	}
+	at := fmt.Sprintf("%s:%d: %s.%s.%s", c.file, list.Line, sources, name, sourceSecrets)
+	var out secret.Prefixes
+	if list.Kind != yaml.SequenceNode {
+		return nil, fmt.Errorf("%s: want a list", at)
+	}
+	for _, e := range list.Content {
+		if e.Kind != yaml.ScalarNode {
+			return nil, fmt.Errorf("%s: want a list of the starts of secret references", at)
+		}
+		if err := secret.ParsePrefix(e.Value); err != nil {
+			return nil, fmt.Errorf("%s: %w", at, err)
+		}
+		out = append(out, e.Value)
+	}
+	return out, nil
+}
+
+// source is the section of a fleet plugin without the engine's own setting,
+// and that setting.
+func (c *Config) source(name string, s *pluginv1.Schema) (settings, secrets *yaml.Node, err error) {
+	if slices.ContainsFunc(s.GetFields(), func(f *pluginv1.Field) bool { return f.GetName() == sourceSecrets }) {
+		return nil, nil, fmt.Errorf("plugin %s: its fleet source declares the setting %q, which is sidera's own", name, sourceSecrets)
+	}
+	n := c.section(sources, name)
+	if secrets = get(n, sourceSecrets); secrets == nil {
+		return n, nil, nil
+	}
+	own := *n
+	own.Content = nil
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value != sourceSecrets {
+			own.Content = append(own.Content, n.Content[i], n.Content[i+1])
+		}
+	}
+	return &own, secrets, nil
 }
 
 // Check says whether every plugin with settings is one of names.
@@ -339,6 +392,23 @@ func (c *Config) Describe(name string, config, source *pluginv1.Schema) ([]Setti
 		schema  *pluginv1.Schema
 	}{{plugins, config}, {sources, source}} {
 		n := c.section(x.section, name)
+		if x.section == sources {
+			own, list, err := c.source(name, x.schema)
+			if err != nil {
+				return nil, err
+			}
+			if n = own; list != nil {
+				allowed, err := c.SourceSecrets(name, x.schema)
+				if err != nil {
+					return nil, err
+				}
+				quoted := make([]string, len(allowed))
+				for i, p := range allowed {
+					quoted[i] = strconv.Quote(p)
+				}
+				out = append(out, Setting{Name: sources + "." + name + "." + sourceSecrets, Value: "[" + strings.Join(quoted, ", ") + "]", Origin: fmt.Sprintf("%s:%d", File, list.Line)})
+			}
+		}
 		if x.schema == nil && n == nil {
 			continue
 		}

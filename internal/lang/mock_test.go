@@ -47,6 +47,7 @@ func mockRegistry(t *testing.T) *Registry {
 				{Name: "s", Type: typ(pluginv1.Kind_KIND_SECRET)},
 			}}},
 		{Namespace: "t", Name: "restart", Kind: target},
+		{Namespace: "t", Name: "root", Kind: target, RequiresBecome: true},
 		{Namespace: "t", Name: "loc", Kind: local},
 		{Namespace: "a", Name: "connect", Kind: pluginv1.OperationKind_OPERATION_KIND_CONNECT},
 		{Namespace: "a", Name: "get", Kind: pluginv1.OperationKind_OPERATION_KIND_API},
@@ -81,6 +82,14 @@ func runTestFile(t *testing.T, src, name string) error {
 	}
 	_, err = p.Run(context.Background(), RunOptions{RunID: "test", Mode: TestMode, Now: TestNow, Registry: reg})
 	return err
+}
+
+func TestAsUser(t *testing.T) {
+	for _, name := range []string{"test_host", "test_required", "test_equality", "test_sets", "test_refuses"} {
+		if err := runTestFile(t, testFile("mocks/as_user_test.star"), name); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }
 
 func TestMocks(t *testing.T) {

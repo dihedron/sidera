@@ -263,10 +263,12 @@ type directoryIn struct {
 }
 
 type attrsIn struct {
-	Path  sdk.Path `sidera:"path,required" doc:"the path"`
-	Mode  string   `sidera:"mode" doc:"octal, such as \"0600\""`
-	Owner string   `sidera:"owner" doc:"its owner, by name or number"`
-	Group string   `sidera:"group" doc:"its group, by name or number"`
+	Path    sdk.Path `sidera:"path,required" doc:"the path"`
+	Mode    string   `sidera:"mode" doc:"octal, such as \"0600\"; with recurse, of files only"`
+	DirMode string   `sidera:"dir_mode" doc:"with recurse, the mode of directories (default: as they are)"`
+	Owner   string   `sidera:"owner" doc:"its owner, by name or number"`
+	Group   string   `sidera:"group" doc:"its group, by name or number"`
+	Recurse bool     `sidera:"recurse" doc:"a directory with everything in it, but for symbolic links and other file systems"`
 }
 
 type linkIn struct {
@@ -508,6 +510,13 @@ func fileAttrs(ctx sdk.Ctx, h sdk.Host, in attrsIn) (p sdk.Plan[pathOut], _ func
 	if err != nil {
 		return p, nil, err
 	}
+	dirs, err := attrsOf(in.DirMode, "", "")
+	if err != nil {
+		return p, nil, err
+	}
+	if in.DirMode != "" && !in.Recurse {
+		return p, nil, invalid("dir_mode goes with recurse = True; mode is the mode of one directory")
+	}
 	s, err := look(ctx, h, in.Path, false)
 	if err != nil {
 		return p, nil, err
@@ -515,9 +524,54 @@ func fileAttrs(ctx sdk.Ctx, h sdk.Host, in attrsIn) (p sdk.Plan[pathOut], _ func
 	if s.Type == "absent" || s.Type == "link" {
 		return p, nil, sdk.Errorf("precondition", "%s: want a file or a directory, found %s", in.Path, s.Type)
 	}
+	if in.Recurse && s.Type == "directory" {
+		return treeAttrs(ctx, h, in.Path, a, dirs.mode)
+	}
 	p.Diff = a.changes(in.Path, s)
 	p.Changed = p.Diff != ""
 	return p, func(*pathOut) error { return set(ctx, h, "attrs", in.Path, a.mode, a.chown()) }, nil
+}
+
+// treeAttrs is fileAttrs of a directory and what is in it.
+func treeAttrs(ctx sdk.Ctx, h sdk.Host, root sdk.Path, a attributes, dirMode string) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
+	p.Out.Path = string(root)
+	run := func(action string) (*sdk.Output, error) {
+		return do(ctx, h, sdk.Script{Name: "file_tree", Args: []string{action, string(root), a.mode, dirMode, a.owner, a.group}})
+	}
+	o, err := run("look")
+	if err != nil {
+		return p, nil, err
+	}
+	paths := strings.Split(strings.TrimSpace(o.Get("paths")), "\n")
+	n, err := strconv.Atoi(paths[len(paths)-1])
+	if err != nil {
+		return p, nil, sdk.Errorf("error", "%s: cannot read the whole tree: %s", root, strings.TrimSpace(string(o.Stderr)))
+	}
+	if p.Changed = n > 0; p.Changed {
+		p.Diff = treeDiff(root, n, paths[:len(paths)-1], a, dirMode)
+	}
+	return p, func(*pathOut) error { _, err := run("set"); return err }, nil
+}
+
+// treeDiff names what is asked for, and the first of the n paths that differ.
+func treeDiff(root sdk.Path, n int, paths []string, a attributes, dirMode string) string {
+	var want []string
+	for _, w := range []struct{ name, value, format string }{
+		{"mode", a.mode, "%04s"}, {"dir_mode", dirMode, "%04s"}, {"owner", a.owner, "%s"}, {"group", a.group, "%s"},
+	} {
+		if w.value != "" {
+			want = append(want, w.name+" "+fmt.Sprintf(w.format, w.value))
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s: paths that differ from %s: %d\n", root, strings.Join(want, ", "), n)
+	for _, f := range paths {
+		fmt.Fprintf(&b, "  %s\n", strings.ReplaceAll(f, "\x01", `\n`))
+	}
+	if more := n - len(paths); more > 0 {
+		fmt.Fprintf(&b, "  and %d more\n", more)
+	}
+	return b.String()
 }
 
 func fileLink(ctx sdk.Ctx, h sdk.Host, in linkIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {

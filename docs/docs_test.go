@@ -484,7 +484,7 @@ func TestStdModulesNamed(t *testing.T) {
 			t.Errorf("the chapter on modules does not name %s", label)
 		}
 		for _, m := range regexp.MustCompile(`(?m)^def ([a-z]\w*)\(`).FindAllStringSubmatch(read(t, f), -1) {
-			if !strings.Contains(text, "`"+m[1]+"`") && !strings.Contains(text, `"`+m[1]+`"`) {
+			if !strings.Contains(text, "`"+m[1]+"`") && !strings.Contains(text, "`"+m[1]+"(") && !strings.Contains(text, `"`+m[1]+`"`) {
 				t.Errorf("the chapter on modules does not name %s of %s", m[1], label)
 			}
 		}
