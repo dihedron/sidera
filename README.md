@@ -22,7 +22,7 @@ New in 0.16.0:
 
 Before upgrading:
 
-- **sidera is under AGPL-3.0-only from this version on**; it was under MIT. Running sidera asks nothing new of you, and your courses and modules stay yours. A plugin or a program that links sidera's Go packages, the plugin SDK among them, must be under a compatible license when you distribute it. Versions up to 0.15.0 stay under MIT.
+- **sidera is under AGPL-3.0-only.** Running sidera asks nothing new of you, and your courses and modules stay yours. A plugin or a program that links sidera's Go packages, the plugin SDK among them, must be under a compatible license when you distribute it.
 - With `sslmode=verify-ca`, name the authority of the database in `sslrootcert`, or its certificate must be for the host name in `state.url`.
 - Nothing to change in courses. A run that 0.15.0 started is resumed by 0.15.0 only.
 
@@ -384,4 +384,4 @@ ssh:
 
 AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever distributes a changed sidera, or a program that links its packages, or lets others use a changed one over a network, gives them its source under the same license.
 
-The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data. Versions up to 0.15.0 were released under the MIT license, and stay so.
+The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
