@@ -668,6 +668,20 @@ func TestRefused(t *testing.T) {
 	}
 }
 
+// The names package managers give, flavours and branches of OpenBSD included.
+func TestPackageNames(t *testing.T) {
+	b := newBench(t)
+	for _, name := range []string{"g++", "libstdc++6:i386", "python3.12", "openldap-server--", "jdk%21", "p5-DBI--%5"} {
+		c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{"package": {"version=1 manager=pkg_add"}}}
+		if _, err := b.course(c, `pkg.package(h, name = "`+name+`").out.version`); err != nil || c.args["package"][1] != name {
+			t.Errorf("%q: %v, %v", name, c.args["package"], err)
+		}
+	}
+	for _, name := range []string{"", "-y", "%21", "a b", "a;b", "a/b", "$x"} {
+		b.want(`["invalid_argument"]`, `kind(pkg.package, h, name = "`+name+`")`)
+	}
+}
+
 // What an operation lacks is found before it changes anything.
 func TestPreflight(t *testing.T) {
 	b := newBench(t)

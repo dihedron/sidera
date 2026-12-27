@@ -150,7 +150,8 @@ type packageOut struct {
 	Manager string `sidera:"manager" doc:"the package manager: apt, dnf, yum, apk, zypper or pacman; pkg, pkg_add or pkgin on the BSDs"`
 }
 
-var packagePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~@-]*$`)
+// The % is OpenBSD's, for a branch of a package: jdk%21.
+var packagePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~@%-]*$`)
 
 func pkgOps() []sdk.Operation {
 	return []sdk.Operation{
