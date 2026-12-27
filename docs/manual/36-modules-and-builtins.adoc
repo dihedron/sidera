@@ -116,6 +116,39 @@ conf = merge({"port": 80, "tls": False}, {"tls": True})   # port 80, tls True
 pick(conf, ["port", "user"])                               # {"port": 80}
 ----
 
+`@std//net.star` works on addresses and networks, of IPv4 and IPv6. A network is `"10.0.0.0/24"`; the address of a host with its prefix, `"10.0.0.5/24"`, stands for the network it is in.
+
+* `contains(net, address)`: whether the address is in the network;
+* `host(net, n)`: its `n`-th address: 0 is the network's own, -1 the last;
+* `netmask(net)` and `prefix(net)`: `"255.255.255.0"` and `24` for a `/24`;
+* `is_ipv4(text)` and `is_ipv6(text)`: whether the text is such an address.
+
+`@std//version.star` compares the versions that software reports, such as `1.36.0`, `v3.5.1`, `8.9p1` or `2.0.0-rc.1`:
+
+* `compare(a, b)`: -1 when `a` is older, 0 when they are the same, 1 when it is newer;
+* `at_least(a, b)`: whether `a` is `b` or newer.
+
+Numbers compare as numbers, and a missing one is 0. `dev`, `snapshot`, `alpha`, `beta`, `pre`, `preview` and `rc` come before the release, any other word after it: `8.9rc1`, `8.9`, `8.9p1`, `8.9.1`. What follows a `+` does not count. Versions of packages have other rules, with epochs and revisions: leave them to the package manager.
+
+`@std//path.star` works on the paths of targets, as text:
+
+* `join(*parts)`: the parts with `/` between them; an absolute part drops those before it;
+* `dirname(path)` and `basename(path)`, as the commands of these names;
+* `is_absolute(path)`.
+
+`join` and `host` are names of builtins too: load them under another name.
+
+[source,python]
+----
+load("@std//net.star", "netmask", net_host = "host")
+load("@std//path.star", path_join = "join")
+load("@std//version.star", "at_least")
+
+gateway = net_host("10.0.0.0/24", 1)                       # "10.0.0.1"
+conf = path_join("/etc", "app", "app.conf")                # "/etc/app/app.conf"
+at_least("8.9p1", "8.7")                                   # True
+----
+
 === Data
 
 [cols="3,5"]
@@ -141,7 +174,10 @@ pick(conf, ["port", "user"])                               # {"port": 80}
 | Rows as aligned columns, two spaces apart, as one string; with `header`, a rule of `-` under it. `align` is `"left"` or `"right"` for each column; wide characters count as two columns. Cells are `str()` of the values, `None` an empty one; a secret, a newline or a tab in a cell is an error.
 
 | `template.render(text, **data)`
-| Go's `text/template`, with the data given and nothing else. With a secret among the data, the result is a secret, to give to an argument such as `secret_data`.
+| Go's `text/template`, with the data given and nothing else, and the functions of <<templates>>. With a secret among the data, the result is a secret, to give to an argument such as `secret_data`.
+
+| `template.render(src = "file", **data)`
+| The same, with the text in a file of the project or, in a module from Git, of the module.
 
 | `secret("env:NAME")`
 | A secret, from its reference (<<Secrets>>).
@@ -176,6 +212,40 @@ def patroni(h, scope, members):
     })
     # a secret is in the value: conf is a secret too
     file.content(h, path = "/etc/patroni/%s.yml" % scope, secret_data = conf, mode = "0600", _become = True)
+----
+
+[[templates]]
+=== Functions of templates
+
+A template has the functions of Go's `text/template` and those below. They have the names and the order of arguments of Sprig, which Helm uses, so that the value often comes last, after a `|`.
+
+[cols="2,4"]
+|===
+| For | Functions
+
+| Text
+| `lower`, `upper`, `trim`, `trimPrefix "v" .s`, `trimSuffix ".x" .s`, `replace "old" "new" .s`, `contains "part" .s`, `hasPrefix "a" .s`, `hasSuffix "z" .s`, `splitList "," .s`, `join "," .list`, `indent 4 .s`, `nindent 4 .s` (after a line break), `quote .s`, `repeat 3 .s`
+
+| Values
+| `default "x" .v` (for an empty `.v`: `None`, `""`, `0`, `False`, no elements), `ternary "yes" "no" .flag`, `empty .v`, `hasKey .dict "k"`, `keys .dict` (sorted), `list 1 2 3`, `add`, `sub`, `mul`, `div`, `mod` (whole numbers)
+
+| Formats
+| `toJson .v`, `toYaml .v`, `shquote .v` (one word of `sh`), `iniquote .v` (between double quotes, for an INI file)
+|===
+
+* A name that is not in the data is an error, for `default` too: a wrong name must not pass for a missing value. For one that may be missing, write `hasKey . "name"`, or `index . "name" | default "x"`.
+* `toYaml` ends without a line break: write one after it.
+* There is no clock, randomness, environment or network: `now`, `env` and the like do not exist.
+* In a simulation, a text made with these functions from a value that is not known yet is unknown as a whole.
+* With a secret among the data, the functions work on its value when the text is used. Before that, sidera only tries the template with `<secret>` in its place.
+
+[source,python]
+----
+# templates/app.conf.tmpl:
+#   {{ range $k := keys .opts }}
+#   {{ $k }} = {{ index $.opts $k | iniquote }}
+#   {{ end }}
+data = template.render(src = "templates/app.conf.tmpl", opts = {"name": "web", "port": 80})
 ----
 
 [[regular-expressions]]

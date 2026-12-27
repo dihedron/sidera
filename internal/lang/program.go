@@ -128,7 +128,7 @@ func (p *Program) Run(ctx context.Context, o RunOptions) (starlark.Value, error)
 	r.setMode(o.Mode, o.RunID)
 	r.registry = o.Registry
 	if p.loader != nil {
-		r.moduleDir = p.loader.FileDir
+		r.moduleDir, r.readFrom = p.loader.FileDir, p.loader.readFrom
 		r.moduleTools, r.readFile = p.loader.ToolsOf, p.loader.read
 	}
 	r.features = o.Features

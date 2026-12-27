@@ -115,7 +115,7 @@ Modules use Starlark's native `load()`. Three path forms exist:
 | Form | Resolves to |
 | --- | --- |
 | `load("//lib/web.star", "deploy_web")` | A file relative to the project root (the directory holding `sidera.lock`) |
-| `load("@std//net.star", "cidr")` | The standard library embedded in the binary |
+| `load("@std//net.star", "contains")` | The standard library embedded in the binary |
 | `load("@op//pkg", "pkg")` | The operation namespace `pkg` exported by a plugin |
 
 Shared modules come from Git: `load("@git//github.com/org/repo:lib/web.star@v1.2.0", "deploy_web")`. The ref after `@` is resolved once, by `sidera module lock`, and the lockfile pins the module to the commit hash it resolved to; a run never fetches anything the lockfile does not pin. `sidera module vendor` copies the pinned modules into the project for offline or air-gapped runs.

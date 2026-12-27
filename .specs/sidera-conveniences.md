@@ -45,6 +45,8 @@ New functions, with Sprig's names and argument order where Sprig has them, so th
 - Go's templates already visit the keys of a map in order, so the same data gives the same text.
 - Left out, because a course sees no clock, randomness or environment: `now`, `rand*`, `uuidv4`, `gen*`, `env`, `getHostByName`.
 - They are written here, not taken from Sprig: that library brings a dozen modules, cryptography among them, for functions that are a line each.
+- In simulate, a template that uses one of them on data with an `Unknown` gives an `Unknown`: a function could break the mark of its place, or take it for the value.
+- A missing key stays an error, for `default` too; `hasKey . "k"` and `index . "k"` ask for one that may be missing.
 - `repeat`, `indent` and `replace` count against the limit on output before they build their result.
 - With a secret among the data, the result is a secret, as today. The functions run when it is used; before that they are only checked against a placeholder.
 

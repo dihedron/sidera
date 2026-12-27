@@ -1,0 +1,8 @@
+# {{ .name | upper }}
+{{- range $k := keys .opts }}
+{{ $k }} = {{ index $.opts $k | iniquote }}
+{{- end }}
+exec = {{ shquote .cmd }}
+{{- if hasKey . "extra" }}
+extra:{{ toYaml .extra | nindent 2 }}
+{{- end }}

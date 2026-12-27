@@ -3,7 +3,6 @@ package lang
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -297,7 +296,7 @@ func builtinIsKnown(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tup
 	}
 	r, _ := thr.Local(localRuntime).(*runtime)
 	if r == nil {
-		return nil, errors.New("is_known: no run")
+		return starlark.True, nil // a module that loads: no operation ran yet
 	}
 	return starlark.Bool(len(r.unknownsIn(v)) == 0), nil
 }
