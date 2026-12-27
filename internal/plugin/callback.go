@@ -16,6 +16,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
@@ -79,6 +80,41 @@ type callbacks struct {
 type deferred struct {
 	scope lang.Scope
 	req   *pluginv1.ExecRequest
+	given bool // to the caller of the call that left it
+}
+
+// deferred returns what the calls of a task left since it was last asked.
+func (c *callbacks) deferred(taskID string) ([][]byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out [][]byte
+	for i := range c.atEnd {
+		d := &c.atEnd[i]
+		if d.given || d.scope.TaskID != taskID {
+			continue
+		}
+		b, err := proto.Marshal(d.req)
+		if err != nil {
+			return nil, fmt.Errorf("scriptlet for the end of the run: %w", err)
+		}
+		d.given = true
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+// again leaves scriptlets of an earlier part of the run.
+func (c *callbacks) again(s lang.Scope, scriptlets [][]byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, b := range scriptlets {
+		r := &pluginv1.ExecRequest{}
+		if err := proto.Unmarshal(b, r); err != nil {
+			return fmt.Errorf("scriptlet for the end of the run: %w", err)
+		}
+		c.atEnd = append(c.atEnd, deferred{scope: s, req: r, given: true})
+	}
+	return nil
 }
 
 // maxAtEnd bounds them, per plugin.

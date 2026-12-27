@@ -1,5 +1,5 @@
 // Package course is the course object of the command line (spec §13):
-// sidera course apply | simulate | preflight | test. A course is an entry module and the function it
+// sidera course apply | resume | simulate | preflight | test. A course is an entry module and the function it
 // names (main unless given after a colon).
 package course
 
@@ -22,7 +22,9 @@ import (
 
 	"go.starlark.net/starlark"
 
+	"github.com/dihedron/sidera/internal/command/state"
 	"github.com/dihedron/sidera/internal/config"
+	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/exitcode"
 	"github.com/dihedron/sidera/internal/fleet"
@@ -45,6 +47,7 @@ var Stdout io.Writer = os.Stdout
 // Course groups the verbs on courses.
 type Course struct {
 	Apply     Apply     `command:"apply" description:"Apply a course"`
+	Resume    Resume    `command:"resume" description:"Go on with a run that stopped before its end"`
 	Simulate  Simulate  `command:"simulate" description:"Show what applying a course would change, changing nothing"`
 	Preflight Preflight `command:"preflight" description:"Load a course and check it without running it"`
 	Test      Test      `command:"test" description:"Run the tests of *_test.star files against mocked operations"`
@@ -122,6 +125,7 @@ type Apply struct {
 	Target
 	Sources
 	Modules
+	state.Option
 	Params    []string `short:"p" long:"param" description:"Parameter of the course; repeatable" value-name:"NAME=VALUE"`
 	Forks     *int     `long:"forks" value-name:"N" description:"Operations running at once, across the run (default: sidera.yaml, or 50)"`
 	Timeout   string   `long:"timeout" value-name:"DURATION" description:"Deadline of the run (default: sidera.yaml, or 4h)"`
@@ -132,7 +136,10 @@ type Apply struct {
 	Output    string   `long:"output" short:"o" description:"Rendering: human, plain or json (default: human on a terminal, plain elsewhere)" choice:"human" choice:"plain" choice:"json"`
 	Detailed  bool     `long:"detailed-exitcode" description:"Exit 2 when the run succeeded and changed something (simulate: would change or run something)"`
 
-	mode string // apply, or check for simulate
+	mode     string // apply, or check for simulate
+	now      time.Time
+	database *dbos.Config // nil: the run is not recorded
+	resumed  *resumed     // the earlier part, of a resumed run
 }
 
 // Simulate runs a course in check mode (spec sidera-simulate.md): each
@@ -186,13 +193,19 @@ func (c *Apply) Execute([]string) error {
 	if err := c.override(cfg); err != nil {
 		return usage(err)
 	}
-	sink, err := output.New(c.Output, Stdout)
-	if err != nil {
-		return usage(err)
+	if c.mode == "" {
+		c.mode = "apply"
 	}
-
-	start := time.Now()
-	runID, err := event.NewRunID(start)
+	if c.mode == "apply" {
+		switch d, err := c.Resolve(context.Background(), root, cfg, true); {
+		case err == nil:
+			c.database = &d
+		case !errors.Is(err, state.ErrNone):
+			return usage(err)
+		}
+	}
+	c.now = time.Now()
+	runID, err := event.NewRunID(c.now)
 	if err != nil {
 		return err
 	}
@@ -200,23 +213,42 @@ func (c *Apply) Execute([]string) error {
 	if err != nil {
 		return err
 	}
-	red := redact.New()
+	return c.start(cfg, rec, root, runID, file, entry, params)
+}
+
+// start runs the course from its beginning, for a new run and for one that
+// goes on.
+func (c *Apply) start(cfg *config.Config, rec *logbook.Writer, root, runID, file, entry string, params map[string]string) error {
+	sink, err := output.New(c.Output, Stdout)
+	if err != nil {
+		return usage(errors.Join(err, rec.Close()))
+	}
 	if c.mode == "" {
 		c.mode = "apply"
 	}
+	tier := "none"
+	if c.database != nil {
+		tier = "postgres"
+	}
+	start := time.Now()
+	red := redact.New()
 	changes := &changes{}
 	bus := event.NewBus(runID, red, time.Now, rec, sink, changes)
-	_ = bus.Emit("", event.RunStart, map[string]any{
+	begin := map[string]any{
 		"course":     file + ":" + entry,
 		"mode":       c.mode,
 		"params":     params,
 		"limit":      c.Limit,
-		"state":      "none",
+		"state":      tier,
 		"forks":      cfg.Forks,
 		"engine":     version(),
 		"timeout":    cfg.Timeout.String(),
 		"op_timeout": cfg.OpTimeout.String(),
-	})
+	}
+	if c.resumed != nil {
+		begin["resumed"] = true
+	}
+	_ = bus.Emit("", event.RunStart, begin)
 	code, value, runErr := c.run(bus, red, rec, cfg, root, runID, file, entry, params)
 	end := map[string]any{"exit_code": code, "duration_ms": time.Since(start).Milliseconds()}
 	if value != nil {
@@ -330,10 +362,21 @@ func (c *Apply) run(bus *event.Bus, red *redact.Redactor, rec *logbook.Writer, c
 	if err != nil {
 		return exitcode.Usage, nil, err
 	}
+	if _, err := p.Params.Bind(params); err != nil {
+		return exitcode.Usage, nil, fmt.Errorf("%w: %w", lang.ErrParams, err)
+	}
+	so := sched.Options{Forks: cfg.Forks, OpTimeout: cfg.OpTimeout}
+	store, err := c.durable(ctx, red, l, inv, cfg, root, runID, file, entry, params)
+	if err != nil {
+		return exitcode.Usage, nil, err
+	}
+	if store != nil {
+		so.Durability = store
+	}
 	v, err := p.Run(ctx, lang.RunOptions{
 		RunID:    runID,
 		Mode:     c.mode,
-		Now:      time.Now(),
+		Now:      c.now,
 		Params:   params,
 		Fleet:    inv,
 		Events:   bus,
@@ -342,8 +385,19 @@ func (c *Apply) run(bus *event.Bus, red *redact.Redactor, rec *logbook.Writer, c
 		Reach:    hosts.Wait,
 		Features: hosts.Features,
 		Protect:  red.Add,
-		Sched:    sched.Options{Forks: cfg.Forks, OpTimeout: cfg.OpTimeout},
+		Sched:    so,
 	})
+	if store != nil {
+		stopped := store.Interrupted()
+		if cerr := store.Close(); cerr != nil {
+			_ = bus.Emit("", event.Warn, map[string]any{"msg": "closing the database of runs", "error": cerr.Error()})
+		}
+		if stopped {
+			// what the run made for itself is still needed
+			plugins.Leave()
+			return exitcode.Aborted, nil, c.interrupted(runID, err)
+		}
+	}
 	switch {
 	case err == nil:
 		return exitcode.OK, lang.Plain(v), nil

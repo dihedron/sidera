@@ -1,0 +1,64 @@
+== Resuming a run
+
+A run can stop before its end: the controller restarts, the network goes, someone presses Ctrl-C, the run's deadline passes. Without more, run the course again: idempotent operations find what is done and go on from there.
+
+With a PostgreSQL database, sidera records each operation as it ends, and `sidera course resume` continues the run instead. Operations that ended are not repeated, even those that are not idempotent, and the course gets their recorded results.
+
+=== Setting it up
+
+[source,yaml]
+----
+state:
+  url: postgres://sidera@db.example.org/sidera?sslmode=verify-full
+  password: env:SIDERA_DB_PASSWORD
+  key: file:/home/ops/.config/sidera/state.key
+----
+
+* Make the key with `openssl rand -base64 32`, and keep it outside the project. It seals what the database holds; whoever resumes a run needs the same one.
+* `url` holds no password. Over the network it needs `sslmode=verify-full`; a Unix socket (`?host=/run/postgresql`) does not.
+* The user needs the right to make the schema `sidera`, where the first run makes its tables. If an administrator makes them, set `migrate: false`.
+* Connect to PostgreSQL itself. A pooler that hands a connection to several clients in turn, such as PgBouncer in transaction mode, breaks the lock that keeps a run with one controller.
+
+`--state URL` uses another database for one run, and `--state none` uses none. Simulations and tests of courses never use it.
+
+=== Going on
+
+A run that stops exits with 4 and prints the command that continues it:
+
+[source,bash]
+----
+sidera logbook list                  # the runs, and those that can be resumed
+sidera course resume RUN_ID
+sidera logbook discard RUN_ID        # or give it up
+----
+
+Run it in the same project, on this controller or on another that reaches the database. The course runs again from its start, but what is recorded is not done again: such an operation is in the output with its recorded outcome, and its `op.end` event has `replayed`. The options of the first run (`-p`, `-f`, `--limit`, `--forks`, the deadlines) apply again, the deadline counted anew. The record in the logbook starts over; the events of the earlier part stay beside it as `events.1.jsonl`.
+
+A run that failed has ended, and cannot be resumed: correct the cause and apply the course again.
+
+=== When sidera refuses
+
+[cols="2,3"]
+|===
+| sidera says | What to do
+
+| `changed since it started`, with names
+| The course, a module, `sidera.lock`, the fleet, sidera or DBOS is not what it was. Put it back to resume, or apply the course as a new run. A fleet from a plugin changes when its machines do.
+
+| `the database does not hold the masked parameter`
+| A parameter named like a secret (`+*password*+`, `+*token*+` and so on) is never recorded. Give it again with `-p`.
+
+| `operations that are not safe to repeat`, with the host and the line of each
+| An operation that is not idempotent, such as `cmd.sh`, was cut short. Look at the host. `--rerun-inflight` does it again; if it must not be done twice, discard the run.
+
+| Another controller works on the run
+| The run is still going on elsewhere. Let it end.
+|===
+
+sidera does not notice a change in a file that the course sends or reads, such as a template: operations that are still to come use the file as it is now.
+
+=== What the database holds
+
+Results, errors, parameters and the options of a run are sealed with the key. The names of hosts and operations, the call sites and the times are not. Secrets that a course refers to are never there: they are read again. A secret that an operation made, such as a key pair, is there, sealed.
+
+A run that ended is removed after `keep` (7 days), when a later run starts. One that can be resumed stays until it is resumed or discarded. Its temporary directories (`file.tempdir`) stay on the hosts too, for the rest of the run; discarding a run contacts no host, and leaves them.

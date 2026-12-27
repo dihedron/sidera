@@ -208,6 +208,11 @@ func (o *Operation) call(thr *starlark.Thread, _ *starlark.Builtin, args starlar
 		r.record(o.Name(), callValue(host, ep, in, opt))
 	}
 	a, _ := v.(*answer)
+	if d, ok := o.provider.(Deferrer); ok && !ran && a != nil && len(a.atEnd) > 0 {
+		if err := d.Defer(scope, a.atEnd); err != nil {
+			return nil, fmt.Errorf("%s: %w", o.Name(), err)
+		}
+	}
 	if !ran && (err == nil || !errors.Is(err, sched.ErrStopped)) {
 		ev.replayed(a, err)
 	}
@@ -223,6 +228,7 @@ type answer struct {
 	diff    string
 	out     *Record
 	took    time.Duration
+	atEnd   [][]byte // what it left for the end of the run
 	// check mode: a call that was not sent, why, and the Unknowns it got
 	skipped bool
 	reason  string   // would_run, inputs_unknown, host_unknown, preflight
@@ -354,6 +360,13 @@ func (o *Operation) step(ctx context.Context, r *runtime, scope Scope, ev opEven
 		return nil, err
 	}
 	a.took = took
+	// shortcut: a call that fails leaves its scriptlets unrecorded, so a
+	// resumed run does not run them; record them when an operation needs it
+	if d, ok := o.provider.(Deferrer); ok {
+		if a.atEnd, err = d.Deferred(scope.TaskID); err != nil {
+			return nil, err
+		}
+	}
 	ev.emit(event.OpEnd, ev.ok(a))
 	return a, nil
 }
@@ -371,6 +384,7 @@ type answerRecord struct {
 	Took    time.Duration     `json:"took,omitempty"`
 	Out     []byte            `json:"out,omitempty"` // a pluginv1.Map
 	Secrets map[string][]byte `json:"secrets,omitempty"`
+	AtEnd   [][]byte          `json:"at_end,omitempty"`
 }
 
 func (c answerCodec) Encode(v any) ([]byte, error) {
@@ -380,7 +394,7 @@ func (c answerCodec) Encode(v any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	rec := answerRecord{Changed: a.changed, Diff: a.diff, Took: a.took}
+	rec := answerRecord{Changed: a.changed, Diff: a.diff, Took: a.took, AtEnd: a.atEnd}
 	if len(refs) > 0 {
 		rec.Secrets = make(map[string][]byte, len(refs))
 	}
@@ -412,7 +426,7 @@ func (c answerCodec) Decode(b []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &answer{changed: rec.Changed, diff: rec.Diff, took: rec.Took, out: out}, nil
+	return &answer{changed: rec.Changed, diff: rec.Diff, took: rec.Took, out: out, atEnd: rec.AtEnd}, nil
 }
 
 // run is the lifecycle of spec §6: resolve the secrets, check, apply if a

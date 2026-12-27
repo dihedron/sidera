@@ -36,6 +36,7 @@ type Config struct {
 	OpTimeout time.Duration // of an operation that sets none
 	SSH       SSH
 	Modules   Modules
+	State     State
 
 	root     string
 	file     string
@@ -55,6 +56,16 @@ type SSH struct {
 type Modules struct {
 	URLs    map[string]string // HOST/OWNER/REPO -> URL
 	Timeout time.Duration     // of one resolve or fetch
+}
+
+// State is where runs are recorded, so that they can be resumed
+// (.specs/sidera-durability.md §5).
+type State struct {
+	URL      string      // none: nowhere
+	Password *secret.Ref // of the database's user
+	Key      *secret.Ref // seals the records
+	Migrate  bool        // make and upgrade the tables
+	Keep     time.Duration
 }
 
 // Setting is a value with where it came from.
@@ -100,6 +111,13 @@ func Schema() *pluginv1.Schema {
 			field("urls", &pluginv1.Type{Kind: pluginv1.Kind_KIND_MAP, Elem: str}, nil),
 			field("timeout", duration, text("2m")),
 		}}}, &pluginv1.Value{Kind: &pluginv1.Value_Map{Map: &pluginv1.Map{}}}),
+		field("state", &pluginv1.Type{Kind: pluginv1.Kind_KIND_RECORD, Record: &pluginv1.Schema{Fields: []*pluginv1.Field{
+			field("url", str, nil),
+			field("password", kind(pluginv1.Kind_KIND_SECRET), nil),
+			field("key", kind(pluginv1.Kind_KIND_SECRET), nil),
+			field("migrate", kind(pluginv1.Kind_KIND_BOOL), &pluginv1.Value{Kind: &pluginv1.Value_Bool{Bool: true}}),
+			field("keep", duration, text("168h")),
+		}}}, &pluginv1.Value{Kind: &pluginv1.Value_Map{Map: &pluginv1.Map{}}}),
 	}}
 }
 
@@ -137,14 +155,14 @@ func Load(root string) (*Config, error) {
 			}
 		}
 	}
-	m, _, err := lang.Settings(Schema(), own, c.file, "")
+	m, refs, err := lang.Settings(Schema(), own, c.file, "")
 	if err != nil {
 		return nil, err
 	}
-	if err := c.fill(m); err != nil {
+	if err := c.fill(m, refs); err != nil {
 		return nil, err
 	}
-	c.settings = c.describe(Schema(), m, own, "", nil, "")
+	c.settings = c.describe(Schema(), m, own, "", refs, "")
 	return c, nil
 }
 
@@ -166,7 +184,7 @@ func read(file string) ([]byte, error) {
 	return src, nil
 }
 
-func (c *Config) fill(m *pluginv1.Map) error {
+func (c *Config) fill(m *pluginv1.Map, refs map[string]secret.Ref) error {
 	f := m.GetFields()
 	forks := f["forks"].GetInt()
 	if forks < 1 || forks > 10000 {
@@ -185,12 +203,25 @@ func (c *Config) fill(m *pluginv1.Map) error {
 		}
 		c.Modules.URLs[repo] = u.GetString_()
 	}
+	state := f["state"].GetMap().GetFields()
+	c.State = State{URL: state["url"].GetString_(), Migrate: state["migrate"].GetBool()}
+	for name, to := range map[string]**secret.Ref{"state.password": &c.State.Password, "state.key": &c.State.Key} {
+		r, ok := refs[name]
+		if !ok {
+			continue
+		}
+		if !secret.Builtin(r.Backend) {
+			// a run is looked up before the plugins start
+			return fmt.Errorf("%s: %s: want env:NAME or file:PATH, not a reference that a plugin resolves", c.file, name)
+		}
+		*to = &r
+	}
 	c.Fleet, c.Forks = texts(f["fleet"]), int(forks)
 	c.SSH = SSH{User: ssh["user"].GetString_(), Identities: c.paths(texts(ssh["identities"])), KnownHosts: c.paths(texts(ssh["known_hosts"]))}
 	for _, d := range []struct {
 		v  *pluginv1.Value
 		to *time.Duration
-	}{{f["timeout"], &c.Timeout}, {f["op_timeout"], &c.OpTimeout}, {ssh["connect_timeout"], &c.SSH.ConnectTimeout}, {mods["timeout"], &c.Modules.Timeout}} {
+	}{{f["timeout"], &c.Timeout}, {f["op_timeout"], &c.OpTimeout}, {ssh["connect_timeout"], &c.SSH.ConnectTimeout}, {mods["timeout"], &c.Modules.Timeout}, {state["keep"], &c.State.Keep}} {
 		var err error
 		if *d.to, err = lang.ParseDuration(d.v.GetString_()); err != nil {
 			return fmt.Errorf("%s: %w", c.file, err)

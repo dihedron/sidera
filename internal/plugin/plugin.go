@@ -82,6 +82,7 @@ type Set struct {
 	*lang.Registry
 	o       Options
 	plugins []*Plugin
+	leave   bool
 }
 
 // Open starts the embedded plugin and every plugin the lockfile pins.
@@ -197,7 +198,9 @@ func (s *Set) Close() {
 	defer cancel()
 	var wg sync.WaitGroup
 	for _, p := range s.plugins {
-		wg.Go(func() { p.back.finish(ctx) })
+		if !s.leave {
+			wg.Go(func() { p.back.finish(ctx) })
+		}
 	}
 	wg.Wait()
 	for _, p := range s.plugins {
@@ -205,6 +208,10 @@ func (s *Set) Close() {
 	}
 	wg.Wait()
 }
+
+// Leave makes Close skip what the plugins left for the end of the run: the
+// run is not at its end, and is to be resumed.
+func (s *Set) Leave() { s.leave = true }
 
 // Info identifies a running plugin, for the run record.
 type Info struct {
@@ -546,6 +553,12 @@ func (s *Set) Describe() ([]config.Setting, error) {
 
 // Manifest is what the plugin exports.
 func (p *Plugin) Manifest() *pluginv1.Manifest { return p.manifest }
+
+// Deferred implements lang.Deferrer.
+func (p *Plugin) Deferred(taskID string) ([][]byte, error) { return p.back.deferred(taskID) }
+
+// Defer implements lang.Deferrer.
+func (p *Plugin) Defer(sc lang.Scope, scriptlets [][]byte) error { return p.back.again(sc, scriptlets) }
 
 // Call runs Check or Apply under a handle that dies with it.
 func (p *Plugin) Call(ctx context.Context, s lang.Scope, apply bool, req *pluginv1.CallRequest) (*pluginv1.CallResponse, error) {

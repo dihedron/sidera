@@ -1,6 +1,7 @@
 package logbook
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -121,6 +122,40 @@ func TestAborted(t *testing.T) {
 	s, err = Load(root, id)
 	if err != nil || s.Status != StatusAborted || s.Events != 6 {
 		t.Errorf("%v %+v", err, s)
+	}
+}
+
+// the record of a resumed run is that of its last part; the earlier ones stay
+func TestResume(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, false)
+	for n := 1; n < 3; n++ {
+		w, err := Resume(root, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := event.NewBus(id, redact.New(), clock(), w)
+		emit(t, b, n == 2)
+		if err := b.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(root, id, fmt.Sprintf("events.%d.jsonl", n))); err != nil {
+			t.Error(err)
+		}
+	}
+	if s, err := Load(root, id); err != nil || s.Status != StatusFailed || s.Events != 7 {
+		t.Errorf("%v %+v", err, s)
+	}
+	// on another controller, there is no earlier part
+	w, err := Resume(t.TempDir(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Error(err)
+	}
+	if _, err := Resume(root, "../x"); err == nil {
+		t.Error("an invalid run ID is accepted")
 	}
 }
 

@@ -1,7 +1,7 @@
 [appendix]
 == Exit statuses
 
-Every command of sidera ends with one of these statuses; `sidera course apply` and `sidera course simulate` give `2` only with `--detailed-exitcode`.
+Every command of sidera ends with one of these statuses; `sidera course apply`, `resume` and `simulate` give `2` only with `--detailed-exitcode`.
 
 [cols="1,6"]
 |===
@@ -20,5 +20,5 @@ Every command of sidera ends with one of these statuses; `sidera course apply` a
 | Nothing ran: a usage error, or an error in the configuration, the lockfile, a plugin or a schema, found before the first operation.
 
 | `4`
-| The run was aborted: by its deadline (`--timeout`), by the step budget (`--max-steps`), or by an interrupt.
+| The run was aborted: by its deadline (`--timeout`), by the step budget (`--max-steps`), or by an interrupt. With a database of runs, it can be resumed (<<Resuming a run>>).
 |===

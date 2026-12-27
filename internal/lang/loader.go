@@ -2,7 +2,9 @@ package lang
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -65,8 +67,9 @@ type Loader struct {
 	cache map[string]*module
 	stack []string
 	order []string
-	git   map[string]string // repo@ref -> its directory in the project
-	tools map[string]*Tools // a module's file (as positions name it) -> its TOOLS
+	git   map[string]string            // repo@ref -> its directory in the project
+	sums  map[string][sha256.Size]byte // of each module, by label
+	tools map[string]*Tools            // a module's file (as positions name it) -> its TOOLS
 }
 
 type module struct {
@@ -90,7 +93,7 @@ func NewLoader(o LoaderOptions) (*Loader, error) {
 	if o.MaxSteps == 0 {
 		o.MaxSteps = DefaultMaxSteps
 	}
-	return &Loader{opts: o, root: root, dir: dir, cache: map[string]*module{}, git: map[string]string{}, tools: map[string]*Tools{}}, nil
+	return &Loader{opts: o, root: root, dir: dir, cache: map[string]*module{}, git: map[string]string{}, tools: map[string]*Tools{}, sums: map[string][sha256.Size]byte{}}, nil
 }
 
 // Close releases the project root.
@@ -101,6 +104,15 @@ func (l *Loader) Dir() string { return l.dir }
 
 // Modules lists the labels loaded so far, in the order they finished.
 func (l *Loader) Modules() []string { return append([]string(nil), l.order...) }
+
+// Hashes is the SHA-256 of each module loaded, by label.
+func (l *Loader) Hashes() map[string]string {
+	out := make(map[string]string, len(l.sums))
+	for label, sum := range l.sums {
+		out[label] = hex.EncodeToString(sum[:])
+	}
+	return out
+}
 
 // Label turns a path on disk into the label of a project module.
 func (l *Loader) Label(file string) (string, error) {
@@ -290,6 +302,7 @@ func (l *Loader) exec(label, filename string, src []byte) (starlark.StringDict, 
 		},
 	}
 	thr.SetMaxExecutionSteps(l.opts.MaxSteps)
+	l.sums[label] = sha256.Sum256(src)
 	g, err := starlark.ExecFileOptions(fileOptions, thr, filename, src, Predeclared(label))
 	if err != nil {
 		return nil, located(err)

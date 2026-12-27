@@ -2,10 +2,15 @@ package logbook
 
 import (
 	"bytes"
+	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/dihedron/sidera/internal/command/state"
+	"github.com/dihedron/sidera/internal/durability/dbos"
+	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/exitcode"
 	rec "github.com/dihedron/sidera/internal/logbook"
@@ -105,6 +110,74 @@ func TestList(t *testing.T) {
 			t.Errorf("no %q in %q", want, lines[1])
 		}
 	}
+}
+
+// project makes a project whose runs are recorded in url.
+func project(t *testing.T, url string) {
+	t.Helper()
+	t.Chdir(t.TempDir())
+	for name, src := range map[string]string{"sidera.lock": "", "sidera.yaml": "state: {url: \"" + url + "\"}\n"} {
+		if err := os.WriteFile(name, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestResumable(t *testing.T) {
+	pg := dbostest.Shared(t)
+	project(t, pg.URL())
+	s, err := dbos.Start(t.Context(), dbos.Config{URL: pg.URL(), Key: make([]byte, dbos.KeySize)}, runA, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := run(t, "logbook", "list"); err != nil || !strings.Contains(got, "CAN BE RESUMED") || !strings.Contains(got, runA) {
+		t.Errorf("%v %q", err, got)
+	}
+	if got, err := run(t, "logbook", "list", "--state", "none"); err != nil || strings.Contains(got, runA) {
+		t.Errorf("without a database: %v %q", err, got)
+	}
+	if _, err := run(t, "logbook", "discard", runA); err != nil {
+		t.Error(err)
+	}
+	if got, err := run(t, "logbook", "list"); err != nil || strings.Contains(got, runA) {
+		t.Errorf("after discard: %v %q", err, got)
+	}
+	if _, err := run(t, "logbook", "discard", runA); !errors.Is(err, dbos.ErrUnknownRun) {
+		t.Errorf("discarded twice: %v", err)
+	}
+}
+
+// a database that does not answer hides no record
+func TestNoDatabase(t *testing.T) {
+	project(t, "postgres://u@/x?host=/nowhere")
+	makeRun(t, ".sidera/runs", runA, map[string]any{"host": "web-02", "op": "pkg.package", "ok": true})
+	var warned bytes.Buffer
+	was := Stderr
+	Stderr = &warned
+	t.Cleanup(func() { Stderr = was })
+	if got, err := run(t, "logbook", "list"); err != nil || !strings.Contains(got, runA) || !strings.Contains(warned.String(), "are not known") {
+		t.Errorf("%v %q %q", err, got, warned.String())
+	}
+	if _, err := run(t, "logbook", "list", "--state", "postgres://u@/x?host=/nowhere"); err == nil {
+		t.Error("a database asked for does not answer, and nothing is said")
+	}
+	for id, want := range map[string]string{"../x": "invalid run ID", runA: "nowhere"} {
+		if _, err := run(t, "logbook", "discard", id); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("discard %s: %v", id, err)
+		}
+	}
+	if _, err := run(t, "logbook", "discard", runA, "--state", "none"); !errors.Is(err, state.ErrNone) {
+		t.Error(err)
+	}
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	dbostest.Remove()
+	os.Exit(code)
 }
 
 func TestDiff(t *testing.T) {

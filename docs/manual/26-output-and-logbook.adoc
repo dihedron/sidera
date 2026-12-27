@@ -31,7 +31,7 @@ Every `apply` and `simulate` writes an entry in the logbook, `.sidera/runs/RUN_I
 | File | Holds
 
 | `events.jsonl`
-| Every event of the run, with secrets masked.
+| Every event of the run, with secrets masked. The events of the earlier parts of a resumed run are in `events.1.jsonl` and so on.
 
 | `summary.json`
 | The course, the mode, the start and end, the status and exit code, and the totals per host.
@@ -52,6 +52,7 @@ sidera logbook list                  # the runs, newest first
 sidera logbook show RUN_ID           # a run's events, as it printed them
 sidera logbook show RUN_ID -o json   # the same, as JSON Lines
 sidera logbook diff RUN_A RUN_B      # the operations whose outcome differs
+sidera logbook discard RUN_ID        # give up a run that could be resumed
 ----
 
-`logbook diff` compares two runs host by host and operation by operation, such as yesterday's run and today's; with `--exit-code` it exits 1 when they differ. sidera removes no entry: delete old ones from `.sidera/runs` when you no longer need them.
+`logbook diff` compares two runs host by host and operation by operation, such as yesterday's run and today's; with `--exit-code` it exits 1 when they differ. sidera removes no entry: delete old ones from `.sidera/runs` when you no longer need them. `logbook discard` removes what the database holds of a run, not its entry here (<<Resuming a run>>).

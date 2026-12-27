@@ -10,6 +10,7 @@ coverage:
       default:
         target: 80%
 
-# generated code
+# generated code, and a helper of the tests
 ignore:
+  - "internal/durability/dbos/dbostest"
   - "**/*.pb.go"

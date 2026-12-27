@@ -141,6 +141,9 @@ func demo() *sdk.Plugin {
 					}
 					return textOut{Text: s + " " + string(in.Keys["k"])}, nil
 				}},
+				sdk.TargetOp[none, none]{Name: "scratch", Apply: func(ctx sdk.Ctx, h sdk.Host, _ none, _ sdk.Plan[none]) (none, error) {
+					return none{}, h.AtEnd(ctx, sdk.Script{Name: "clean", Text: "true", Args: []string{"clean " + h.Name}})
+				}},
 				sdk.TargetOp[none, none]{Name: "keep", RequiresBecome: true, Apply: func(_ sdk.Ctx, h sdk.Host, _ none, _ sdk.Plan[none]) (none, error) {
 					kept = h
 					return none{}, nil

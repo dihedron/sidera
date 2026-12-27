@@ -192,6 +192,10 @@ func Create(root, runID string) (*Writer, error) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("record of run %s: %w", runID, err)
 	}
+	return open(dir, runID)
+}
+
+func open(dir, runID string) (*Writer, error) {
 	f, err := os.OpenFile(filepath.Join(dir, eventsFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // dir is built from a validated run ID
 	if err != nil {
 		return nil, fmt.Errorf("record of run %s: %w", runID, err)
@@ -199,6 +203,32 @@ func Create(root, runID string) (*Writer, error) {
 	enc := json.NewEncoder(f)
 	enc.SetEscapeHTML(false)
 	return &Writer{dir: dir, f: f, enc: enc, sum: Summary{RunID: runID, Hosts: map[string]*Totals{}}}, nil
+}
+
+// Resume opens the record of a run that goes on, on this controller or on
+// another. The events of the earlier part stay beside it, numbered: the
+// stream of a resumed run repeats what it replays, and is whole by itself.
+func Resume(root, runID string) (*Writer, error) {
+	if !event.ValidRunID(runID) {
+		return nil, fmt.Errorf("record: invalid run ID %q", runID)
+	}
+	dir := filepath.Join(root, runID)
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return Create(root, runID)
+	}
+	for n := 1; ; n++ {
+		old := filepath.Join(dir, fmt.Sprintf("events.%d.jsonl", n))
+		if _, err := os.Lstat(old); err == nil {
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("record of run %s: %w", runID, err)
+		}
+		if err := os.Rename(filepath.Join(dir, eventsFile), old); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("record of run %s: %w", runID, err)
+		}
+		break
+	}
+	return open(dir, runID)
 }
 
 // Write appends an event and counts it.

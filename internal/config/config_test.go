@@ -118,6 +118,15 @@ func TestLoad(t *testing.T) {
 	if c.Modules.Timeout != 2*time.Minute || c.Modules.URLs != nil {
 		t.Errorf("modules by default: %+v", c.Modules)
 	}
+	if !c.State.Migrate || c.State.Keep != 7*24*time.Hour || c.State.URL != "" || c.State.Key != nil {
+		t.Errorf("state by default: %+v", c.State)
+	}
+	if c, err = load(t, "state: {url: postgres://u@db/s, key: file:keys/state, password: env:PW, migrate: false, keep: 1h}"); err != nil {
+		t.Fatal(err)
+	}
+	if s := c.State; s.URL != "postgres://u@db/s" || s.Key.String() != "file:keys/state" || s.Password.String() != "env:PW" || s.Migrate || s.Keep != time.Hour {
+		t.Errorf("state: %+v", s)
+	}
 	if m, _, err := (*Config)(nil).Plugin("x", &pluginv1.Schema{}); err != nil || len(m.GetFields()) != 0 {
 		t.Errorf("no configuration: %v, %v", m, err)
 	}
@@ -158,6 +167,8 @@ func TestRefuses(t *testing.T) {
 		"modules:\n  urls: {github.com/a/b: http://x/y}":        "modules.urls: github.com/a/b: invalid repository URL",
 		"modules:\n  urls: {github.com/a/b: 'https://u:p@x/y'}": "with a password",
 		"modules:\n  urls: {x/y: https://x/y}":                  "modules.urls: invalid repository",
+		"state: {key: vault:kv/x}":                              "state.key: want env:NAME or file:PATH",
+		"state: {keep: x}":                                      "invalid duration",
 		"modules:\n  timeout: x":                                "invalid duration",
 	} {
 		c, err := load(t, src)

@@ -92,6 +92,10 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 | No `while`, no recursion, a step budget per thread, deadlines per operation and per run (`internal/lang`, `internal/sched`)
 | A course can still ask for long operations, up to its deadlines
 
+| Someone reads or changes the database of runs
+| Records are sealed with AES-256-GCM, bound to their run, task and position (`internal/durability/dbos/seal.go`); a changed or moved one stops the resume; TLS with `verify-full`; no masked parameter and no resolved secret is stored
+| Names of hosts and operations, call sites and times are readable; deleted records make operations run again
+
 | A download or a file is replaced on its way
 | Checksums required and checked before the rename; HTTPS redirects only to HTTPS
 | `insecure = True` accepts anything
@@ -103,4 +107,4 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 
 === What sidera leaves behind
 
-On a host: nothing but what a course asks for, and the lease directory while a run holds it; temporary files are removed at the end of the call or the run. On the controller: the logbook entry, with secrets masked, and the `known_hosts` lines that `--accept-new-hostkeys` adds. No secret is written to the controller's disk.
+On a host: nothing but what a course asks for, and the lease directory while a run holds it; temporary files are removed at the end of the call or the run. On the controller: the logbook entry, with secrets masked, and the `known_hosts` lines that `--accept-new-hostkeys` adds. In the database of runs, if there is one: the sealed records. After an interruption that can be resumed, the temporary directories of the run stay on the hosts. No secret is written to the controller's disk.

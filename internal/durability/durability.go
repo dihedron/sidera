@@ -1,15 +1,13 @@
 // Package durability is the one interface through which the scheduler and the
-// operation layer reach durable execution (spec §12). v1 ships the direct
-// implementation only: no state store, every function called as it comes.
-// The DBOS implementation on PostgreSQL (backlog B-1) plugs in
-// behind the same interface without changes elsewhere.
+// operation layer reach durable execution (spec §12). Direct keeps no state:
+// every function is called as it comes. internal/durability/dbos records runs
+// in PostgreSQL.
 package durability
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // Value is what a run or a task returns. It is opaque here: the language
@@ -114,34 +112,3 @@ func (Direct) State(StepKey) StepState { return StepNew }
 
 // Name is "none".
 func (Direct) Name() string { return "none" }
-
-// Open returns the implementation for a state URL (state.url, --state): empty
-// or "none" for Direct. PostgreSQL is not in this
-// version.
-func Open(url string) (Durability, error) {
-	scheme, _, _ := strings.Cut(url, ":")
-	switch scheme {
-	case "", "none":
-		if url != scheme {
-			return nil, fmt.Errorf("state %q: \"none\" takes no location", url)
-		}
-		return Direct{}, nil
-	case "postgres", "postgresql":
-		return nil, fmt.Errorf("state %q: durable execution on %s is not available in this version; use \"none\"", redactURL(url), scheme)
-	default:
-		return nil, fmt.Errorf("state %q: unknown state store %q (none, postgres)", redactURL(url), scheme)
-	}
-}
-
-// redactURL drops anything between "//" and "@", where a URL may carry a
-// password, so it never reaches an error.
-func redactURL(url string) string {
-	before, rest, ok := strings.Cut(url, "//")
-	if !ok {
-		return url
-	}
-	if _, host, ok := strings.Cut(rest, "@"); ok {
-		return before + "//***@" + host
-	}
-	return url
-}

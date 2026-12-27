@@ -101,6 +101,9 @@ Apply a course.
 | `--offline`
 | Fetch no module from Git: use the vendored copies and the cache only
 
+| `--state=URL`
+| PostgreSQL database that records the run, so that it can be resumed; none for no database (default: state.url of sidera.yaml)
+
 | `-p`, `--param=NAME=VALUE`
 | Parameter of the course; repeatable
 
@@ -129,6 +132,41 @@ Apply a course.
 | Exit 2 when the run succeeded and changed something (simulate: would change or run something)
 |===
 
+==== sidera course resume
+
+Go on with a run that stopped before its end.
+
+`sidera course resume [OPTIONS] RUN_ID`
+
+[cols="3,5"]
+|===
+| Argument or option | Meaning
+
+| `RUN_ID`
+| The run, as logbook list names it
+
+| `--state=URL`
+| PostgreSQL database that records the run, so that it can be resumed; none for no database (default: state.url of sidera.yaml)
+
+| `--offline`
+| Fetch no module from Git: use the vendored copies and the cache only
+
+| `--rerun-inflight`
+| Run again the operations that were cut short and are not safe to repeat
+
+| `-p`, `--param=NAME=VALUE`
+| A masked parameter of the run, which the database does not hold; repeatable
+
+| `--dir=DIR`
+| Directory of the logbook (default: .sidera/runs)
+
+| `-o`, `--output=human\|plain\|json`
+| Rendering: human, plain or json (default: human on a terminal, plain elsewhere)
+
+| `--detailed-exitcode`
+| Exit 2 when the run succeeded and changed something
+|===
+
 ==== sidera course simulate
 
 Show what applying a course would change, changing nothing.
@@ -153,6 +191,9 @@ Show what applying a course would change, changing nothing.
 
 | `--offline`
 | Fetch no module from Git: use the vendored copies and the cache only
+
+| `--state=URL`
+| PostgreSQL database that records the run, so that it can be resumed; none for no database (default: state.url of sidera.yaml)
 
 | `-p`, `--param=NAME=VALUE`
 | Parameter of the course; repeatable
@@ -289,6 +330,26 @@ List the run records, newest first.
 
 | `--dir=DIR`
 | Directory of the run records (default: .sidera/runs)
+
+| `--state=URL`
+| PostgreSQL database that records the run, so that it can be resumed; none for no database (default: state.url of sidera.yaml)
+|===
+
+==== sidera logbook discard
+
+Remove what the database holds of a run, which cannot be resumed then.
+
+`sidera logbook discard [OPTIONS] RUN_ID`
+
+[cols="3,5"]
+|===
+| Argument or option | Meaning
+
+| `RUN_ID`
+| The run, as logbook list names it
+
+| `--state=URL`
+| PostgreSQL database that records the run, so that it can be resumed; none for no database (default: state.url of sidera.yaml)
 |===
 
 ==== sidera logbook show

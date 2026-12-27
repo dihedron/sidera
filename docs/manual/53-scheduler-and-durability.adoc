@@ -6,7 +6,7 @@
 
 A task is a body of Starlark code that runs on one goroutine, start to end: the entry function is the task `main`, and `parallel`, `serial` and `spawn` make more. A task's body is sequential, and only its goroutine touches its `sched.Task`. That is what keeps two numbers independent of scheduling: the task's ID, and the position of each operation call within the task.
 
-A task ID is a path from `main`, of call sites and hosts: `+main/parallel@main.star:42/web-01+` is the body of the `parallel` at line 42 of `main.star`, for `web-01`; `+main/spawn@main.star:57#1+` is the first `spawn` at line 57. A `spawn` is always numbered; a `parallel` or a `serial` only from its second run at the same call site, as in a loop (`Task.child` in `internal/sched/sched.go`). Two runs of the same course get the same IDs, which makes their events and logbook entries comparable, and is what durable execution will key on.
+A task ID is a path from `main`, of call sites and hosts: `+main/parallel@main.star:42/web-01+` is the body of the `parallel` at line 42 of `main.star`, for `web-01`; `+main/spawn@main.star:57#1+` is the first `spawn` at line 57. A `spawn` is always numbered; a `parallel` or a `serial` only from its second run at the same call site, as in a loop (`Task.child` in `internal/sched/sched.go`). Two runs of the same course get the same IDs, which makes their events and logbook entries comparable, and is what durable execution keys on.
 
 `runTask` wraps every task: it emits `task.start` and `task.end`, turns a panic into an error of that task, and before the task ends waits for the futures it spawned and never joined, which is an error.
 
@@ -56,10 +56,16 @@ type Durability interface {
 
 There are three implementations:
 
-* `durability.Direct` keeps no state and calls each function as it comes: a run that stops is run again from the start, and the operations' idempotence makes that safe. It is the only one that commands use yet.
-* `internal/durability/dbos` records runs in PostgreSQL with DBOS Transact, so that they can be resumed. Its commands are still to come (backlog B-1).
+* `durability.Direct` keeps no state and calls each function as it comes: a run that stops is run again from the start, and the operations' idempotence makes that safe. It is what a run without `state.url` uses.
+* `internal/durability/dbos` records runs in PostgreSQL with DBOS Transact, so that they can be resumed. `course apply` starts a run there, and `course resume` goes on with it (`internal/command/course/resume.go`).
 * `durabilitytest.Tape` records in memory, for tests.
 
 A resumed run executes the course again from its start: `Step` returns the outcomes that are recorded and calls nothing for them, and the values of tasks are computed again. For that, a replay must go the same way as the run it continues, whatever its timing. A failure policy is what could change it, as it stops tasks at a moment that depends on timing. So the end of a fan-out is recorded, host by host, and a replay that finds this record starts the same hosts, stops none, and reports each as recorded (`Task.runHosts` in `internal/sched/fanout.go`). A task that had ended does no step beyond its last one: `State` is `StepBeyond`, and the scheduler stops the task. `TestReplay` in `internal/sched` checks this with random programs that are stopped again and again.
 
 The outcome of a step is its result or its error, with what a course or a failure policy can tell of the error (`internal/sched/record.go`); the language runtime gives the codec for the result (`answerCodec` in `internal/lang/operation.go`). Secrets that an operation returned are recorded with it, and `dbos` seals each record with AES-256-GCM, bound to its run, task and position. Secrets that a course refers to are not steps: they are resolved again on resume. A simulation is never durable, since it changes nothing.
+
+=== What binds a resumed run
+
+The header of a run, sealed like the rest, holds what is needed to start it again: the course, the options, the parameters that are not masked, and the time that `ctx.now` gives. It also holds the hashes of the modules, of `sidera.lock`, of the shell library and of the fleet, with the versions of sidera and DBOS. `course resume` computes them again and refuses if one differs.
+
+A plugin can leave a scriptlet for the end of the run, such as the removal of a temporary directory. These are recorded with the result of the call, and given back to the plugin's callbacks when the call is replayed (`lang.Deferrer`). A run that is interrupted leaves them for its next part (`Set.Leave` in `internal/plugin`).

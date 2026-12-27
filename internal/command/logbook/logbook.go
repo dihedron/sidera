@@ -1,8 +1,10 @@
 // Package logbook is the logbook object of the command line: sidera
-// logbook list | show | diff, over the run records of spec §11.
+// logbook list | show | diff | discard, over the run records of spec §11.
 package logbook
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,19 +13,28 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/dihedron/sidera/internal/command/state"
+	"github.com/dihedron/sidera/internal/config"
+	"github.com/dihedron/sidera/internal/durability/dbos"
+	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/exitcode"
 	rec "github.com/dihedron/sidera/internal/logbook"
 	"github.com/dihedron/sidera/internal/output"
+	"github.com/dihedron/sidera/internal/plugin"
 )
 
-// Stdout is where the commands print; tests replace it.
-var Stdout io.Writer = os.Stdout
+// Stdout and Stderr are where the commands print; tests replace them.
+var (
+	Stdout io.Writer = os.Stdout
+	Stderr io.Writer = os.Stderr
+)
 
 // Logbook groups the verbs on the logbook.
 type Logbook struct {
-	List List `command:"list" description:"List the run records, newest first"`
-	Show Show `command:"show" description:"Print the events of a run"`
-	Diff Diff `command:"diff" description:"Compare the operation outcomes of two runs"`
+	List    List    `command:"list" description:"List the run records, newest first"`
+	Discard Discard `command:"discard" description:"Remove what the database holds of a run, which cannot be resumed then"`
+	Show    Show    `command:"show" description:"Print the events of a run"`
+	Diff    Diff    `command:"diff" description:"Compare the operation outcomes of two runs"`
 }
 
 // Dir is the option every verb shares.
@@ -34,14 +45,83 @@ type Dir struct {
 // List lists the records.
 type List struct {
 	Dir
+	state.Option
 }
 
-// Execute prints one line per run.
+// Execute prints one line per run, and then the runs that can be resumed.
 func (c *List) Execute([]string) error {
 	runs, err := rec.List(c.Dir.Dir)
 	if err != nil {
 		return err
 	}
+	stopped, err := c.stopped()
+	if err != nil {
+		if c.State != "" {
+			return err
+		}
+		// the records are here, whatever the database of the project does
+		_, _ = fmt.Fprintf(Stderr, "warning: the runs that can be resumed are not known: %v\n", err)
+	}
+	if err := c.records(runs); err != nil || len(stopped) == 0 {
+		return err
+	}
+	tw := tabwriter.NewWriter(Stdout, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "\nCAN BE RESUMED\tSTARTED\tLAST STEP OF MAIN")
+	for _, r := range stopped {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", r.RunID, r.Started.UTC().Format(time.RFC3339), dash(r.Last))
+	}
+	return tw.Flush()
+}
+
+// database is the database of runs of the project.
+func database(o state.Option) (dbos.Config, error) {
+	root, err := plugin.Root(".")
+	if err != nil {
+		return dbos.Config{}, err
+	}
+	cfg, err := config.Load(root)
+	if err != nil {
+		return dbos.Config{}, err
+	}
+	return o.Resolve(context.Background(), root, cfg, false)
+}
+
+// stopped lists the runs in the database that did not end.
+func (c *List) stopped() ([]dbos.RunInfo, error) {
+	d, err := database(c.Option)
+	if errors.Is(err, state.ErrNone) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	runs, err := dbos.List(ctx, d)
+	return slices.DeleteFunc(runs, func(r dbos.RunInfo) bool { return r.Ended }), err
+}
+
+// Discard forgets a run.
+type Discard struct {
+	state.Option
+	Args struct {
+		RunID string `positional-arg-name:"RUN_ID" description:"The run, as logbook list names it" required:"yes"`
+	} `positional-args:"yes" required:"yes"`
+}
+
+// Execute removes the run from the database; its record stays.
+func (c *Discard) Execute([]string) error {
+	if !event.ValidRunID(c.Args.RunID) {
+		return exitcode.With(exitcode.Usage, fmt.Errorf("invalid run ID %q", c.Args.RunID))
+	}
+	d, err := database(c.Option)
+	if err != nil {
+		return exitcode.With(exitcode.Usage, err)
+	}
+	return dbos.Discard(context.Background(), d, c.Args.RunID)
+}
+
+func (c *List) records(runs []rec.Summary) error {
 	if len(runs) == 0 {
 		_, err := fmt.Fprintf(Stdout, "no run records in %s\n", c.Dir.Dir)
 		return err
