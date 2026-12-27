@@ -93,7 +93,7 @@ func TestAsUser(t *testing.T) {
 }
 
 func TestMocks(t *testing.T) {
-	for _, name := range []string{"test_returns", "test_zero_values", "test_answer", "test_fails", "test_answer_fails", "test_last_mock_wins", "test_endpoints"} {
+	for _, name := range []string{"test_returns", "test_zero_values", "test_answer", "test_fails", "test_answer_fails", "test_last_mock_wins", "test_endpoints", "test_answers_one_at_a_time", "test_an_answer_that_calls"} {
 		if err := runTestFile(t, testFile("mocks/pass_test.star"), name); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}

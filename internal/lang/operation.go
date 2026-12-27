@@ -192,7 +192,7 @@ func (o *Operation) call(thr *starlark.Thread, _ *starlark.Builtin, args starlar
 	}
 	var rp *reply
 	if r.testing() {
-		if rp, err = r.replyTo(thr, o, callValue(host, ep, in, opt)); err != nil {
+		if rp, err = r.replyTo(ctx, thr, o, callValue(host, ep, in, opt)); err != nil {
 			return nil, err
 		}
 	}

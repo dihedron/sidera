@@ -85,6 +85,8 @@ type runtime struct {
 	mocks    map[string]*mock
 	calls    map[string][]starlark.Value
 	unmocked string // the first call with no mock: it fails the test
+	// answering holds a value while the answer of a mock runs
+	answering chan struct{}
 }
 
 // reveal returns the value of a secret, registered with the redactor first.
@@ -156,7 +158,7 @@ func newRuntime(events Events, log *slog.Logger, maxSteps uint64, sleep func(con
 	if sleep == nil {
 		sleep = sleepCtx
 	}
-	return &runtime{events: events, log: log, maxSteps: maxSteps, sleep: sleep, hosts: hostCache{}, mode: "apply", unknownHosts: map[*fleet.Host]string{}, mocks: map[string]*mock{}, calls: map[string][]starlark.Value{}}
+	return &runtime{events: events, log: log, maxSteps: maxSteps, sleep: sleep, hosts: hostCache{}, mode: "apply", unknownHosts: map[*fleet.Host]string{}, mocks: map[string]*mock{}, calls: map[string][]starlark.Value{}, answering: make(chan struct{}, 1)}
 }
 
 // sleepCtx waits for d, or until ctx ends: then the error is the cause.
