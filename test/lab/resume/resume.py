@@ -10,7 +10,7 @@ lease may be left. The course is main.star. PostgreSQL runs in a container of
 its own, whose name begins with sidera-resume; --state names another database,
 whose faults are then the command --fault. See .specs/sidera-durability.md §7.
 """
-import argparse, base64, json, os, random, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import argparse, base64, json, os, random, re, shlex, shutil, signal, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 JOURNAL = "/tmp/sidera-resume"
@@ -190,6 +190,8 @@ def iteration(lab, database, rng, steps):
         left = [x for x in left if x.startswith((".sr.", ".sidera-lease"))]
         if left:
             bad("%s: left behind: %s" % (h[0], left))
+            # or every later run would find them again
+            lab.ssh(h, "cd /tmp && rm -rf -- " + " ".join(map(shlex.quote, left)))
     end = [json.loads(x) for x in r["out"].splitlines() if '"run.end"' in x]
     value = end and json.dumps(end[-1])
     if leases:
