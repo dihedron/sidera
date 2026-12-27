@@ -15,7 +15,7 @@ Whoever takes a project can make its machines, install the software, upgrade it,
 | `setup.star` | Prepares the machines | SSH key pair, project, network, machines, `fleet.star` |
 | `install.star` | Installs the software, on the machines it is given or on those of `setup` | Certificates, passwords, packages, configuration, services |
 | `upgrade.star` | Takes the software to the version asked for, one host at a time, and stops at the first host that does not come back | Packages |
-| `uninstall.star` | Removes the software | What `install` made; the data, certificates and passwords only with `-p data=true` |
+| `uninstall.star` | Removes the software | What `install` made on the hosts; the data, certificates and passwords there only with `-p data=true`. The CA and the passwords in the project stay |
 | `teardown.star` | Deletes the machines | What `setup` made |
 
 `status.star`, which changes nothing, goes with them where a service has a state worth showing. A project adds courses of its own, such as `stop-leader.star`.
@@ -32,6 +32,7 @@ sidera course apply teardown.star -p project=shop       # the name, to confirm
 - **`install` without `hosts` calls the function of `setup`** and goes on with the hosts it returns, in the same run. As `setup` changes nothing the second time, this is also how to repeat an `install`.
 - **What belongs to the machines is made by `setup`, what belongs to the software by `install`.** So software on machines that somebody else made has its keys and passwords too, and `teardown` never has to know the software.
 - **To delete for good takes a confirmation:** `teardown` wants the name of the project, and `uninstall -p data=true` the name of the cluster in `-p confirm=`.
+- **No course deletes files of the project.** The CA, the passwords and the SSH key stay in `secrets/`; whoever runs the course deletes them by hand, once the cluster is gone for good. So a wrong run cannot lose the only copy of a key, and a course from Git needs no operation that deletes in the project.
 
 ## 3. Keys, passwords and certificates
 
@@ -112,7 +113,7 @@ A module of a cluster has three more, which `patroni` gets first and the others 
 | --- | --- |
 | Secrets on the controller are committed to Git | `.gitignore` in the directory, mode `0600`; the manual recommends Vault or SOPS for more than a trial |
 | A module from Git makes the operator overwrite a file | The operations replace no key and no password, refuse a file that they did not make, and write below the project only, as `local.write` |
-| The CA's key stays on the controller, and signs for anyone who reads it | A CA for each project; `uninstall -p data=true` deletes it. An organisation gives certificates of its own CA |
+| The CA's key stays on the controller, and signs for anyone who reads it | A CA for each cluster, in a directory that Git ignores; the manual says to delete it when the cluster is gone. An organisation gives certificates of its own CA |
 | A host that was taken over asks for a certificate of another host | It gives a public key only; names and addresses come from the course and the fleet |
 | A module from Git signs a certificate with the project's CA | It can, as it can read any file of the project with `local.read`: review a module before pinning it |
 | The private key of `ssh_key` shows in a log, an event or an error | It is a secret: masked before use, never sent to the host, and no error quotes a value that is not a key |
