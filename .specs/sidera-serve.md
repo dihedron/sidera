@@ -111,6 +111,8 @@ type Provider interface {
 }
 ```
 
+An identity is the provider's name and a subject that the provider never gives to somebody else (`sub` of OpenID Connect, `entryUUID` of LDAP), not a display name: an `admin` of an OpenID Connect provider is not the local `admin`. In the same way a group belongs to its provider, so that a grant to `ops` of one gives nothing to `ops` of another.
+
 Local users are the first provider: Argon2id hashes, with the parameters stored beside each hash; a delay that grows with failures, for each account and address. LDAP, OpenID Connect and SAML are B-46. An installation can turn local users off, except for one account for emergencies, whose every use is in the audit log.
 
 A session is a random value in a cookie (`Secure`, `HttpOnly`, `SameSite=Lax`); the database has its hash. It ends after 8 hours, or 30 minutes without use, and when the user is disabled.

@@ -205,7 +205,7 @@ func open(ctx context.Context, cfg Config, runID string) (*Store, error) {
 
 // connect takes the lock on a run and prepares DBOS for it.
 func connect(ctx context.Context, cfg Config, runID string) (*Store, error) {
-	pc, err := poolConfig(cfg.URL, cfg.Password)
+	pc, err := PoolConfig(cfg.URL, cfg.Password)
 	if err != nil {
 		return nil, err
 	}

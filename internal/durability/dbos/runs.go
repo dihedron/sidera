@@ -59,7 +59,7 @@ func List(ctx context.Context, cfg Config) ([]RunInfo, error) {
 
 // reader opens the database to look at it only.
 func reader(ctx context.Context, cfg Config) (sdk.Context, *pgxpool.Pool, error) {
-	pc, err := poolConfig(cfg.URL, cfg.Password)
+	pc, err := PoolConfig(cfg.URL, cfg.Password)
 	if err != nil {
 		return nil, nil, err
 	}

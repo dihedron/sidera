@@ -70,7 +70,7 @@ func TestPoolConfig(t *testing.T) {
 		"postgres://u@db/s?sslmode=nonsense":      "want postgres://",
 		"postgres://u@db:x/s?sslmode=verify-full": "want postgres://",
 	} {
-		c, err := poolConfig(url, "given")
+		c, err := PoolConfig(url, "given")
 		if want == "" {
 			if err != nil || c.ConnConfig.Password != "given" {
 				t.Errorf("%s: %v", url, err)
