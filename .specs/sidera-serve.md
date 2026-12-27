@@ -14,7 +14,8 @@ Decided on 2026-12-27:
 
 | Question | Decision |
 | --- | --- |
-| Where courses live | In Git, pinned to a commit. The server never edits one |
+| Where courses live | In Git, pinned to a commit. The server reads from Git and never writes to it |
+| What a course tied to a fleet is called | A voyage |
 | Packaging | The same binary and repository as the command line: `sidera serve` |
 | State | PostgreSQL only, and every run is durable |
 | Small installations | A development mode (section 7): one process, local users, no high availability |
@@ -63,8 +64,12 @@ What the command line lacks for this:
 
 ### 4.3 Projects and approval
 
-- The worker fetches a project from its Git repository, with the credentials of the machine, as modules are fetched (`sidera-git-modules.md`), and checks it out at a full commit.
-- A new commit is a **proposal**: the page shows what changed since the approved one and the result of `course preflight`. Somebody with the right approves it, and voyages use it from then on. A setting asks that this be another person than the author of the proposal.
+- An administrator registers a project once: the URL of its repository and a branch. The worker fetches the branch, with the Git credentials of its machine, as modules are fetched (`sidera-git-modules.md`), and checks it out at a full commit. The database never holds those credentials.
+- The worker looks for new commits every five minutes, unless set otherwise, and when somebody presses "check now". Webhooks may come later: they need a server that the Git host can reach.
+- A new commit is a **proposal**: the page shows what changed since the approved one and the result of `course preflight`. Somebody with the right approves it, and voyages use it from then on. A setting asks that this be another person than the author of the commit. To go back is to approve an older commit.
+- Approval is on unless an administrator turns it off for a project whose changes are reviewed elsewhere, such as in GitHub or GitLab. The newest commit of the branch is then approved as it is found, and the audit log says so.
+- A run uses the full hash of the approved commit and records it, so a branch that is rewritten changes nothing.
+- A fleet has one home. One from Git is a file of a project, follows its commits and is read-only in the browser. One made in the browser lives in the database. To change the home of a fleet is to make a new one.
 - Only plugins that an administrator allowed, by name, version and hash, start. A `sidera.lock` that names another is refused.
 
 ### 4.4 The browser
@@ -138,6 +143,7 @@ Without a certificate the server listens on the loopback address only, unless `p
 - one process with both roles, on the loopback address, over HTTP;
 - local users only. The first start makes the user `admin` and prints a password once, which must be changed at the first sign-in;
 - `SIDERA_DATABASE_URL` or `--state` names a PostgreSQL, over a Unix socket if it is on the same machine. It stays required: the same code runs in both modes. The manual has the one command that starts one in a container;
+- a project may be a directory of the machine, without Git: its files run as they are, with no approval, and the run records that they had no commit. Production refuses such a project;
 - every page says that this is the development mode.
 
 It refuses an address that is not loopback. To go to production is to write the configuration file: the database stays as it is.
@@ -146,7 +152,7 @@ It refuses an address that is not loopback. To go to production is to write the 
 
 | Threat | Mitigation | What remains |
 | --- | --- | --- |
-| Whoever writes a course runs code on the worker (`local.*`, plugins) and on every host of its fleets | A commit runs only after its approval, by another person if so set; plugins from an allowed list; runs are children of the worker, apart from the web process | An approver who does not read what changed. A run can read what the worker's user can: use a worker for each group of fleets that must be kept apart |
+| Whoever writes a course runs code on the worker (`local.*`, plugins) and on every host of its fleets | A commit runs only after its approval, by another person if so set; plugins from an allowed list; runs are children of the worker, apart from the web process | An approver who does not read what changed. Without approval, whoever can push to the branch runs code here. A run can read what the worker's user can: use a worker for each group of fleets that must be kept apart |
 | The web process is taken over | It has no SSH key, plugin or `state.key`, and its database user cannot read sealed results or change the audit log | It can make requests in the name of others until it is stopped: the worker checks the rights of the user named, not the user's presence |
 | The database is written to by others | Results of runs are sealed. Workers take only approved commits, by hash | Whoever writes there can grant roles and approve commits: its access is as good as an administrator's |
 | Text of hosts and courses attacks the browser of an operator | `html/template` escapes; a Content-Security-Policy without inline scripts; event text is shown as text, with control characters made visible | |
@@ -180,4 +186,3 @@ Each is a release of its own that can be used:
 ## 11. Open questions
 
 - **Size.** The binary is 27 MB today. Pages and the server should add less than 2 MB, since PostgreSQL and DBOS are in it already; SAML may add more. To be measured in step 2.
-- **The word voyage.** It follows the star journey of the other names. *Assignment* is the plain alternative.
