@@ -66,7 +66,7 @@ type runOut struct {
 func cmdOps(e Env) []sdk.Operation {
 	return []sdk.Operation{
 		sdk.TargetOp[runIn, runOut]{
-			Name: "run", Doc: "Run a command; it always counts as a change",
+			Name: "run", Doc: doc("cmd.run"),
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in runIn, _ sdk.Plan[runOut]) (runOut, error) {
 				if len(in.Argv) == 0 || in.Argv[0] == "" {
 					return runOut{}, invalid("argv: no command")
@@ -78,17 +78,17 @@ func cmdOps(e Env) []sdk.Operation {
 			},
 		},
 		sdk.TargetOp[shIn, runOut]{
-			Name: "sh", Doc: "Run a shell script; it always counts as a change",
+			Name: "sh", Doc: doc("cmd.sh"),
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in shIn, _ sdk.Plan[runOut]) (runOut, error) {
 				return e.shell(ctx, h, in)
 			},
 		},
-		claimed(query("query", "Run a shell script that only looks; it never counts as a change", func(ctx sdk.Ctx, h sdk.Host, in queryIn) (runOut, error) {
+		claimed(query("query", doc("cmd.query"), func(ctx sdk.Ctx, h sdk.Host, in queryIn) (runOut, error) {
 			return e.shell(ctx, h, shIn{Script: in.Script, Src: in.Src, Args: in.Args, OK: in.OK})
 		})),
-		claimed(planned("ensure", "Run a shell script if another one says it is needed, and check again after it", e.ensure)),
+		claimed(planned("ensure", doc("cmd.ensure"), e.ensure)),
 		sdk.TargetOp[rawIn, runOut]{
-			Name: "raw", Doc: "Run a command line as it is, for a host without a working sh; it always counts as a change",
+			Name: "raw", Doc: doc("cmd.raw"),
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in rawIn, _ sdk.Plan[runOut]) (runOut, error) {
 				return command(ctx, h, "raw", in.OK, sdk.Script{Name: "cmd_raw", Text: in.Line, Interpreter: "raw"})
 			},

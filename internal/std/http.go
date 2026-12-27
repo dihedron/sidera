@@ -61,14 +61,14 @@ func httpOps(e Env) []sdk.Operation {
 	}
 	return []sdk.Operation{
 		sdk.LocalOp[getIn, responseOut]{
-			Name: "get", Doc: "Read a URL from the controller; it changes nothing", Effect: sdk.Reads,
+			Name: "get", Doc: doc("http.get"), Effect: sdk.Reads,
 			Check: func(ctx sdk.Ctx, in getIn) (sdk.Plan[responseOut], error) {
 				out, err := get(ctx, in)
 				return sdk.Plan[responseOut]{Out: out}, err
 			},
 		},
 		sdk.LocalOp[requestIn, responseOut]{
-			Name: "request", Doc: "Send a request from the controller; it always counts as a change",
+			Name: "request", Doc: doc("http.request"),
 			Apply: func(ctx sdk.Ctx, in requestIn, _ sdk.Plan[responseOut]) (responseOut, error) {
 				if in.SBody != nil {
 					if in.Body != nil {

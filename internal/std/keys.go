@@ -77,10 +77,10 @@ type certificateOut struct {
 // keyOps are the operations of this file, in the namespace local.
 func (e Env) keyOps() []sdk.Operation {
 	return []sdk.Operation{
-		keep("ssh_key", "Keep an Ed25519 key pair for SSH in the project: made if it is missing, never replaced", e.sshKey),
-		keep("password", "Keep a random password in a file of the project: made if it is missing, never replaced", e.password),
-		keep("ca", "Keep a CA in the project: a key, made if it is missing and never replaced, and its certificate", e.keepCA),
-		keep("certificate", "Keep a certificate, for servers and clients, that a CA of the project signs: made again when less than a third of its life is left, or when what it says changes", e.certificate),
+		keep("ssh_key", doc("local.ssh_key"), e.sshKey),
+		keep("password", doc("local.password"), e.password),
+		keep("ca", doc("local.ca"), e.keepCA),
+		keep("certificate", doc("local.certificate"), e.certificate),
 	}
 }
 

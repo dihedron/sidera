@@ -1,0 +1,5 @@
+== The builtins, one by one
+
+What every module has without loading it, by namespace, and then the values that a course gets, each with its attributes and its methods. The chapters before this one explain how they work together; this one is for looking up. It is generated from the documentation inside sidera, which editors show too.
+
+A parameter _given by position_ has no name in a call: `secret("env:TOKEN")`. The modules of `@std//`, which must be loaded, come at the end.

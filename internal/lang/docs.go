@@ -113,6 +113,37 @@ func ReadDocs(rel string, src []byte) (*ModuleDoc, []DocProblem, error) {
 	return d, r.problems, nil
 }
 
+// OperationDoc is the documentation of an operation in its parts. Its
+// arguments and its output are in its schemas, so it has the sections Fails
+// and Example only.
+type OperationDoc struct {
+	Summary string // the first line
+	Text    string // the paragraphs after it
+	Fails   string
+	Example string
+}
+
+// ReadOperationDoc reads the documentation of an operation, and lists what is
+// malformed; the lines count from 1.
+func ReadOperationDoc(name, doc string) (OperationDoc, []DocProblem) {
+	r := &docReader{}
+	fn := FuncDoc{Name: name, Text: strings.TrimSpace(strings.ReplaceAll(doc, "\r\n", "\n"))}
+	summary := r.summary(fn.Text, 1, name)
+	for _, s := range r.sections(&fn, 1) {
+		if s == "Args:" || s == "Returns:" {
+			r.problem(1, "%s: an operation has no section %s its schema has the documentation", name, s)
+		}
+	}
+	text := strings.TrimPrefix(fn.Text, summary)
+	for i, l := range strings.SplitAfter(text, "\n") {
+		if docHeader.MatchString(strings.TrimSuffix(l, "\n")) {
+			text = strings.Join(strings.SplitAfter(text, "\n")[:i], "")
+			break
+		}
+	}
+	return OperationDoc{Summary: summary, Text: strings.TrimSpace(text), Fails: fn.Fails, Example: fn.Example}, r.problems
+}
+
 // problem adds a problem at a line of the source.
 func (r *docReader) problem(line int, format string, args ...any) {
 	r.problems = append(r.problems, DocProblem{line, fmt.Sprintf(format, args...)})
@@ -346,7 +377,7 @@ func joined(s string) string {
 
 // docTypes are the types that documentation has beyond those of a schema:
 // values that only a course handles.
-var docTypes = []string{"any", "ctx", "dict", "endpoint", "function", "host", "hostset", "outcome", "perhost", "struct", "tuple"}
+var docTypes = []string{"any", "call", "ctx", "dict", "endpoint", "error", "fleet", "function", "future", "host", "hostset", "match", "outcome", "perhost", "result", "struct", "tuple"}
 
 // checkDocType refuses a text that is not a type: one of a schema, of
 // docTypes, or a name with a capital letter, which is a record of a module.

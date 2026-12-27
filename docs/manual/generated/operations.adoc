@@ -2,9 +2,13 @@
 
 === cmd.ensure
 
-Run a shell script if another one says it is needed, and check again after it.
+Runs a shell script if another one says it is needed.
 
 _target, ensures, as the author of its script says._
+
+First runs the check: with 0 there is nothing to do, and with any other code the change is due. Then it runs the script, and the check again, which must now succeed. So a second run changes nothing, and a script that did not do its work is found out. In a simulation only the check runs.
+
+The two scripts are check and script, for one line each, or one file of the project, src, that defines the functions check and apply. Both get the same arguments and variables. That the check only looks is the word of its author.
 
 .Arguments
 [cols="1,3"]
@@ -36,11 +40,22 @@ environment variables of both
 environment variables of both that are secrets
 |===
 
+*Fails:* With `invalid_argument` unless there are check and script, or src alone with both functions. With `exit_code` when the script fails, or when the check still fails after it; what the script did stays.
+
+[source,python]
+----
+cmd.ensure(h, check = "test -e /srv/shop/.ready", script = "/srv/shop/bin/init", _become = True)
+----
+
 === cmd.query
 
-Run a shell script that only looks; it never counts as a change.
+Runs a shell script that only looks.
 
 _target, reads, as the author of its script says._
+
+It is like `cmd.sh`, but never counts as a change and runs in a simulation too, so that what comes after it can decide on real answers. That the script changes nothing is the word of its author: sidera does not check it.
+
+A code that is an answer and not a failure, such as the 1 of grep, belongs in `ok_codes`; the output has the code.
 
 .Arguments
 [cols="1,3"]
@@ -82,11 +97,22 @@ its standard output
 its standard error
 |===
 
+*Fails:* With `invalid_argument` unless exactly one of script and src is given. With `exit_code` when the script ends with a code that is not in `ok_codes`.
+
+[source,python]
+----
+busy = cmd.query(h, script = "grep -q ' /srv ' /proc/mounts", ok_codes = [0, 1]).out.exit_code == 0
+----
+
 === cmd.raw
 
-Run a command line as it is, for a host without a working sh; it always counts as a change.
+Runs a command line as it is, for a host without a working sh.
 
 _target, acts._
+
+The line goes to the login shell of the account, whatever that is: no srlib, no `_become`, no feature tests. It is for the first step on a machine that lacks what the other operations need, such as installing a shell, and for network equipment. Quoting is up to the course: do not build the line from data that you do not trust.
+
+It always counts as a change and does not run in a simulation.
 
 .Arguments
 [cols="1,3"]
@@ -120,11 +146,22 @@ its standard output
 its standard error
 |===
 
+*Fails:* With `exit_code` when the line ends with a code that is not in `ok_codes`.
+
+[source,python]
+----
+cmd.raw(h, line = "show version")
+----
+
 === cmd.run
 
-Run a command; it always counts as a change.
+Runs a command, without a shell.
 
 _target, acts._
+
+The command gets its arguments as they are: no wildcards, no variables, no pipes. For those use `cmd.sh`. It always counts as a change and does not run in a simulation, since sidera cannot know what a command does; where a question is enough use `cmd.query`, and to have it run only when needed `cmd.ensure`.
+
+The module declares the command in TOOLS, unless it is one of the base set.
 
 .Arguments
 [cols="1,3"]
@@ -174,11 +211,22 @@ its standard output
 its standard error
 |===
 
+*Fails:* With `exit_code` when the command ends with a code that is not in `ok_codes`; the error has the end of what it said. What the command did until then stays.
+
+[source,python]
+----
+cmd.run(h, argv = ["systemctl", "daemon-reload"], _become = True)
+----
+
 === cmd.sh
 
-Run a shell script; it always counts as a change.
+Runs a shell script.
 
 _target, acts._
+
+The script stops at the first command that fails (set -e) and at the first variable that is not set (set -u), and can call the functions of srlib (`sr_have`, `sr_sha256`, `sr_write_atomic`...). Give a script of one line as script, and a longer one as src, a file of the project: it is sent over the connection and never written on the host. A secret goes in `secret_env`, not in args, which every account of the host can see.
+
+It always counts as a change and does not run in a simulation. To have a script run only when it is needed use `cmd.ensure`.
 
 .Arguments
 [cols="1,3"]
@@ -240,11 +288,20 @@ its standard output
 its standard error
 |===
 
+*Fails:* With `invalid_argument` unless exactly one of script and src is given. With `exit_code` when the script ends with a code that is not in `ok_codes`, or with the kind that the script gives to `sr_fail`. What the script did until then stays.
+
+[source,python]
+----
+cmd.sh(h, src = "shop/import.sh", args = ["/srv/shop"], secret_env = {"TOKEN": secret("env:SHOP_TOKEN")}, _become = True)
+----
+
 === conn.ping
 
-Prove that the host can be reached and runs scriptlets.
+Proves that the host can be reached and runs scripts.
 
 _target, reads._
+
+It logs in, or uses the connection that is open, and runs a script that does nothing but say who it runs as. With `_become` it proves that this works too.
 
 .Output
 [cols="1,3"]
@@ -260,11 +317,22 @@ who the operations run as
 the time of the round trip, in milliseconds
 |===
 
+*Fails:* With unreachable when there is no connection or no login, and with `become_failed` when the other account cannot be had.
+
+[source,python]
+----
+log.info("root on %s" % h.name, user = conn.ping(h, _become = True).out.user)
+----
+
 === facts.gather
 
-Collect facts about the host.
+Collects facts about the host: its system, hardware, network, mounts, packages and services.
 
 _target, reads._
+
+It collects only the subsets that the course names, in one round trip, and nothing is gathered unless it is called. The fields of the subsets that were not asked for are None, or empty. os is quick; packages and services may take a while on a large system.
+
+What the host does not say is left empty, with a warning in the events when a whole subset cannot be read. The services are known for systemd, OpenRC and the BSDs.
 
 .Arguments
 [cols="1,3"]
@@ -306,11 +374,21 @@ versions, by name
 started or stopped, by name
 |===
 
+*Fails:* With `invalid_argument` for an unknown subset.
+
+[source,python]
+----
+if facts.gather(h, subsets = ["os"]).out.os.family == "debian":
+    pkg.package(h, name = "apache2", _become = True)
+----
+
 === facts.getent
 
-Look an entry up in a system database.
+Looks an entry up in a system database: users, groups, hosts, services or protocols.
 
 _target, reads._
+
+It asks what the host itself would ask, so an account of a directory service such as LDAP is found too, where getent exists; without it, only the files of /etc are read. An entry that is not there is an answer: found is False. The fields of passwd and group are those between the colons.
 
 .Arguments
 [cols="1,3"]
@@ -340,11 +418,19 @@ whether there is an entry
 the fields of the entry, as getent prints them
 |===
 
+[source,python]
+----
+entry = facts.getent(h, db = "passwd", key = "shop").out
+home = entry.fields[5] if entry.found else "/srv/shop"
+----
+
 === facts.tools
 
-Look for tools on the host, as the feature tests of the engine do.
+Looks for commands on the host.
 
 _target, reads._
+
+It is for the tools that a module declares as optional: with the answer it picks its way. The tools that are required need no call, as the run looks for them before the first operation of the module. In paths, a command that is built into the shell has its name for a path.
 
 .Arguments
 [cols="1,3"]
@@ -370,11 +456,21 @@ each tool found, to what command -v prints for it: a path, or the name of a buil
 the tools not found, sorted
 |===
 
+*Fails:* With `invalid_argument` for more than 64 names, one given twice or one that is not the name of a command. With undeclared for a tool that the module does not declare in TOOLS.
+
+[source,python]
+----
+if "jq" in facts.tools(h, names = ["jq"]).out.paths:
+    log.info("jq is there", host = h.name)
+----
+
 === file.absent
 
-Remove a path.
+Makes sure that nothing is at a path.
 
 _target, ensures._
+
+A symbolic link is removed, and not what it points to. A directory that is not empty is removed only with recurse, with everything in it: there is no way back. The diff of a simulation names the path, not what is in it.
 
 .Arguments
 [cols="1,3"]
@@ -400,11 +496,22 @@ remove a directory with everything in it
 the path on the host
 |===
 
+*Fails:* With `invalid_argument` for the root directory. With error when a directory is not empty and recurse is not set. With permission when the account may not write in the directory above, and with precondition when another account could change that directory.
+
+[source,python]
+----
+file.absent(h, path = "/srv/shop/releases/41", recurse = True, _become = True)
+----
+
 === file.attrs
 
-Set the mode and the owner of a path.
+Sets the mode and the owner of a file or a directory that exists.
 
 _target, ensures._
+
+What is not given stays as it is. With recurse it goes through a directory and everything in it, where mode is for files and `dir_mode` for directories; symbolic links are neither followed nor changed, and other file systems are not entered. The diff says how many paths differ, and names the first 20.
+
+As root, the directories of the tree belong to root while it works, so that nobody can put a link in their place, and go back to their owners at the end. Other accounts cannot write in the tree meanwhile.
 
 .Arguments
 [cols="1,3"]
@@ -446,11 +553,20 @@ a directory with everything in it, but for symbolic links and other file systems
 the path on the host
 |===
 
+*Fails:* With precondition when nothing is at the path, when it is a symbolic link, when recurse is asked for / or for a directory directly below it, or when a file in a tree that others can write has a second name somewhere. With `concurrent_modification` when another account changed the tree meanwhile: run it again.
+
+[source,python]
+----
+file.attrs(h, path = "/srv/www", owner = "www-data", mode = "0640", dir_mode = "0750", recurse = True, _become = True)
+----
+
 === file.block
 
-Make sure a file has a block of lines between two markers.
+Makes sure that a text file has a block of lines between two markers.
 
 _target, ensures._
+
+The markers are lines of the file that say where the block begins and ends, so that the next run finds it and replaces it, and the rest of the file is not touched. A new block goes after the last line that matches after, or at the end. An empty block removes the block and its markers. Two blocks in one file need different markers, each with {mark} in it.
 
 .Arguments
 [cols="1,3"]
@@ -508,11 +624,22 @@ the file
 of the content
 |===
 
+*Fails:* With precondition when there is no file and create is not set, when the path is a symbolic link, or when only one of the markers is there or they are in the wrong order. With `invalid_content` when validate refuses the result, and with `concurrent_modification` when somebody changed the file in the meantime. The old file stays.
+
+[source,python]
+----
+file.block(h, path = "/etc/hosts", block = "10.0.0.11 db1\n10.0.0.12 db2", marker = "# {mark} shop", _become = True)
+----
+
 === file.content
 
-Write text to a file.
+Makes sure that a file has the given text.
 
 _target, ensures._
+
+Give the text as data, or as `secret_data` when it holds a secret: the diff then only says that the content is new. A file that has the text already is left alone, but for its mode and owner. Otherwise the new file is written next to the old one and takes its place in one step, so that a reader never sees half of it. Mode, owner and group that are not given stay as they are.
+
+With validate a program judges the new file first; it runs only when the content changes, and not in a simulation. The directory must exist: `file.directory` makes it.
 
 .Arguments
 [cols="1,3"]
@@ -566,11 +693,20 @@ the file
 of the content
 |===
 
+*Fails:* With precondition when the path is a symbolic link or not a regular file, when there is no directory for it, or when another account could change that directory while root writes in it. With permission when the account may not write there, with `invalid_content` when validate refuses the new file, with `concurrent_modification` when somebody changed the file in the meantime or it does not have the checksum `if_sha256`, and with `too_large` above 16 MiB. The old file stays in all these cases.
+
+[source,python]
+----
+file.content(h, path = "/etc/motd", data = "Welcome to %s\n" % h.name, mode = "0644", _become = True)
+----
+
 === file.copy
 
-Copy a file of the project to the host.
+Makes sure that a file of the host is the same as one of the project.
 
 _target, ensures._
+
+The two are compared by their checksum, so a file that is the same is not sent. A different one is sent next to the old one and takes its place in one step. Mode, owner and group that are not given stay as they are. There is no limit to the size, unless validate is given: then it is 16 MiB.
 
 .Arguments
 [cols="1,3"]
@@ -616,11 +752,20 @@ the file
 of the content
 |===
 
+*Fails:* With `local_file` when the project has no such file. With precondition when dest is a symbolic link or not a regular file, or when its directory does not exist or could be changed by another account. With permission when the account may not write there, and with `invalid_content` when validate refuses the new file. The old file stays.
+
+[source,python]
+----
+file.copy(h, src = "shop/shop.service", dest = "/etc/systemd/system/shop.service", mode = "0644", _become = True)
+----
+
 === file.directory
 
-Make a directory.
+Makes sure that a directory is there, with its mode and owner.
 
 _target, ensures._
+
+What is in a directory that exists already is not touched: `file.attrs` with recurse does that. With parents the missing directories above it are made too, with the usual mode and owner of the account; the mode and the owner given are for the last one only.
 
 .Arguments
 [cols="1,3"]
@@ -658,11 +803,22 @@ make the directories above it too
 the path on the host
 |===
 
+*Fails:* With precondition when something else has that path, when the directory above is missing and parents is not set, or when another account could change it. With permission when the account may not write there.
+
+[source,python]
+----
+file.directory(h, path = "/srv/shop", mode = "0750", owner = "shop", _become = True)
+----
+
 === file.download
 
-Download a file to the host.
+Downloads a file to the host.
 
 _target, ensures._
+
+The checksum says which content is the right one: a file that has it already is not downloaded again, and anything else that arrives is refused. With insecure instead of a checksum any content is accepted, and a file that is there is kept, whatever it holds.
+
+The controller downloads it and passes it on, unless via is "target": then the host does, with curl or wget. `secret_headers` go with the controller only, so that they never reach the host.
 
 .Arguments
 [cols="1,3"]
@@ -720,11 +876,20 @@ the file
 of the content
 |===
 
+*Fails:* With `invalid_argument` without sha256 or insecure. With checksum when something else arrives, with http or `http_status` when the controller cannot get it, with download when the host cannot, and with precondition when dest is not a regular file or its directory is missing. The old file stays.
+
+[source,python]
+----
+file.download(h, url = "https://example.com/shop-42.tar.gz", dest = "/var/cache/shop-42.tar.gz", sha256 = SHOP_SHA256, _become = True)
+----
+
 === file.fetch
 
-Copy a file of the host to the controller.
+Copies a file of the host to the controller.
 
 _target, ensures, changes the controller._
+
+Without dest it goes in the record of the run, under fetch/HOST/PATH, so that the files of several hosts do not meet. With dest, which starts at the root of the project, the course gives each host a name of its own. The copy can be read by its owner only, as the file may hold anything. It counts as a change when the copy is new or different.
 
 .Arguments
 [cols="1,3"]
@@ -758,11 +923,20 @@ the file
 of the content
 |===
 
+*Fails:* With precondition when the host has no such file, with error when it is larger than `max_size`, and with `local_file` when the copy cannot be written.
+
+[source,python]
+----
+file.fetch(h, path = "/var/log/shop.log", dest = "out/%s.log" % h.name)
+----
+
 === file.find
 
-List the paths below a directory.
+Lists the paths below a directory.
 
 _target, reads._
+
+It searches the whole tree, and all the conditions given must hold: the kind (files, unless type says otherwise), the name, the age and the size. The glob is compared with the last part of a path. The paths come back whole and sorted.
 
 .Arguments
 [cols="1,3"]
@@ -800,11 +974,23 @@ at least so many bytes
 sorted
 |===
 
+*Fails:* With precondition when root is not a directory. With `too_large` when there are too many paths to bring back: part of a list is never given for the whole. With `exit_code` when a directory cannot be read.
+
+[source,python]
+----
+for p in file.find(h, root = "/var/log/shop", glob = "*.gz", older_than_days = 30).out.paths:
+    file.absent(h, path = p, _become = True)
+----
+
 === file.line
 
-Make sure a file has, or does not have, a line.
+Makes sure that a text file has a line, or does not have it.
 
 _target, ensures._
+
+Without match, the line is added unless it is there. With match, the last line that matches is replaced, or the line is added when none does; that is how to change a setting whose old value is not known. A new line goes after the last one that matches after, or at the end. With `state = "absent"` every line that is the same is removed, and with match those that match too.
+
+The file is read, changed on the controller and put back in one step, if nobody changed it meanwhile. For a file that the course knows in full use `file.content`.
 
 .Arguments
 [cols="1,3"]
@@ -866,11 +1052,20 @@ the file
 of the content
 |===
 
+*Fails:* With precondition when there is no file and create is not set, or when the path is a symbolic link. With `invalid_content` when validate refuses the result, with `concurrent_modification` when somebody changed the file in the meantime, and with `invalid_argument` for a wrong expression. The old file stays.
+
+[source,python]
+----
+file.line(h, path = "/etc/ssh/sshd_config", line = "PermitRootLogin no", match = "^#?PermitRootLogin ", validate = ["sshd", "-t", "-f", "{}"], _become = True)
+----
+
 === file.link
 
-Make a symbolic link.
+Makes sure that a symbolic link points to the given target.
 
 _target, ensures._
+
+The target is written in the link as it is, and need not exist. A link that points elsewhere is replaced. A file in its place is replaced only with force, and a directory never.
 
 .Arguments
 [cols="1,3"]
@@ -900,11 +1095,20 @@ replace a file that is in its place
 the path on the host
 |===
 
+*Fails:* With precondition when a directory, or a file without force, has that path, or when the directory above is missing or could be changed by another account. With `concurrent_modification` when another account replaced the link while it was made.
+
+[source,python]
+----
+file.link(h, path = "/srv/shop/current", target = "/srv/shop/releases/42", _become = True)
+----
+
 === file.read
 
-Read a file.
+Reads a file of the host into the course.
 
 _target, reads._
+
+The content comes as bytes in data and as text in text. It is kept in the logbook of the run only if the course puts it there. For a file that holds a secret, remember that the text is an ordinary string: nothing masks it.
 
 .Arguments
 [cols="1,3"]
@@ -938,11 +1142,20 @@ the content as text; bytes that are not UTF-8 are replaced
 in bytes
 |===
 
+*Fails:* With precondition when there is no such file. With error when it is larger than `max_size`.
+
+[source,python]
+----
+version = file.read(h, path = "/srv/shop/VERSION").out.text.strip()
+----
+
 === file.replace
 
-Replace what matches a regular expression in a file.
+Replaces all that matches a regular expression in a text file.
 
 _target, ensures._
+
+The expression is one of Go (RE2), and ^ and $ match at every line. In repl, $1 or ${name} is a group. The result must not match in a way that would change it again: such an expression is refused, as every run would report a change. When nothing matches, nothing is done.
 
 .Arguments
 [cols="1,3"]
@@ -980,11 +1193,20 @@ the file
 of the content
 |===
 
+*Fails:* With precondition when there is no file or the path is a symbolic link. With `invalid_argument` when the expression is wrong or would change its own result. With `invalid_content` when validate refuses the result, and with `concurrent_modification` when somebody changed the file in the meantime. The old file stays.
+
+[source,python]
+----
+file.replace(h, path = "/etc/shop.conf", regex = "^workers = \\d+$", repl = "workers = 8", _become = True)
+----
+
 === file.stat
 
-Describe a path, without following a symbolic link.
+Describes what is at a path.
 
 _target, reads._
+
+A symbolic link is described itself, and not followed. That nothing is there is an answer, not an error: exists is False and type is "absent". The checksum is computed only with `checksum = True`, as it reads the whole file.
 
 .Arguments
 [cols="1,3"]
@@ -1050,11 +1272,19 @@ of a symbolic link
 of a file, with checksum = True
 |===
 
+[source,python]
+----
+if not file.stat(h, path = "/srv/shop/.ready").out.exists:
+    log.info("the shop is not set up", host = h.name)
+----
+
 === file.tempdir
 
-Make a private directory, removed when the run ends.
+Makes a private directory, which is removed when the run ends.
 
 _target, acts._
+
+It is under /tmp and only the account that runs the operation can enter it. It is removed also when the run fails, unless keep is set. It counts as a change and does not run in a simulation, where its path is unknown.
 
 .Arguments
 [cols="1,3"]
@@ -1076,11 +1306,21 @@ leave it there when the run ends
 the path on the host
 |===
 
+[source,python]
+----
+tmp = file.tempdir(h).out.path
+file.copy(h, src = "shop/data.sql", dest = tmp + "/data.sql")
+----
+
 === file.unpack
 
-Unpack an archive of the project on the host.
+Unpacks an archive on the host, once.
 
 _target, ensures._
+
+An archive cannot be compared with a directory, so creates names a path that the archive brings: when it exists nothing is done, and when it is still missing after unpacking the call fails. To unpack a new version, let creates have the version in it.
+
+The archive is src, a file of the project, which is sent and removed afterwards, or `host_src`, one that is on the host already and is kept. The directory dest is made if it is missing. strip drops leading directories from the names, for tar only.
 
 .Arguments
 [cols="1,3"]
@@ -1118,11 +1358,22 @@ leading directories to drop from the names (tar only)
 the path on the host
 |===
 
+*Fails:* With `invalid_argument` when the name does not end like a tar or zip archive. With `missing_tool` when the host lacks tar, unzip or the tool that decompresses it. With precondition when creates is not there afterwards, when /tmp has no room for the archive, or when another account could change dest. A damaged archive is noticed before anything is written, except for zip.
+
+[source,python]
+----
+file.unpack(h, src = "dist/shop-42.tar.gz", dest = "/srv/shop/releases/42", creates = "/srv/shop/releases/42/bin/shop", strip = 1, _become = True)
+----
+
 === http.get
 
-Read a URL from the controller; it changes nothing.
+Reads a URL from the controller.
 
 _local, reads._
+
+It sends a GET, which changes nothing, so it runs in a simulation too. The controller must reach the address: for one that only the hosts can reach, run a script with `cmd.query` there. JSON comes back as text: `json.decode` reads it.
+
+It follows up to ten redirects, never from https to http, and the secrets stay with the host that the course named. Certificates are checked, against those of the system or against ca or `ca_pem`. The answer is at most 4 MiB.
 
 .Arguments
 [cols="1,3"]
@@ -1180,11 +1431,20 @@ names in lower case
 as text; bytes that are not UTF-8 are replaced
 |===
 
+*Fails:* With http when there is no answer, a certificate is not trusted or a redirect is refused. With `http_status` when the status is not in `ok_codes`, by default 200 to 299; the error has the start of the answer. With `too_large` for a longer answer.
+
+[source,python]
+----
+health = json.decode(http.get(url = "https://shop.example.com/health", ca = "pki/ca.crt").out.body)
+----
+
 === http.request
 
-Send a request from the controller; it always counts as a change.
+Sends a request from the controller, with any method.
 
 _local, acts._
+
+It is for the API of a service that has no plugin. It counts as a change each time and does not run in a simulation, so read the state with `http.get` first, and send only what is missing. It is not tried again when it fails. What holds a secret goes in `secret_headers`, `secret_body` or password, and is masked everywhere; the certificates and the redirects are as in `http.get`.
 
 .Arguments
 [cols="1,3"]
@@ -1254,11 +1514,22 @@ names in lower case
 as text; bytes that are not UTF-8 are replaced
 |===
 
+*Fails:* With http when there is no answer: the request may have been carried out all the same. With `http_status` when the status is not in `ok_codes`, and with `too_large` for an answer above 4 MiB.
+
+[source,python]
+----
+http.request(url = "https://shop.example.com/api/items", method = "PUT", headers = {"Content-Type": "application/json"}, body = json.encode({"name": "lamp"}), user = "admin", password = secret("env:SHOP_PASSWORD"))
+----
+
 === local.ca
 
-Keep a CA in the project: a key, made if it is missing and never replaced, and its certificate.
+Keeps a certificate authority in the project: a key and its certificate.
 
 _local, ensures._
+
+The key, in dest.key, is made if it is missing and never replaced. The certificate, in dest.crt, is made for that key, and made again when less than a third of its life is left, which hosts that trust the old one must then be given. A CA of your own can be put there instead; one that another CA signed is used, but not renewed.
+
+Keep the key out of Git: put its directory in .gitignore. Whoever has it can pose as any host that trusts the CA.
 
 .Arguments
 [cols="1,3"]
@@ -1296,11 +1567,20 @@ its PEM
 when it ends, such as 2027-12-27T10:00:00Z
 |===
 
+*Fails:* With `local_file` when the certificate is there without its key, or the two do not belong together. With precondition when the CA there has another name, or has ended and another CA signed it. Nothing is replaced.
+
+[source,python]
+----
+ca = local.ca(dest = "pki/ca", name = "shop CA").out.certificate
+----
+
 === local.certificate
 
-Keep a certificate, for servers and clients, that a CA of the project signs: made again when less than a third of its life is left, or when what it says changes.
+Keeps a certificate in the project, for a server or a client, that a CA of the project signs.
 
 _local, ensures._
+
+The host makes its own key pair and gives only the public key, so that no private key ever travels. The names and the addresses come from the course, not from the host. The certificate stays as long as it says what is asked and more than a third of its life is left; then it is made again, and the course sends the new one to the host. It never lasts longer than the CA.
 
 .Arguments
 [cols="1,3"]
@@ -1354,11 +1634,22 @@ its PEM
 when it ends, such as 2027-12-27T10:00:00Z
 |===
 
+*Fails:* With precondition when `local.ca` has not made the CA, when the CA has ended, or when another CA signed the certificate that is there; remove that file to have a new one. With `invalid_argument` for a public key that is not ECDSA, Ed25519 or RSA from 2048 bits, or for a name or address that is none.
+
+[source,python]
+----
+crt = local.certificate(dest = "pki/%s.crt" % h.name, ca = "pki/ca", public_key = pem, name = h.name, addresses = [h.address]).out.certificate
+----
+
 === local.password
 
-Keep a random password in a file of the project: made if it is missing, never replaced.
+Keeps a random password in a file of the project.
 
 _local, ensures._
+
+It makes the file if it is missing, with letters and digits only, and never replaces it, whatever its length, as somebody may have chosen it. A file that others can read has its mode set to 0600. The password does not come back to the course: operations take it with secret("file:DEST").
+
+Keep the file out of Git: put its directory in .gitignore.
 
 .Arguments
 [cols="1,3"]
@@ -1384,11 +1675,20 @@ letters and digits of a password that is made, from 16 to 128 (default 32)
 the file, relative to the project
 |===
 
+*Fails:* With `invalid_argument` for a length outside 16 to 128, and with `local_file` when the file cannot be read or written.
+
+[source,python]
+----
+local.password(dest = "secrets/postgres", length = 40)
+----
+
 === local.read
 
-Read a file of the project on the controller; it changes nothing.
+Reads a text file of the project.
 
 _local, reads._
+
+The path starts at the root of the project; in a module from Git, at the root of that module. The text is an ordinary string and is not masked: for a secret use secret("file:PATH"), which is read only when an operation needs it. The file is at most 16 MiB.
 
 .Arguments
 [cols="1,3"]
@@ -1410,11 +1710,22 @@ a file of the project
 as text; bytes that are not UTF-8 are replaced
 |===
 
+*Fails:* With `local_file` when there is no such file, or it is too large.
+
+[source,python]
+----
+conf = local.read(src = "shop/shop.conf").out.content
+----
+
 === local.ssh_key
 
-Keep an Ed25519 key pair for SSH in the project: made if it is missing, never replaced.
+Keeps an Ed25519 key pair for SSH in the project.
 
 _local, ensures._
+
+It makes the pair if it is missing, and never replaces a private key. The public key is in dest.pub; if that is missing it is made again from the private one. A key that others can read has its mode set to 0600. Only the public key comes back to the course. A key with a passphrase is kept as it is.
+
+Keep the private key out of Git: put its directory in .gitignore.
 
 .Arguments
 [cols="1,3"]
@@ -1444,11 +1755,20 @@ the private key, relative to the project
 the public key, as a line of authorized_keys
 |===
 
+*Fails:* With `local_file` when dest holds something else than a private key, or dest.pub is the public key of another one; nothing is replaced.
+
+[source,python]
+----
+key = local.ssh_key(dest = "keys/shop", comment = "shop").out.public_key
+----
+
 === local.write
 
-Write text to a file of the project on the controller; a different file there is replaced only with overwrite = True.
+Makes sure that a file of the project has the given text.
 
 _local, ensures._
+
+It is for what a course finds out and people or other courses read later, such as a fleet file. Missing directories are made, and the file takes its place in one step. A file that is there and differs is somebody's work: it is replaced only with overwrite. It never writes outside the project. The text is not masked, so it is no place for a secret.
 
 .Arguments
 [cols="1,3"]
@@ -1482,11 +1802,24 @@ replace a file that is there and differs; without it, such a file fails the call
 the file, relative to the project
 |===
 
+*Fails:* With `local_file` when a different file is there and overwrite is not set, when the path leads out of the project, or when it cannot be written.
+
+[source,python]
+----
+local.write(dest = "fleet.json", content = json.encode({"hosts": hosts}), overwrite = True)
+----
+
 === pkg.package
 
-Install, change or remove packages.
+Makes sure that packages are installed, at a version, or absent.
 
 _target, ensures._
+
+It uses the package manager of the host: apt, dnf, yum, apk, zypper or pacman, and pkg, `pkg_add` or pkgin on the BSDs. The names are those of that package manager, and differ between distributions. With present, a package that is installed is left at its version; with latest it is upgraded when the repositories have a newer one, so that a run may change something that the last one left alone.
+
+A version accepts any build of it: "16.4" is also 16.4-1. It may go down as well as up. pacman and the BSDs have only the version of their repositories, and refuse it. Several names are installed or removed in one transaction where the package manager has them.
+
+When an installation fails, the lists of packages are refreshed and it is tried once more; `update_cache` refreshes them first. With apt, configuration files that somebody changed are kept, and a package manager that is busy is waited for up to two minutes. The module declares the packages in TOOLS, with provides. It needs root to change anything.
 
 .Arguments
 [cols="1,3"]
@@ -1532,11 +1865,20 @@ the version of each package, by name
 the package manager: apt, dnf, yum, apk, zypper or pacman; pkg, pkg_add or pkgin on the BSDs
 |===
 
+*Fails:* With undeclared for a package that the module does not declare. With permission without root, with precondition when a version is asked for and the package manager cannot choose it, and with error when the package does not exist or is not at the version afterwards.
+
+[source,python]
+----
+pkg.package(h, names = ["postgresql-16", "postgresql-client-16"], _become = True, _timeout = "10m")
+----
+
 === service.reload
 
-Have a service read its configuration again; it always counts as a change.
+Has a service read its configuration again, without stopping it.
 
 _target, acts._
+
+Not every service can: with others it fails, and `service.restart` is the way. It acts each time, so call it only after a change. It does not run in a simulation.
 
 .Arguments
 [cols="1,3"]
@@ -1557,12 +1899,22 @@ the service
 | `string` +
 systemd, openrc, sysv or runit
 |===
+
+*Fails:* With precondition when there is no such service, and with error when it cannot reload or does not run.
+
+[source,python]
+----
+if file.content(h, path = "/etc/nginx/conf.d/shop.conf", data = conf, _become = True).changed:
+    service.reload(h, name = "nginx", _become = True)
+----
 
 === service.restart
 
-Restart a service; it always counts as a change.
+Restarts a service.
 
 _target, acts._
+
+It acts each time, so call it only after a change, as in the example. A service that is stopped is started. It does not run in a simulation.
 
 .Arguments
 [cols="1,3"]
@@ -1584,11 +1936,25 @@ the service
 systemd, openrc, sysv or runit
 |===
 
+*Fails:* With precondition when there is no such service, and with error when it does not restart; it may then be stopped.
+
+[source,python]
+----
+if file.content(h, path = "/etc/shop.conf", data = conf, _become = True).changed:
+    service.restart(h, name = "shop", _become = True)
+----
+
 === service.service
 
-Start, stop, enable or disable a service.
+Makes sure that a service runs or not, and starts at boot or not.
 
 _target, ensures._
+
+It uses the init system of the host: systemd, OpenRC, SysV, runit or that of the BSDs. What is not given stays as it is. It does not restart a service that runs already: after a change of its configuration, use `service.restart`.
+
+With systemd only, `daemon_reload` has it read the units again, if the file of this one changed, before anything else; use it after writing a unit. masked stops anything from starting the service, also one that does not exist yet, which keeps a package from starting it as it is installed.
+
+In a simulation, a service that does not exist is only a warning: an earlier step of the course may bring it.
 
 .Arguments
 [cols="1,3"]
@@ -1638,11 +2004,20 @@ whether it starts at boot
 whether systemd refuses to start it
 |===
 
+*Fails:* With precondition when there is no such service, or when `daemon_reload` is asked of a host without systemd. With unsupported when masked is. With `invalid_argument` when a masked service should start. With error when it does not start or stop; "journalctl -u NAME" on the host says why.
+
+[source,python]
+----
+service.service(h, name = "shop", state = "started", enabled = True, daemon_reload = True, _become = True)
+----
+
 === system.hostname
 
-Set the name of the host.
+Sets the name of the host, now and for the next boot.
 
 _target, ensures._
+
+It changes the running system and the file that the next boot reads, also when only one of them differs. It does not touch /etc/hosts: `file.line` can. It needs root to change anything.
 
 .Arguments
 [cols="1,3"]
@@ -1654,11 +2029,20 @@ _target, ensures._
 the name to give the host
 |===
 
+*Fails:* With `invalid_argument` for what is not a host name, and with permission without root.
+
+[source,python]
+----
+system.hostname(h, name = "db1", _become = True)
+----
+
 === system.reboot
 
-Restart the host and wait until it is back.
+Restarts the host and waits until it is back.
 
 _target, acts, needs `_become`, timeout 1h0m0s._
+
+It waits for a new boot, and not only for an answer, as a host that is going down still answers for a while. It returns as soon as sidera can log in; the services may still be starting, so wait for those with `wait_for`. It acts each time, needs `_become`, and does not run in a simulation. With serial, the hosts of a cluster restart one after the other.
 
 .Arguments
 [cols="1,3"]
@@ -1680,11 +2064,21 @@ how long the host may take to come back (default "10m0s")
 how long it took
 |===
 
+*Fails:* With timeout when the host is not back within timeout. With `missing_tool` when it has no command to restart.
+
+[source,python]
+----
+system.reboot(h, timeout = "5m", _become = True)
+wait_for(h, port = 5432, timeout = "2m")
+----
+
 === user.group
 
-Make, change or remove a local group.
+Makes sure that a local group exists as described, or does not exist.
 
 _target, ensures._
+
+Without gid the host chooses the number of a new group, and that of an existing one stays. The members of a group belong to `user.user`. Changing the number does not change the files that have the old one. It needs root to change anything.
 
 .Arguments
 [cols="1,3"]
@@ -1718,11 +2112,24 @@ make a system group
 -1 for a group that does not exist
 |===
 
+*Fails:* With permission without root, and with `missing_tool` when the host lacks the command for the change (on Alpine, the number of a group that exists needs the package shadow). With error when the host refuses, as for a group that is the primary one of a user.
+
+[source,python]
+----
+user.group(h, name = "shop", system = True, _become = True)
+----
+
 === user.user
 
-Make, change or remove a local user.
+Makes sure that a local user exists as described, or does not exist.
 
 _target, ensures._
+
+What is not given stays as it is; for a new user, the host chooses it. The groups must exist: `user.group` makes them. With groups, the user is in those and in no others, unless append is set; without groups, the memberships are not touched. The home directory is made for a new user only, and stays when the user is removed, unless `remove_home` is set.
+
+`password_hash` is what /etc/shadow holds, never the password itself. It goes to the host on standard input, where no other account can see it, and never appears in the diff. "*" or "!" lets nobody in with a password.
+
+It needs root to change anything. On Alpine, changing a user that exists needs the package shadow.
 
 .Arguments
 [cols="1,3"]
@@ -1799,3 +2206,10 @@ the number of its primary group
 | `string` +
 its home directory
 |===
+
+*Fails:* With `invalid_argument` for a name or a value that /etc/passwd cannot hold. With permission without root, with precondition when a group does not exist, and with `missing_tool` when the host lacks the command for the change. Everything is checked before the first change, but a command that fails leaves the changes before it.
+
+[source,python]
+----
+user.user(h, name = "shop", system = True, shell = "/usr/sbin/nologin", home = "/srv/shop", create_home = False, _become = True)
+----

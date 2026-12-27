@@ -1,6 +1,6 @@
 == Plugins
 
-The built-in operations (`cmd`, `file`, `pkg`, `service`, `user`, `template`, `http`, `facts`, `local` and others; `sidera operation list` names them all) come with sidera. Others come from plugins: programs of their own, released on their own and signed with keys of their own. A plugin never holds credentials or opens connections: sidera runs its scripts on the hosts for it. The first plugin is https://github.com/dihedron/sidera-lxd-plugin[sidera-lxd-plugin], which manages LXD and can also be a source of the fleet.
+The built-in operations (`cmd`, `file`, `pkg`, `service`, `user`, `http`, `facts`, `local` and others; `sidera operation list` names them all) come with sidera. Others come from plugins: programs of their own, released on their own and signed with keys of their own. A plugin never holds credentials or opens connections: sidera runs its scripts on the hosts for it. The first plugin is https://github.com/dihedron/sidera-lxd-plugin[sidera-lxd-plugin], which manages LXD and can also be a source of the fleet.
 
 === Installing a plugin
 

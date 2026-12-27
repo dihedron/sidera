@@ -80,8 +80,8 @@ func builtinFail(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, k
 	return nil, &failError{msg: msg}
 }
 
-// builtinAssert is assert(cond, msg): it fails as fail does when cond is
-// false. In a test file the module assert takes its place.
+// builtinAssert is assert_(cond, msg): it fails as fail does when cond is
+// false. The name leaves assert to the module of the test files.
 func builtinAssert(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var (
 		cond starlark.Value

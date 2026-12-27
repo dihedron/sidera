@@ -1,2 +1,4 @@
 # They run on the hosts, where sh refuses CRLF.
 *.sh text eol=lf
+# They are part of the binary, where they are looked up by whole lines.
+internal/std/docs/*.md text eol=lf

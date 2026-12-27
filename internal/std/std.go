@@ -46,6 +46,23 @@ func text(names ...string) string {
 	return b.String()
 }
 
+//go:embed docs/*.md
+var docs embed.FS
+
+// doc is the documentation of an operation: what follows its heading,
+// "# namespace.name", in the file of its namespace in docs/. It is in the
+// format of the docstrings of a module (.specs/sidera-language-server.md §2).
+func doc(op string) string {
+	ns, _, _ := strings.Cut(op, ".")
+	b, err := docs.ReadFile("docs/" + ns + ".md")
+	_, after, ok := strings.Cut("\n"+string(b), "\n# "+op+"\n")
+	if err != nil || !ok {
+		panic("no documentation of " + op) // a constant name: caught by the first test
+	}
+	d, _, _ := strings.Cut(after, "\n# ")
+	return strings.TrimSpace(d)
+}
+
 // Plugin returns the std plugin.
 func Plugin(e Env) *sdk.Plugin {
 	return &sdk.Plugin{

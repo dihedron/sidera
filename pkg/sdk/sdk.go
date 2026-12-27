@@ -127,6 +127,10 @@ const (
 
 // TargetOp is an operation on a host.
 type TargetOp[In, Out any] struct {
+	// Doc is for who writes a course: a sentence that stands alone, then, after
+	// an empty line, paragraphs and the sections "Fails:" and "Example:", whose
+	// lines are indented by two spaces. The first sentence is enough for an
+	// operation that needs no more.
 	Name, Doc string
 	Effect    Effect
 	// Claimed says that it runs a script of the course, so that its Effect is
