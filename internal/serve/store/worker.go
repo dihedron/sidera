@@ -71,11 +71,14 @@ func (w *Worker) Recover(ctx context.Context, account string) (int64, error) {
 // Job is a run for a worker to start, with what it needs to.
 type Job struct {
 	Run
-	Course    Voyage
-	Directory string // of the project
-	Fleet     Fleet
-	Hosts     []byte // the fleet of the database, as JSON
-	FleetDir  string // the directory of the project that has the fleet's source
+	Course Voyage
+	Fleet  Fleet
+	Hosts  []byte // the fleet of the database, as JSON
+	// Directory is that of the project, and FleetDir that of the project that
+	// has the fleet's source. Of one from Git, the worker makes them from URL
+	// and FleetURL, at the commits of the run.
+	Directory, FleetDir string
+	URL, FleetURL       string
 }
 
 // Take gives the worker the oldest run that waits, or nil. The rights of who
@@ -137,10 +140,10 @@ func (s *Store) prepare(ctx context.Context, account string, j *Job) (err error)
 	if err := s.Allowed(ctx, account, Actor{ID: j.AskedBy, Name: j.AskedName}, Operate, j.Course.object()); err != nil {
 		return err
 	}
-	if err := s.pool.QueryRow(ctx, `SELECT p.directory, f.id, f.name, f.project_id, f.source, coalesce(q.directory, '') FROM projects p
+	if err := s.pool.QueryRow(ctx, `SELECT p.directory, p.url, f.id, f.name, f.project_id, f.source, coalesce(q.directory, ''), coalesce(q.url, '') FROM projects p
 		JOIN fleets f ON f.account = p.account AND f.id = $3 LEFT JOIN projects q ON q.account = f.account AND q.id = f.project_id
 		WHERE p.account = $1 AND p.id = $2`, account, j.Course.Project, j.Course.Fleet).
-		Scan(&j.Directory, &j.Fleet.ID, &j.Fleet.Name, &j.Fleet.Project, &j.Fleet.Source, &j.FleetDir); err != nil {
+		Scan(&j.Directory, &j.URL, &j.Fleet.ID, &j.Fleet.Name, &j.Fleet.Project, &j.Fleet.Source, &j.FleetDir, &j.FleetURL); err != nil {
 		return known(err)
 	}
 	if j.Fleet.Project == nil {

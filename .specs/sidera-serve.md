@@ -66,11 +66,11 @@ The command line has what this takes (`sidera-library.md`):
 
 - An administrator registers a project once: the URL of its repository and a branch. The worker fetches the branch, with the Git credentials of its machine, as modules are fetched (`sidera-git-modules.md`), and checks it out at a full commit. The database never holds those credentials.
 - The worker looks for new commits every five minutes, unless set otherwise, and when somebody presses "check now". Webhooks may come later: they need a server that the Git host can reach.
-- A new commit is a **proposal**: the page shows what changed since the approved one and the result of `course preflight`. Somebody with the right approves it, and voyages use it from then on. A setting asks that this be another person than the author of the commit. To go back is to approve an older commit.
+- A new commit is a **proposal**: the page shows what changed since the approved one and whether the courses of its voyages load, as `course preflight` checks them. That runs no plugin and nothing on a host. Somebody with the right approves it, and voyages use it from then on. It is refused if another commit has been approved since they opened the page. To go back is to approve an older commit again. That the approver be another person than the author waits for B-46: a commit names its author by e-mail address, local users have none, and an author can write any.
 - Approval is on unless an administrator turns it off for a project whose changes are reviewed elsewhere, such as in GitHub or GitLab. The newest commit of the branch is then approved as it is found, and the audit log says so.
-- A run uses the full hash of the approved commit and records it, so a branch that is rewritten changes nothing.
+- A run uses the full hash of the commit that was approved when somebody asked for it, and records it, so a branch that is rewritten changes nothing; resumed, it uses the same. A simulation can be applied while its commit is the approved one.
 - A fleet has one home. One from Git is a file of a project, follows its commits and is read-only in the browser. One made in the browser lives in the database. To change the home of a fleet is to make a new one.
-- Only plugins that an administrator allowed, by name, version and hash, start. A `sidera.lock` that names another is refused.
+- Only plugins that an administrator allowed, by name, version and hash, start. A `sidera.lock` that names another is refused. This comes with step 3; until then, those start that somebody installed on the machine of the worker.
 
 ### 4.4 The browser
 
@@ -165,6 +165,7 @@ It refuses an address that is not loopback. To go to production is to write the 
 | A secret reaches the database or a page | Redaction in the child, before an event leaves it; secret parameters are references | A secret that a host prints in a form the redactor does not know |
 | A parameter of a voyage widens what it does | Types and limits of `PARAMS`; a voyage can fix a value, which then cannot be given | A course that builds commands from free text |
 | A Git repository is moved or rewritten | Commits by full hash; an approved one never changes | |
+| A commit is made to look harmless | The page shows all the changes with their control characters visible, without the attributes of Git that hide a file, and says so when there are too many to show. Before the approval its modules are loaded, which cannot run anything | The worker fetches the modules that an unapproved commit names, from the address that it names. The author's name proves nothing |
 | Two workers do one run | An advisory lock for the run, then the leases on the hosts | |
 | A flood of events or of requests fills the database | Limits for each run and each user; events expire | |
 
@@ -182,7 +183,7 @@ It refuses an address that is not loopback. To go to production is to write the 
 Each is a release of its own that can be used:
 
 1. The library (`sidera-library.md`), then `course show` and fleets as data. Useful for the command line too.
-2. Development mode: projects, fleets, voyages, simulate and apply, live events, local users, all five roles, the audit log. Done for projects that are directories; projects from Git, with approval, are left.
+2. Development mode: projects, fleets, voyages, simulate and apply, live events, local users, all five roles, the audit log, projects from Git with approval. Done.
 3. Production: the two roles apart, several workers, resuming after a crash, TLS, packages with systemd units.
 4. B-46: OpenID Connect, then LDAP, then SAML.
 5. Tokens for programs; then, if wanted, runs at a given time and several accounts.

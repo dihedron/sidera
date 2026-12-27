@@ -33,31 +33,50 @@ const (
 
 // Run is a run that somebody asked for.
 type Run struct {
-	ID        int64
-	VoyageID  *int64 // nil when the voyage is gone
-	Voyage    string
-	Mode      string
-	Params    map[string]string
-	State     string
-	Message   string
-	AskedBy   int64
-	AskedName string
-	AskedAt   time.Time
-	Cancel    bool
-	Resume    bool
-	Rerun     bool
-	RunID     string
-	Part      int
-	StartedAt *time.Time
-	EndedAt   *time.Time
-	Changed   int
+	ID       int64
+	VoyageID *int64 // nil when the voyage is gone
+	Voyage   string
+	Mode     string
+	Params   map[string]string
+	// Commit is that of the project, and FleetCommit that of the fleet's;
+	// if it is a directory, or if the fleet is in the database.
+	Commit, FleetCommit string
+	State               string
+	Message             string
+	AskedBy             int64
+	AskedName           string
+	AskedAt             time.Time
+	Cancel              bool
+	Resume              bool
+	Rerun               bool
+	RunID               string
+	Part                int
+	StartedAt           *time.Time
+	EndedAt             *time.Time
+	Changed             int
 }
 
-const runColumns = `id, voyage_id, voyage, mode, params, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed`
+const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed`
 
 // Ask asks for a run of a voyage. params are the values for this run: not
 // those that the voyage has.
 func (s *Store) Ask(ctx context.Context, account string, by Actor, voyageID int64, mode string, params map[string]string) (id int64, err error) {
+	return s.ask(ctx, account, by, voyageID, mode, params, nil)
+}
+
+// ErrMoved is returned when another commit has been approved meanwhile.
+var ErrMoved = errors.New("another commit has been approved since")
+
+// AskAgain asks to apply what a simulation did, with the same commits, or
+// gives ErrMoved.
+func (s *Store) AskAgain(ctx context.Context, account string, by Actor, simulation *Run, params map[string]string) (id int64, err error) {
+	if simulation.VoyageID == nil || simulation.Mode != Simulate || simulation.State != Succeeded {
+		return 0, ErrState
+	}
+	return s.ask(ctx, account, by, *simulation.VoyageID, Apply, params, simulation)
+}
+
+func (s *Store) ask(ctx context.Context, account string, by Actor, voyageID int64, mode string, params map[string]string, as *Run) (id int64, err error) {
 	if mode != Apply && mode != Simulate {
 		return 0, fmt.Errorf("unknown mode %q", mode)
 	}
@@ -79,8 +98,22 @@ func (s *Store) Ask(ctx context.Context, account string, by Actor, voyageID int6
 		return 0, err
 	}
 	err = s.change(ctx, account, by, Operate, v.object(), mode, "voyage "+v.Name, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `INSERT INTO runs (account, voyage_id, voyage, mode, params, asked_by, asked_name) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-			account, v.ID, v.Name, mode, all, by.ID, by.Name).Scan(&id)
+		// the commits of now: one that is approved before the run starts is not its
+		var commit, fleetCommit string
+		var none bool
+		if err := tx.QueryRow(ctx, `SELECT p.approved, coalesce(q.approved, ''), p.url <> '' AND p.approved = '' OR coalesce(q.url <> '' AND q.approved = '', false)
+			FROM projects p JOIN fleets f ON f.account = p.account AND f.id = $3 LEFT JOIN projects q ON q.account = f.account AND q.id = f.project_id
+			WHERE p.account = $1 AND p.id = $2`, account, v.Project, v.Fleet).Scan(&commit, &fleetCommit, &none); err != nil {
+			return err
+		}
+		if none {
+			return errNoCommit
+		}
+		if as != nil && (as.Commit != commit || as.FleetCommit != fleetCommit) {
+			return fmt.Errorf("%w the simulation: simulate it again", ErrMoved)
+		}
+		return tx.QueryRow(ctx, `INSERT INTO runs (account, voyage_id, voyage, mode, params, asked_by, asked_name, commit, fleet_commit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			account, v.ID, v.Name, mode, all, by.ID, by.Name, commit, fleetCommit).Scan(&id)
 	})
 	return id, err
 }

@@ -30,7 +30,7 @@ The first start also makes `~/.local/state/sidera/serve.key` (or under `XDG_STAT
 | Word | What it is
 
 | Project
-| A directory with courses and its `sidera.yaml`, on the machine of the server. Its files run as they are.
+| A branch of a Git repository with courses and its `sidera.yaml` (<<Projects from Git>>), or a directory with them on the machine of the server, whose files run as they are.
 
 | Fleet
 | Hosts and groups that are edited in the pages, or a fleet file or plugin of a project.
@@ -43,6 +43,21 @@ The first start also makes `~/.local/state/sidera/serve.key` (or under `XDG_STAT
 |===
 
 A secret is given as a reference, such as `vault:kv/db#password`, never as its value: the server refuses a parameter with a name like `db_password` that holds plain text.
+
+=== Projects from Git
+
+An administrator gives the URL of the repository, `https://` or SSH, and a branch. The server reads the repository with the `git` and the Git credentials of its machine, and never writes to it. A URL with a password in it is refused: a credential helper of Git can hold the password.
+
+The server looks at the branch every five minutes, and when somebody presses *Look for new commits now*. Nothing uses a new commit yet. The page of the project shows what changed since the approved commit, and whether the courses of the voyages load; to find that out runs nothing on a host and starts no plugin. Somebody with the role of approver reads it and approves the commit, and new runs use it from then on.
+
+* A run uses the commit that was approved when it was asked for, also when it is resumed later. Its page shows the commit.
+* A simulation can be applied from its page as long as the same commit is approved. After that, simulate again.
+* To go back, approve an earlier commit again.
+* A fleet file of the project follows the approved commit too.
+
+An administrator can turn the approval off for a project whose changes are reviewed elsewhere. Whoever can push to the branch then runs code on the machine of the server and on the hosts.
+
+The name of the author is what the commit says, and anybody can write any name there. A repository with symbolic links or submodules is refused. The files are kept in `~/.local/state/sidera/serve` (or under `XDG_STATE_HOME`). Those of a commit that no run needs any more are removed; those of a project that is removed stay.
 
 === Runs
 
@@ -70,7 +85,7 @@ Nothing is allowed unless granted. A role is granted to a user or a group, on a 
 | Change the hosts and groups of a fleet
 
 | Approver
-| Nothing yet: approve the commits of projects from Git, which are to come
+| Approve the commits of a project from Git, and have the server look for new ones
 
 | Administrator
 | All of it, and grant roles

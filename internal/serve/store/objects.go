@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -30,10 +31,24 @@ func inUse(tag pgconn.CommandTag, err error) error {
 	return one(tag, err)
 }
 
-// Project is a directory with courses.
+// Project is a directory with courses, or a branch of a Git repository.
 type Project struct {
 	ID              int64
 	Name, Directory string
+	URL, Branch     string
+	Approval        bool       // a new commit waits for somebody to approve it
+	Approved        string     // the commit that runs use, or ""
+	AskedAt         time.Time  // to look for commits
+	HeardAt         *time.Time // the AskedAt that a worker did it for
+	LookedAt        *time.Time
+	Error           string // why a worker could not look for commits
+}
+
+const projectColumns = `id, name, directory, url, branch, approval, approved, asked_at, heard_at, looked_at, error`
+
+// Waits tells whether a worker has yet to look for commits.
+func (p Project) Waits() bool {
+	return p.URL != "" && (p.HeardAt == nil || p.HeardAt.Before(p.AskedAt))
 }
 
 func (p Project) object() Object { return Object{Kind: OfProject, ID: p.ID} }
@@ -70,7 +85,7 @@ func (s *Store) remove(ctx context.Context, account string, by Actor, on, o Obje
 
 // Projects lists the projects that the actor may see.
 func (s *Store) Projects(ctx context.Context, account string, by Actor) ([]Project, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, name, directory FROM projects WHERE account = $1 ORDER BY name`, account)
+	rows, err := s.pool.Query(ctx, `SELECT `+projectColumns+` FROM projects WHERE account = $1 ORDER BY name`, account)
 	return visible(ctx, s, account, by, rows, err, Project.object)
 }
 

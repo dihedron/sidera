@@ -76,15 +76,17 @@ func (s *Store) Course(ctx context.Context, account string, by Actor, voyage int
 type Question struct {
 	Project                int64
 	Directory, File, Entry string
-	asked                  time.Time
+	// URL is of a project from Git, whose Commit the worker makes Directory of.
+	URL, Commit string
+	asked       time.Time
 }
 
 // Question is the oldest course that somebody asks about, or nil. Two workers
 // may get the same one, which does no harm.
 func (w *Worker) Question(ctx context.Context, account string) (*Question, error) {
 	var q Question
-	err := w.s.pool.QueryRow(ctx, `SELECT c.project_id, p.directory, c.file, c.entry, c.asked_at FROM courses c JOIN projects p ON p.account = c.account AND p.id = c.project_id
-		WHERE c.account = $1 AND (c.told_at IS NULL OR c.told_at < c.asked_at) ORDER BY c.asked_at LIMIT 1`, account).Scan(&q.Project, &q.Directory, &q.File, &q.Entry, &q.asked)
+	err := w.s.pool.QueryRow(ctx, `SELECT c.project_id, p.directory, p.url, p.approved, c.file, c.entry, c.asked_at FROM courses c JOIN projects p ON p.account = c.account AND p.id = c.project_id
+		WHERE c.account = $1 AND (c.told_at IS NULL OR c.told_at < c.asked_at) ORDER BY c.asked_at LIMIT 1`, account).Scan(&q.Project, &q.Directory, &q.URL, &q.Commit, &q.File, &q.Entry, &q.asked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

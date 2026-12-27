@@ -124,6 +124,12 @@ func TestBrowser(t *testing.T) {
 	shot("resumed")
 	step("an error in the page", chromedp.Navigate(w.url+"/projects"), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "x"), chromedp.SendKeys(chromedp.CSS(`input[name=directory]`), "relative"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`#errors .alert`)))
 	shot("projects")
+	first := w.commit("first")
+	step("a project from Git", chromedp.Navigate(w.url+"/projects"), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "gitted"), chromedp.SendKeys(chromedp.CSS(`input[name=url]`), address+kb.Enter),
+		has("nothing: no commit is approved yet"), chromedp.WaitVisible(chromedp.CSS(`form[action$="/approve"] button`)), has("+def main(ctx):"))
+	shot("proposal")
+	step("approve", chromedp.Click(chromedp.CSS(`form[action$="/approve"] button`)), has("runs use it"), has(first))
+	shot("approved")
 	step("people", chromedp.Navigate(w.url+"/people"), has("everything"))
 	shot("people")
 	step("dark", chromedp.Click(chromedp.CSS(`.user-menu summary`)), chromedp.Click(chromedp.CSS(`[data-theme-choice=dark]`)), chromedp.Navigate(w.url+"/audit"), chromedp.WaitVisible(chromedp.CSS(`html[data-theme=dark]`)))

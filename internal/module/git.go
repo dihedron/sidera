@@ -122,14 +122,29 @@ func (f *Git) Fetch(ctx context.Context, repo, commit, dest string) error {
 	if err := f.run(ctx, tmp, io.Discard, "fetch", "-q", "--depth", "1", "--no-tags", u, commit); err != nil {
 		return wrap(err)
 	}
+	if err := f.Export(ctx, tmp, commit, dest); err != nil {
+		return fmt.Errorf("%s: %w", repo, err)
+	}
+	return nil
+}
+
+// Export writes the files of commit, which the bare repository dir has, into
+// dest, an empty directory: through git archive and Unpack's checks.
+func (f *Git) Export(ctx context.Context, dir, commit, dest string) error {
+	if !commitPattern.MatchString(commit) {
+		return fmt.Errorf("invalid commit %q", commit)
+	}
+	ctx, cancel := context.WithTimeout(ctx, f.timeout())
+	defer cancel()
+	wrap := func(err error) error { return fmt.Errorf("commit %s: %w", commit[:12], err) }
 	var tree bytes.Buffer
-	if err := f.run(ctx, tmp, &tree, "ls-tree", "-r", "-z", commit); err != nil {
+	if err := f.run(ctx, dir, &tree, "ls-tree", "-r", "-z", commit); err != nil {
 		return wrap(err)
 	}
 	for e := range strings.SplitSeq(strings.TrimSuffix(tree.String(), "\x00"), "\x00") {
 		if mode, _, _ := strings.Cut(e, " "); mode == "120000" || mode == "160000" {
 			_, name, _ := strings.Cut(e, "\t")
-			return wrap(fmt.Errorf("%q is a symbolic link or a submodule, which modules may not hold", name))
+			return wrap(fmt.Errorf("%q is a symbolic link or a submodule, which sidera does not follow", name))
 		}
 	}
 	pr, pw := io.Pipe()
@@ -139,7 +154,7 @@ func (f *Git) Fetch(ctx context.Context, repo, commit, dest string) error {
 		_, _ = io.Copy(io.Discard, pr)
 		done <- err
 	}()
-	err = f.run(ctx, tmp, pw, "archive", "--format=tar", commit)
+	err := f.run(ctx, dir, pw, "archive", "--format=tar", commit)
 	_ = pw.CloseWithError(err)
 	if uerr := <-done; uerr != nil {
 		return wrap(uerr)

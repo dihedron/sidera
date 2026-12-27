@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dihedron/sidera/internal/module"
 	"github.com/dihedron/sidera/internal/serve/store"
 )
 
@@ -30,8 +31,11 @@ type Options struct {
 	// State is the database that records runs, so that they can be resumed.
 	State, Password string
 	Key             []byte
-	Log             *slog.Logger
-	Stderr          io.Writer // of the children
+	// Dir has the files of the projects from Git.
+	Dir    string
+	Log    *slog.Logger
+	Stderr io.Writer   // of the children
+	Git    *module.Git // nil for the git of this machine
 }
 
 const (
@@ -71,6 +75,7 @@ func (o Options) serve(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	runs.Go(func() { o.answer(ctx, w) })
+	runs.Go(func() { o.look(ctx, w) })
 	slots := make(chan struct{}, o.AtOnce)
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
@@ -131,7 +136,11 @@ func (o Options) follow(ctx context.Context, w *store.Worker, j *store.Job) {
 	lines, err := o.child(run, j)
 	if err != nil {
 		if ctx.Err() == nil {
-			o.end(ctx, w, j, &end{State: store.Failed, Message: "the run did not start: " + err.Error()}, nil, log)
+			e := &end{State: store.Failed, Message: "the run did not start: " + err.Error()}
+			if j.Resume && j.Mode == store.Apply {
+				e.State = store.Interrupted // it can still be resumed
+			}
+			o.end(ctx, w, j, e, nil, log)
 		}
 		return
 	}
@@ -240,6 +249,9 @@ func (o Options) hosts(j *store.Job) string { return filepath.Join(o.dir(j), j.R
 // child starts a process for a run. The channel gives what it writes, always
 // with an end; it stops when ctx ends.
 func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
+	if err := o.checkouts(ctx, j); err != nil {
+		return nil, err
+	}
 	s := &spec{Job: j, Dir: o.dir(j), State: o.State, Password: o.Password, Key: o.Key}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return nil, err
@@ -335,6 +347,15 @@ func (o Options) answer(ctx context.Context, w *store.Worker) {
 }
 
 func (o Options) describe(ctx context.Context, q *store.Question) (course json.RawMessage, text string) {
+	if q.URL != "" {
+		if q.Commit == "" {
+			return nil, "No commit of the project is approved yet."
+		}
+		var err error
+		if q.Directory, err = o.checkout(ctx, q.Project, q.URL, q.Commit); err != nil {
+			return nil, err.Error()
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, grace)
 	defer cancel()
 	lines, err := o.start(ctx, &spec{Question: q}, func(why error) *end {

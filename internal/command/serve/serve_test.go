@@ -63,28 +63,37 @@ func TestNoStart(t *testing.T) {
 	}
 }
 
-func TestKey(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", dir)
-	a, err := key()
+func state(t *testing.T) string {
+	t.Helper()
+	dir, err := stateDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, err := key(); err != nil || !bytes.Equal(a, b) {
+	return dir
+}
+
+func TestKey(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", dir)
+	a, err := key(state(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := key(state(t)); err != nil || !bytes.Equal(a, b) {
 		t.Errorf("the second start: %v", err)
 	}
 	file := filepath.Join(dir, "sidera", "serve.key")
 	if err := os.WriteFile(file, []byte("short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := key(); err == nil {
+	if _, err := key(state(t)); err == nil {
 		t.Error("a key that is none")
 	}
 	// a relative path is as none
 	t.Setenv("XDG_STATE_HOME", "state")
 	t.Setenv("HOME", dir)
 	t.Setenv("USERPROFILE", dir)
-	if _, err := key(); err != nil {
+	if _, err := key(state(t)); err != nil {
 		t.Error(err)
 	}
 	if runtime.GOOS == "windows" {
@@ -94,7 +103,7 @@ func TestKey(t *testing.T) {
 	if err := os.Chmod(file, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := key(); err == nil || !strings.Contains(err.Error(), "others can read it") {
+	if _, err := key(state(t)); err == nil || !strings.Contains(err.Error(), "others can read it") {
 		t.Errorf("a key that others can read: %v", err)
 	}
 }
