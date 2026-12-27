@@ -49,7 +49,8 @@ func templateRender(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tup
 		if err != nil {
 			return nil, fmt.Errorf("%s: src %q: %w", b.Name(), s, err)
 		}
-		name, text = s, string(file)
+		// git on Windows may check it out with CRLF; hosts want LF, as scripts have
+		name, text = s, strings.ReplaceAll(string(file), "\r\n", "\n")
 	}
 	data := map[string]any{}
 	for _, kv := range kwargs {

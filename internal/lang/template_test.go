@@ -72,6 +72,11 @@ func TestTemplateFile(t *testing.T) {
 	if got, _ := starlark.AsString(v); got != appConf {
 		t.Errorf("%q", got)
 	}
+	crlf := files(`template.render(src = "crlf", x = 1)`)
+	crlf["crlf"] = "a {{ .x }}\r\nb\r\n"
+	if v, _ = mustRun(t, runCase{files: crlf}); v.String() != `"a 1\nb\n"` {
+		t.Errorf("CRLF: %s", v)
+	}
 	// with the text, src is a name like any other
 	v, _ = mustRun(t, runCase{files: files(`template.render("{{ .src }}", src = "x")`)})
 	if v.String() != `"x"` {

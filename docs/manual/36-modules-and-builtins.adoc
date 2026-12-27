@@ -177,7 +177,7 @@ at_least("8.9p1", "8.7")                                   # True
 | Go's `text/template`, with the data given and nothing else, and the functions of <<templates>>. With a secret among the data, the result is a secret, to give to an argument such as `secret_data`.
 
 | `template.render(src = "file", **data)`
-| The same, with the text in a file of the project or, in a module from Git, of the module.
+| The same, with the text in a file of the project or, in a module from Git, of the module. CRLF line endings become LF, as for scripts.
 
 | `secret("env:NAME")`
 | A secret, from its reference (<<Secrets>>).

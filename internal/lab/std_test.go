@@ -490,7 +490,7 @@ func raceBSD(t *testing.T, f *fixture, target sdktest.Target, in func(string) st
 		}
 		in("pkill race; rm -rf " + theirs + " " + links + " || true")
 	}
-	in("rm -rf /victim /races /race")
+	in("rm -rf /victim /race; rm -rf /races || true")
 }
 
 // unchanged asks BusyBox for what it cannot do: the operation says so before
