@@ -97,6 +97,21 @@ Every selection is narrowed by `--limit`. A selection is a `HostSet`: ordered, w
 
 A `Host` has `name`, `address`, `port`, `user`, `become`, `groups`, `vars` (frozen), `jump`, `transport`, and `runtime`, which is `True` for a host the course made.
 
+`h.as_user("root")` is the same host, whose operations run as that user unless a call says otherwise with `_become`; a `HostSet` has it too. It saves `_become = True` on every call:
+
+[source,python]
+----
+def harden(h):
+    file.attrs(h, path = "/etc/shadow", mode = "0600")
+    service.service(h, name = "auditd", state = "started")
+    cmd.query(h, script = "id", _become = False)   # the login user
+
+def main(ctx):
+    parallel(ctx.fleet.all().as_user("root"), harden)
+----
+
+The user is in the value that the course passes on, so a module that gets such a host runs as that user. Both values are one host for selections, results per host, locks and `--limit`, and are equal only if their user is the same. When two sets with different users are combined, the hosts of the left one keep theirs.
+
 === Hosts made at run time
 
 A course that makes a machine makes its host too, with `host()`, which takes the arguments of the fleet's `host()` (<<The fleet>>); `+hostset([...])+` makes a set of them. Such a host is not added to `ctx.fleet`: the course combines sets itself, `web | hostset([new])`.

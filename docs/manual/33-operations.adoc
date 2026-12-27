@@ -26,7 +26,7 @@ Options with a leading underscore are the engine's, the same for every operation
 | Option | Effect
 
 | `_become`
-| `True` runs the operation as root, a string as that user, through the host's `become` (<<SSH and leases>>).
+| `True` runs the operation as root, a string as that user, through the host's `become` (<<SSH and leases>>). `False` runs it as the login user on a host of `h.as_user(...)`.
 
 | `_timeout`
 | The operation's deadline, such as `"30s"`, instead of `--op-timeout`.

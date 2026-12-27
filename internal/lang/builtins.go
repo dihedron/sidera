@@ -887,7 +887,9 @@ func builtinHostSet(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple
 			return nil, fmt.Errorf("%s: [%d]: want a host, got %s", b.Name(), i, v.Type())
 		}
 		hs = append(hs, h.h)
-		byHost[h.h] = h
+		if byHost[h.h] == nil {
+			byHost[h.h] = h
+		}
 	}
 	set := fleet.NewHostSet(hs...)
 	out := &HostSet{set: set}

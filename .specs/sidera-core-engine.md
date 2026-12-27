@@ -329,7 +329,7 @@ r = pkg.package(h, name = "nginx", version = ctx.params.nginx_version, state = "
 ```
 
 - The host (for `target` operations) is the only positional argument; everything else is keyword-only.
-- Engine-level options use a leading underscore and are the same for every operation: `_timeout`, `_become` (bool or user name), `_name` (label shown in output), `_check` (force check mode for this call).
+- Engine-level options use a leading underscore and are the same for every operation: `_timeout`, `_become` (bool or user name; without it, the user of `h.as_user(name)`, if the host was given so), `_name` (label shown in output), `_check` (force check mode for this call).
 - A call blocks the calling Starlark thread until the result is in. Concurrency comes from running *callers* concurrently (section 7), not from asynchronous operations.
 - On failure the call raises, aborting the current task. Wrap it in `attempt()` to receive an `Outcome` instead.
 

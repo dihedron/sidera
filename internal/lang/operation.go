@@ -42,6 +42,7 @@ type OpError = sched.OpError
 type options struct {
 	timeout time.Duration
 	become  string
+	became  bool // _become was given
 	name    string
 	apply   bool // _check = False was given: never in a simulation
 }
@@ -82,7 +83,7 @@ func (o *Operation) split(kwargs []starlark.Tuple) (options, map[string]starlark
 				if !bool(x) && o.Desc.GetRequiresBecome() {
 					return opt, nil, fmt.Errorf("%s: the operation needs _become", o.Name())
 				}
-				opt.become = ""
+				opt.became, opt.become = true, ""
 				if x {
 					opt.become = "root"
 				}
@@ -90,7 +91,7 @@ func (o *Operation) split(kwargs []starlark.Tuple) (options, map[string]starlark
 				if !userName.MatchString(string(x)) {
 					return opt, nil, wrong("a user name")
 				}
-				opt.become = string(x)
+				opt.became, opt.become = true, string(x)
 			default:
 				return opt, nil, wrong("True, False or a user name")
 			}
@@ -157,6 +158,9 @@ func (o *Operation) call(thr *starlark.Thread, _ *starlark.Builtin, args starlar
 		return nil, fmt.Errorf("%s: want %s, got %s", o.Name(), want, args[0].Type())
 	case ep != nil && (ep.op.Plugin != o.Plugin || ep.op.Desc.GetNamespace() != o.Desc.GetNamespace()):
 		return nil, fmt.Errorf("%s: the endpoint was made by %s", o.Name(), ep.op.Name())
+	}
+	if host != nil && host.as != "" && !opt.became {
+		opt.become = host.as
 	}
 	if err := r.moduleFiles(thr, o, given); err != nil {
 		return nil, err
