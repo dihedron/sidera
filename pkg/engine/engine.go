@@ -26,6 +26,7 @@ import (
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/project"
+	"github.com/dihedron/sidera/internal/state"
 	"github.com/dihedron/sidera/pkg/semver"
 )
 
@@ -38,6 +39,10 @@ type Options struct {
 	// State is the PostgreSQL database that records runs, in place of
 	// state.url of sidera.yaml; "none" for no database.
 	State string
+	// StateKey, 32 bytes, seals what the database holds. With it, State,
+	// StatePassword and StateKey stand in for all of state in sidera.yaml.
+	StateKey      []byte
+	StatePassword string
 }
 
 // Project is a directory with courses, and with sidera.yaml and sidera.lock.
@@ -210,6 +215,24 @@ func (e *Error) Unwrap() error { return e.Err }
 // InFlightError is why a run is not resumed: these operations were cut short,
 // and are not safe to repeat. Resume.RerunInFlight repeats them.
 type InFlightError = dbos.InFlightError
+
+// The other reasons for which Resume refuses a run.
+var (
+	ErrBusy       = dbos.ErrBusy       // another process works on it
+	ErrUnknownRun = dbos.ErrUnknownRun // the database does not have it: nothing of it was done
+	ErrRunEnded   = dbos.ErrRunEnded
+)
+
+// database is where the runs are recorded, or state.ErrNone.
+func (p *Project) database(ctx context.Context, cfg *config.Config) (dbos.Config, error) {
+	if p.o.StateKey == nil {
+		return (state.Option{State: p.o.State}).Resolve(ctx, p.root, cfg, true)
+	}
+	if p.o.State == "" {
+		return dbos.Config{}, errors.New("a StateKey without State, the database that it is for")
+	}
+	return dbos.Config{URL: p.o.State, Password: p.o.StatePassword, Key: p.o.StateKey}, nil
+}
 
 // usage gives err its kind; nil stays nil.
 func usage(err error) error {

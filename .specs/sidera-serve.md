@@ -51,11 +51,11 @@ browser ──HTTPS──> web ──> PostgreSQL <── worker ──> child: 
 
 ### 4.2 A run is a child process
 
-The worker starts its own binary for each run, as the command line would: the same code path, the same exit statuses, events as JSON on the standard output. So a run that uses up its memory, or a plugin that hangs, ends alone; a course runs with the rights of the worker and not of the web process; and to cancel is to send SIGTERM, which leaves a run that can be resumed.
+The worker starts its own binary for each run, as the command line would: the same code path, the same exit statuses, events as JSON on the standard output. So a run that uses up its memory, or a plugin that hangs, ends alone; a course runs with the rights of the worker and not of the web process; and to cancel is to close its standard input, on which it stops within 30 seconds or is killed, and leaves a run that can be resumed. A child gets its run, the database and `state.key` on that input, never as arguments.
 
-The worker writes the events to the database as they come, already redacted by the child. The logbook files in the child's directory are deleted once the end of the run is stored.
+The worker writes the events to the database as they come, already redacted by the child. The files of a run, in `.sidera/serve` of its project, are deleted once its end is stored.
 
-If a worker dies, its child is stopped with it. Another worker sees that the request has no living owner (an advisory lock, as in `sidera-durability.md` §4.4) and resumes the run. If operations were in flight that are not safe to repeat, the run waits for a person, who sees them and decides, as `--rerun-inflight` asks today. Masked parameters are asked again.
+If a worker dies, the input of its children ends, so they stop too. A worker holds an advisory lock for as long as it lives, and each run names its worker: another one sees that the lock is free and resumes the run, up to four times, as the run may be what ends its workers. The worker chooses the `run_id` and stores it before the child starts, so a run is never begun twice. A worker that is stopped leaves its runs in the same way, to the next one. If operations were in flight that are not safe to repeat, the run waits for a person, who sees them and decides, as `--rerun-inflight` asks today. Masked parameters are asked again.
 
 The command line has what this takes (`sidera-library.md`):
 

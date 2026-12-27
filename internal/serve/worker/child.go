@@ -1,0 +1,157 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/dihedron/sidera/internal/lang"
+	"github.com/dihedron/sidera/internal/serve/store"
+	"github.com/dihedron/sidera/pkg/engine"
+)
+
+// spec is what a child reads: its run, and the database that records it.
+type spec struct {
+	Job      *store.Job
+	Hosts    string // the file with the hosts of the database
+	Dir      string // of the logbook
+	State    string
+	Password string
+	Key      []byte
+}
+
+// line is what a child writes, one JSON value for each event, then its end.
+type line struct {
+	Event json.RawMessage `json:"event,omitempty"`
+	End   *end            `json:"end,omitempty"`
+}
+
+type end struct {
+	State   string `json:"state"`
+	Message string `json:"message,omitempty"`
+	Changed int    `json:"changed"`
+}
+
+// grace is how long a run may take to stop before it is killed.
+const grace = 30 * time.Second
+
+// busy is how long a child waits for the earlier one of its run to be gone.
+const busy = grace + 10*time.Second
+
+// Child does the run that in describes and tells of it on out. It stops the
+// run when in ends, as it does when the worker dies.
+func Child(in io.Reader, out io.Writer) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer cancel()
+	// Ctrl-C in a terminal reaches the worker too, which decides
+	interrupt := make(chan os.Signal, 1)
+	signal.Notify(interrupt, os.Interrupt)
+	defer signal.Stop(interrupt)
+
+	d := json.NewDecoder(in)
+	var s spec
+	if err := d.Decode(&s); err != nil {
+		return fmt.Errorf("the run to do: %w", err)
+	}
+	var over atomic.Bool
+	defer over.Store(true)
+	go func() {
+		_, _ = io.Copy(io.Discard, in)
+		cancel()
+		time.Sleep(grace)
+		if !over.Load() {
+			os.Exit(1) // it hangs, and there may be no worker left to kill it
+		}
+	}()
+	enc := json.NewEncoder(out)
+	e := s.run(ctx, func(e engine.Event) error {
+		b, err := json.Marshal(e)
+		if err != nil {
+			return err
+		}
+		return enc.Encode(line{Event: b})
+	})
+	return enc.Encode(line{End: &e})
+}
+
+func (s *spec) run(ctx context.Context, events func(engine.Event) error) end {
+	r, err := s.start(ctx, events)
+	out := end{State: store.Succeeded}
+	if r != nil {
+		out.Changed = r.Changed
+	}
+	if err == nil {
+		return out
+	}
+	out.State, out.Message = store.Failed, err.Error()
+	var e *engine.Error
+	switch {
+	case errors.Is(err, engine.ErrRunEnded):
+		out.Message = "the run ended when its worker was lost, which did not record how"
+	case !errors.As(err, &e):
+	case e.Kind == engine.Interrupted:
+		out.State = store.Interrupted
+	case e.Kind == engine.Aborted:
+		out.State = store.Aborted
+	case e.Kind == engine.Usage || e.Kind == engine.Incompatible:
+		out.State = store.Refused
+		if s.Job.Resume && s.Job.Mode == store.Apply {
+			out.State = store.Interrupted // it can still be resumed
+		}
+	}
+	return out
+}
+
+func (s *spec) start(ctx context.Context, events func(engine.Event) error) (*engine.Result, error) {
+	j := s.Job
+	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key}
+	p, err := engine.Open(j.Directory, o)
+	if err != nil {
+		return nil, err
+	}
+	agent := os.Getenv("SSH_AUTH_SOCK")
+	if j.Resume && j.Mode == store.Apply {
+		r := engine.Resume{RunID: j.RunID, RerunInFlight: j.Rerun, Params: j.Params, Dir: s.Dir, SSHAgent: agent, Events: events}
+		for until := time.Now().Add(busy); ; {
+			res, err := p.Resume(ctx, r)
+			switch {
+			case errors.Is(err, engine.ErrUnknownRun): // it had not begun
+			case errors.Is(err, engine.ErrBusy) && ctx.Err() == nil && time.Now().Before(until):
+				continue // Resume waits for some seconds itself
+			default:
+				return res, err
+			}
+			break
+		}
+	}
+	r := engine.Run{
+		ID: j.RunID, File: filepath.Join(j.Directory, filepath.FromSlash(j.Course.File)), Entry: j.Course.Entry, Mode: engine.Apply, Params: j.Params,
+		Fleet: []string{s.fleet()}, Limit: j.Course.Limit, Dir: s.Dir, SSHAgent: agent, Events: events,
+	}
+	if j.Mode == store.Simulate {
+		r.Mode = engine.Simulate
+	}
+	return p.Run(ctx, r)
+}
+
+// fleet is the fleet of the job, as --fleet takes it.
+func (s *spec) fleet() string {
+	source := s.Job.Fleet.Source
+	switch {
+	case source == nil:
+		return s.Hosts
+	case strings.HasPrefix(*source, lang.PluginSource):
+		return *source
+	default:
+		return filepath.Join(s.Job.FleetDir, filepath.FromSlash(*source))
+	}
+}

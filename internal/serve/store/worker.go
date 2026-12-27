@@ -1,0 +1,189 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/dihedron/sidera/internal/event"
+)
+
+// maxParts is how many times a run is started without anybody asking: it may
+// be what ends its workers.
+const maxParts = 5
+
+// Worker takes runs. It holds an advisory lock on a connection of its own for
+// as long as it lives, so that others can tell when it is gone and take over
+// its runs.
+type Worker struct {
+	s    *Store
+	id   int64
+	conn *pgx.Conn
+}
+
+// Worker is a new worker.
+func (s *Store) Worker(ctx context.Context) (*Worker, error) {
+	var b [8]byte
+	_, _ = rand.Read(b[:])                                            // never fails
+	w := &Worker{s: s, id: int64(binary.BigEndian.Uint64(b[:]) >> 1)} //nolint:gosec // 63 bits
+	var err error
+	if w.conn, err = pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig); err != nil {
+		return nil, fmt.Errorf("worker: %w", err)
+	}
+	if _, err := w.conn.Exec(ctx, `SELECT pg_advisory_lock($1)`, w.id); err != nil {
+		w.Close()
+		return nil, fmt.Errorf("worker: %w", err)
+	}
+	return w, nil
+}
+
+// Alive fails once the worker has lost its lock: others may take its runs, so
+// it must stop them.
+func (w *Worker) Alive(ctx context.Context) error { return w.conn.Ping(ctx) }
+
+// Close gives up the runs that the worker still has.
+func (w *Worker) Close() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = w.conn.Close(ctx)
+}
+
+// Recover puts the runs of workers that are gone back in the queue, to be
+// resumed; a simulation starts again. One that was cancelled, or that was
+// started too often, waits for a person. It returns how many it found.
+func (w *Worker) Recover(ctx context.Context, account string) (int64, error) {
+	tag, err := w.s.pool.Exec(ctx, `WITH busy AS MATERIALIZED (SELECT DISTINCT worker FROM runs WHERE account = $1 AND state = 'running'),
+		gone AS MATERIALIZED (SELECT worker FROM busy WHERE pg_try_advisory_xact_lock(worker))
+		UPDATE runs SET state = CASE WHEN NOT cancel AND part < $2 THEN 'queued' WHEN mode = 'apply' THEN 'interrupted' ELSE 'aborted' END,
+			message = CASE WHEN cancel THEN 'cancelled; its worker is gone' WHEN part < $2 THEN '' ELSE 'its workers were lost too often' END,
+			ended_at = CASE WHEN NOT cancel AND part < $2 THEN NULL ELSE now() END,
+			resume = (mode = 'apply'), rerun = false
+		WHERE account = $1 AND state = 'running' AND worker IN (SELECT worker FROM gone)`, account, maxParts)
+	return tag.RowsAffected(), err
+}
+
+// Job is a run for a worker to start, with what it needs to.
+type Job struct {
+	Run
+	Course    Voyage
+	Directory string // of the project
+	Fleet     Fleet
+	Hosts     []byte // the fleet of the database, as JSON
+	FleetDir  string // the directory of the project that has the fleet's source
+}
+
+// Take gives the worker the oldest run that waits, or nil. The rights of who
+// asked are checked again: a run that is not allowed any more is refused.
+func (w *Worker) Take(ctx context.Context, account string) (*Job, error) {
+	for {
+		j, err := w.take(ctx, account)
+		if err != nil || j == nil {
+			return nil, err
+		}
+		if err = w.s.prepare(ctx, account, j); err == nil {
+			return j, nil
+		}
+		if !errors.Is(err, ErrDenied) && !errors.Is(err, ErrNotFound) {
+			return nil, errors.Join(err, w.requeue(ctx, account, j.ID))
+		}
+		end := Refused
+		if j.Resume {
+			end = Interrupted // somebody else may still resume it
+		}
+		if err := w.Finish(ctx, account, j.ID, end, err.Error(), 0, nil); err != nil {
+			return nil, err
+		}
+		if err := audit(ctx, w.s.pool, account, Actor{Name: j.AskedName, Source: "worker"}, "start", fmt.Sprintf("run %d of voyage %s", j.ID, j.Voyage), "denied"); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func (w *Worker) take(ctx context.Context, account string) (*Job, error) {
+	// known before the run starts, so that nothing of it is ever done twice
+	id, err := event.NewRunID(time.Now())
+	if err != nil {
+		return nil, err
+	}
+	rows, err := w.s.pool.Query(ctx, `UPDATE runs SET state = 'running', worker = $2, run_id = CASE run_id WHEN '' THEN $3 ELSE run_id END, part = part + 1, started_at = coalesce(started_at, now())
+		WHERE account = $1 AND id = (SELECT w.id FROM runs w WHERE w.account = $1 AND w.state = 'queued' ORDER BY w.id LIMIT 1 FOR UPDATE SKIP LOCKED)
+		RETURNING `+runColumns, account, w.id, id)
+	if err != nil {
+		return nil, err
+	}
+	r, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Run])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Job{Run: r}, nil
+}
+
+func (s *Store) prepare(ctx context.Context, account string, j *Job) (err error) {
+	if j.VoyageID == nil {
+		return fmt.Errorf("the voyage: %w", ErrNotFound)
+	}
+	if j.Course, err = s.ofVoyage(ctx, account, *j.VoyageID); err != nil {
+		return err
+	}
+	if err := s.Allowed(ctx, account, Actor{ID: j.AskedBy, Name: j.AskedName}, Operate, j.Course.object()); err != nil {
+		return err
+	}
+	if err := s.pool.QueryRow(ctx, `SELECT p.directory, f.id, f.name, f.project_id, f.source, coalesce(q.directory, '') FROM projects p
+		JOIN fleets f ON f.account = p.account AND f.id = $3 LEFT JOIN projects q ON q.account = f.account AND q.id = f.project_id
+		WHERE p.account = $1 AND p.id = $2`, account, j.Course.Project, j.Course.Fleet).
+		Scan(&j.Directory, &j.Fleet.ID, &j.Fleet.Name, &j.Fleet.Project, &j.Fleet.Source, &j.FleetDir); err != nil {
+		return known(err)
+	}
+	if j.Fleet.Project == nil {
+		j.Hosts, err = fleetJSON(ctx, s.pool, account, j.Fleet.ID)
+	}
+	return err
+}
+
+func (w *Worker) requeue(ctx context.Context, account string, id int64) error {
+	_, err := w.s.pool.Exec(context.WithoutCancel(ctx), `UPDATE runs SET state = 'queued' WHERE account = $1 AND id = $2 AND worker = $3 AND state = 'running'`, account, id, w.id)
+	return err
+}
+
+// Append stores events of a run that goes on, if there are any, and tells
+// whether somebody asked to cancel it. ErrState: the run is not the worker's.
+func (w *Worker) Append(ctx context.Context, account string, run int64, events []Event) (cancel bool, err error) {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT cancel FROM runs WHERE account = $1 AND id = $2 AND worker = $3 AND state = 'running' FOR SHARE`, account, run, w.id).Scan(&cancel); err != nil {
+			return state(known(err))
+		}
+		return record(ctx, tx, account, run, events)
+	})
+	return cancel, err
+}
+
+func record(ctx context.Context, tx pgx.Tx, account string, run int64, events []Event) error {
+	if len(events) == 0 {
+		return nil
+	}
+	_, err := tx.CopyFrom(ctx, pgx.Identifier{schema, "events"}, []string{"account", "run", "part", "seq", "event"}, pgx.CopyFromSlice(len(events), func(i int) ([]any, error) {
+		return []any{account, run, events[i].Part, events[i].Seq, events[i].Event}, nil
+	}))
+	return err
+}
+
+// Finish records how a run ended, with its last events.
+func (w *Worker) Finish(ctx context.Context, account string, run int64, end, message string, changed int, events []Event) error {
+	message = strings.ReplaceAll(strings.ToValidUTF8(message, "\uFFFD"), "\x00", "\uFFFD") // what a text column refuses
+	return pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := state(one(tx.Exec(ctx, `UPDATE runs SET state = $3, message = $4, changed = $5, ended_at = now() WHERE account = $1 AND id = $2 AND worker = $6 AND state = 'running'`,
+			account, run, end, message, changed, w.id))); err != nil {
+			return err
+		}
+		return record(ctx, tx, account, run, events)
+	})
+}
