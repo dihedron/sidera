@@ -120,7 +120,7 @@ A module from Git that loads `@op//ns` needs the project to have that plugin. `m
 
 ## 10. The library: `sidera-module-library`
 
-A repository of its own, `github.com/dihedron/sidera-module-library`, MIT like sidera, versioned by tags. It holds recipes taken from the labs and the showcases, each a module with documented parameters, its scripts next to it, and `_test.star` tests run by its CI with `course test`:
+A repository of its own, `github.com/dihedron/sidera-module-library`, MIT, versioned by tags. It holds recipes taken from the labs and the showcases, each a module with documented parameters, its scripts next to it, and `_test.star` tests run by its CI with `course test`:
 
 | Directory | Recipe | From |
 | --- | --- | --- |

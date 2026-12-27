@@ -13,7 +13,7 @@ Non-goals for the first version: clustering (members, groups, evacuation), image
 | Decision | Choice | Why |
 | --- | --- | --- |
 | Client | LXD's own Go client, `github.com/canonical/lxd/client` | It handles operations, `exec`, files, image copies and certificates. The module is under AGPL-3.0 (its `COPYING`, `client/` included) |
-| License | The plugin is AGPL-3.0-only, as LXD; sidera stays MIT | A plugin is a process of its own, which sidera speaks to over gRPC (spec §9). The plugin links sidera's SDK, which is MIT and so can be part of an AGPL program |
+| License | The plugin is AGPL-3.0-only, as LXD; sidera was MIT up to 0.15.0 | A plugin is a process of its own, which sidera speaks to over gRPC (spec §9). The plugin links sidera's SDK, which is MIT and so can be part of an AGPL program |
 | Kind of operations | `api`, on an endpoint made by `lxd.connect` (spec §6) | LXD is reached from the controller, as any API |
 | Transports | The Unix socket of the controller, and HTTPS with a client certificate, both from the first version | The socket is how the lab works today; HTTPS reaches a remote LXD |
 | Shape | One idempotent operation per kind of object, with `state`, like `user.user`; actions (`exec`, `restore`) are not idempotent | As the core operations (spec §6) |

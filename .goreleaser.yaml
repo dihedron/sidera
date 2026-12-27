@@ -96,7 +96,7 @@ nfpms:
       Starlark drive operations, provided by plugins, against hosts
       reached over SSH with nothing but a POSIX shell.
     vendor: "Andrea Funtò"
-    license: "MIT"
+    license: "AGPL-3.0-only"
     formats:
       - rpm
       - deb
