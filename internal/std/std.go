@@ -143,6 +143,7 @@ func invalid(format string, args ...any) error {
 	return sdk.Errorf("invalid_argument", format, args...)
 }
 
+// flag is a bool as the scriptlets take it.
 func flag(b bool) string {
 	if b {
 		return "1"

@@ -53,6 +53,8 @@ type responseOut struct {
 	Body    string            `sidera:"body" doc:"as text; bytes that are not UTF-8 are replaced"`
 }
 
+// httpOps are the requests that the controller sends itself. http.get reads,
+// as HTTP says of GET; http.request may be any method, and acts.
 func httpOps(e Env) []sdk.Operation {
 	get := func(ctx sdk.Ctx, in getIn) (responseOut, error) {
 		return request(ctx, requestIn{URL: in.URL, Method: http.MethodGet, Headers: in.Headers, Secrets: in.Secrets, OK: in.OK, CA: e.ca(in.CA), CAPEM: in.CAPEM, User: in.User, Pass: in.Pass})
@@ -90,6 +92,8 @@ func (e Env) ca(path string) string {
 	return e.local(path)
 }
 
+// checkURL accepts http and https only. The error does not repeat the URL,
+// which may hold a password.
 func checkURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
@@ -158,6 +162,9 @@ func open(ctx context.Context, in requestIn) (*http.Response, error) {
 	return resp, nil
 }
 
+// checkRedirect gives the rule for redirects: at most ten, never from https
+// to http, and the secret headers stay with the host and the scheme that the
+// course named.
 func checkRedirect(secrets map[string]sdk.Secret) func(*http.Request, []*http.Request) error {
 	return func(next *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
@@ -177,6 +184,10 @@ func checkRedirect(secrets map[string]sdk.Secret) func(*http.Request, []*http.Re
 	}
 }
 
+// request sends a request and reads the answer, up to maxBody bytes. A status
+// outside in.OK, or outside 200 to 299 when in.OK is empty, is an error with
+// the start of the body, where servers say why. The names of the headers come
+// back in lower case.
 func request(ctx context.Context, in requestIn) (responseOut, error) {
 	resp, err := open(ctx, in)
 	if err != nil {
@@ -222,6 +233,11 @@ type downloadIn struct {
 
 var sumPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// fileDownload plans file.download. A checksum is needed, or insecure to do
+// without; with insecure, a file that is there counts as the right one, as
+// nothing says otherwise. The file is fetched by the host itself, or by the
+// controller, which passes it on: only the controller sends secret headers,
+// so that they do not appear on the host.
 func fileDownload(ctx sdk.Ctx, h sdk.Host, in downloadIn) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
 	if err := checkURL(in.URL); err != nil {
 		return p, nil, err

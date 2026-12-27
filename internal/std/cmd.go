@@ -60,6 +60,9 @@ type runOut struct {
 	Stderr   string `sidera:"stderr" doc:"its standard error"`
 }
 
+// cmdOps are the operations that run commands and scripts of the course. Only
+// run, sh and raw act each time; query and ensure are what the author of the
+// script says they are, so they are marked claimed.
 func cmdOps(e Env) []sdk.Operation {
 	return []sdk.Operation{
 		sdk.TargetOp[runIn, runOut]{
@@ -140,6 +143,7 @@ func (e Env) ensure(ctx sdk.Ctx, h sdk.Host, in ensureIn) (p sdk.Plan[none], _ f
 	}, nil
 }
 
+// readLocal reads a file of the controller, of at most maxLocal bytes.
 func readLocal(path string) ([]byte, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -182,6 +186,9 @@ func (e Env) shell(ctx sdk.Ctx, h sdk.Host, in shIn) (runOut, error) {
 	})
 }
 
+// environment joins the plain and the secret variables of a script; a secret
+// wins over a plain variable of the same name. The names of the secrets are
+// not secret.
 func environment(plain map[string]string, secrets map[string]sdk.Secret) map[string]string {
 	out := map[string]string{}
 	for k, v := range plain {

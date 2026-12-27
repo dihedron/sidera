@@ -39,12 +39,15 @@ type typeParser struct {
 	i int
 }
 
+// skip goes past spaces.
 func (p *typeParser) skip() {
 	for p.i < len(p.s) && p.s[p.i] == ' ' {
 		p.i++
 	}
 }
 
+// word takes the next word: the name of a type or a value of an enum. It is
+// "" if there is none.
 func (p *typeParser) word() string {
 	p.skip()
 	start := p.i
@@ -59,6 +62,7 @@ func (p *typeParser) word() string {
 	return p.s[start:p.i]
 }
 
+// expect goes past the character c, or says where it is missing.
 func (p *typeParser) expect(c byte) error {
 	p.skip()
 	if p.i >= len(p.s) || p.s[p.i] != c {
@@ -68,6 +72,8 @@ func (p *typeParser) expect(c byte) error {
 	return nil
 }
 
+// parse reads one type, with the types inside it. The depth is limited, as
+// the text may come from a plugin or from a course.
 func (p *typeParser) parse(depth int) (*Type, error) {
 	if depth > 16 {
 		return nil, fmt.Errorf("nested too deep")
@@ -131,6 +137,7 @@ func (p *typeParser) parse(depth int) (*Type, error) {
 	}
 }
 
+// String writes the type as ParseType reads it; a record by its name.
 func (t *Type) String() string {
 	switch t.kind {
 	case "list", "optional":
@@ -358,6 +365,8 @@ var (
 	_ starlark.Comparable = (*Record)(nil)
 )
 
+// String writes the record as a call that would make it. Secrets show
+// themselves as such, never their value.
 func (r *Record) String() string {
 	var b strings.Builder
 	b.WriteString(r.typ.name + "(")
@@ -377,6 +386,8 @@ func (r *Record) Hash() (uint32, error)                 { return 0, fmt.Errorf("
 func (r *Record) Attr(n string) (starlark.Value, error) { return r.values[n], nil }
 func (r *Record) AttrNames() []string                   { return slices.Sorted(slices.Values(r.typ.fields)) }
 
+// CompareSameType says whether two records are equal: of the same type, with
+// equal fields. Records have no order.
 func (r *Record) CompareSameType(op syntax.Token, y starlark.Value, depth int) (bool, error) {
 	o := y.(*Record)
 	if op != syntax.EQL && op != syntax.NEQ {
@@ -430,6 +441,7 @@ func builtinRecord(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple,
 	return rt, nil
 }
 
+// identifier says whether s is a name in Starlark, reserved words aside.
 func identifier(s string) bool {
 	if s == "" {
 		return false

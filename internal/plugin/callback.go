@@ -153,6 +153,9 @@ func (c *callbacks) enter(ctx context.Context, handle string) (context.Context, 
 	return ctx, g, func() { stop(); cancel(); g.busy.Done() }, nil
 }
 
+// enterHost is enter for a callback that needs a host: a local operation,
+// which has none, is refused. The caller calls the function that it returns
+// when it is done.
 func (c *callbacks) enterHost(ctx context.Context, handle string) (context.Context, *grant, func(), error) {
 	ctx, g, leave, err := c.enter(ctx, handle)
 	if err == nil && g.scope.Host == nil {
@@ -180,6 +183,8 @@ func failure(err error) error {
 	return s.Err()
 }
 
+// emit adds an event to the run for a call, with the plugin, the operation
+// and the host, which the plugin cannot choose.
 func (c *callbacks) emit(g *grant, typ event.Type, attrs map[string]any) error {
 	if c.events == nil {
 		return nil
@@ -200,6 +205,9 @@ func (c *callbacks) execEvent(g *grant, start time.Time, err error, attrs map[st
 	return c.emit(g, event.Exec, attrs)
 }
 
+// Exec runs a scriptlet for a plugin, on the host of the call. One that is
+// for the end of the run is only noted, up to maxAtEnd of them, and runs when
+// the run ends, whatever became of the operation.
 func (c *callbacks) Exec(ctx context.Context, r *pluginv1.ExecRequest) (*pluginv1.ExecResponse, error) {
 	ctx, g, leave, err := c.enterHost(ctx, r.GetHandle())
 	if err != nil {
@@ -237,6 +245,10 @@ func (c *callbacks) finish(ctx context.Context) {
 	}
 }
 
+// exec runs a scriptlet and records it: its hash and that of srlib, so that a
+// logbook says exactly what ran, its output, and the messages that it sent
+// with sr_log and sr_warn. An event that cannot be recorded fails the call: a
+// run without its record is not allowed.
 func (c *callbacks) exec(ctx context.Context, g *grant, r *pluginv1.ExecRequest) (*pluginv1.ExecResponse, error) {
 	start := time.Now()
 	resp, err := c.transport.Exec(ctx, g.scope.Host, g.scope.Become, r)
@@ -274,6 +286,8 @@ type chunks struct {
 	rest []byte
 }
 
+// Read gives the content of a file that a plugin sends in messages, so that
+// it goes to the host as a stream, whatever its size.
 func (r *chunks) Read(p []byte) (int, error) {
 	for len(r.rest) == 0 {
 		m, err := r.st.Recv()
@@ -290,6 +304,9 @@ func (r *chunks) Read(p []byte) (int, error) {
 	return n, nil
 }
 
+// Put writes a file on the host of the call, from the messages of a plugin: a
+// header with the path, the mode and the owner, then the content. The event
+// has no content.
 func (c *callbacks) Put(st pluginv1.Executor_PutServer) error {
 	first, err := st.Recv()
 	if err != nil {
@@ -317,6 +334,8 @@ func (c *callbacks) Put(st pluginv1.Executor_PutServer) error {
 
 type sender struct{ st pluginv1.Executor_GetServer }
 
+// Write sends a piece of a file to the plugin. gRPC may keep the message
+// after Send returns, and the caller uses p again, hence the copy.
 func (s sender) Write(p []byte) (int, error) {
 	if err := s.st.Send(&pluginv1.GetResponse{Chunk: bytes.Clone(p)}); err != nil {
 		return 0, err
@@ -324,6 +343,7 @@ func (s sender) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Get reads a file on the host of the call and streams it to the plugin.
 func (c *callbacks) Get(r *pluginv1.GetRequest, st pluginv1.Executor_GetServer) error {
 	ctx, g, leave, err := c.enterHost(st.Context(), r.GetHandle())
 	if err != nil {
@@ -338,6 +358,8 @@ func (c *callbacks) Get(r *pluginv1.GetRequest, st pluginv1.Executor_GetServer) 
 	return failure(err)
 }
 
+// Features tells a plugin which of the tools it names the host has, and
+// where.
 func (c *callbacks) Features(ctx context.Context, r *pluginv1.FeaturesRequest) (*pluginv1.FeaturesResponse, error) {
 	ctx, g, leave, err := c.enterHost(ctx, r.GetHandle())
 	if err != nil {
@@ -357,6 +379,8 @@ var levels = map[pluginv1.Level]string{
 	pluginv1.Level_LEVEL_PROGRESS: "progress",
 }
 
+// Emit adds a message of a plugin to the events of the run. A level that is
+// not known counts as info.
 func (c *callbacks) Emit(ctx context.Context, r *pluginv1.EmitRequest) (*pluginv1.EmitResponse, error) {
 	_, g, leave, err := c.enter(ctx, r.GetHandle())
 	if err != nil {

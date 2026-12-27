@@ -144,6 +144,7 @@ func New(o Options) (*Pool, error) {
 	return &Pool{o: o, creds: creds, keys: k, controller: oddity.ReplaceAllString(u.Username+"@"+name, "_"), ctx: ctx, stop: stop, leaseDir: leaseDir, hosts: map[*fleet.Host]*conn{}}, nil
 }
 
+// warn adds a warning about the host to the events of the run.
 func (p *Pool) warn(h *fleet.Host, msg string, err error) {
 	if p.o.Events == nil {
 		return
@@ -226,6 +227,7 @@ type earlyResetError struct{ error }
 
 func (e *earlyResetError) Unwrap() error { return e.error }
 
+// wasReset says whether the other side closed the connection abruptly.
 func wasReset(err error) bool {
 	// Windows gives its own numbers: WSAECONNABORTED and WSAECONNRESET
 	for _, e := range []syscall.Errno{syscall.ECONNRESET, syscall.EPIPE, 10053, 10054} {
@@ -241,6 +243,13 @@ type permanentError struct{ error }
 
 func (e *permanentError) Unwrap() error { return e.error }
 
+// dial opens an SSH connection to h, through its jump host if it has one, and
+// checks the host key: against the keys that the fleet gives, if any, or
+// against the known hosts. It logs in with the keys at hand, and then with
+// the password that the fleet names; that one is given only to a question
+// that is alone and does not echo the answer. The error tells the caller
+// whether to try again: with an earlyResetError the connection was cut before
+// the login, and a permanentError will not go away.
 func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 	if h.Unreachable != "" { // its fleet source gave it no address: never dialled by name
 		return nil, &permanentError{fmt.Errorf("host %s has no address: %s", h.Name, h.Unreachable)}
@@ -348,6 +357,7 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 	return ssh.NewClient(sc, chans, reqs), nil
 }
 
+// secret reads the value of a secret, if the pool was given a way to.
 func (p *Pool) secret(ctx context.Context, r secret.Ref) ([]byte, error) {
 	if p.o.Secret == nil {
 		return nil, fmt.Errorf("secret %s cannot be read here", r)
@@ -513,6 +523,8 @@ func (p *Pool) ready(ctx context.Context, c *conn) (*ssh.Client, error) {
 	return client, nil
 }
 
+// own runs one of the engine's own scripts (leases, waiting) over a
+// connection that the caller holds.
 func (c *conn) own(ctx context.Context, client *ssh.Client, name string, raw io.Writer, args ...string) (*result, error) {
 	t := &Target{Run: func(ctx context.Context, command string, stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 		code, err := c.session(ctx, client, command, stdin, stdout, stderr)
@@ -571,6 +583,9 @@ func (p *Pool) renew(c *conn, client *ssh.Client, dead <-chan struct{}) {
 // running.
 func (p *Pool) Close() { p.closing.Do(p.close) }
 
+// close gives back the leases of all the hosts, side by side and within
+// closeTimeout, and then closes the connections. A lease that cannot be given
+// back expires by itself.
 func (p *Pool) close() {
 	p.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
@@ -700,6 +715,9 @@ func (p *Pool) Wait(ctx context.Context, h *fleet.Host, w lang.Condition) error 
 	}
 }
 
+// reach tries once whether the host is in the condition w: it answers, a port
+// listens, a path exists or a file has a text. The caller tries again after
+// an error, unless it is permanent.
 func (p *Pool) reach(ctx context.Context, h *fleet.Host, w lang.Condition) error {
 	c, unlock, err := p.take(ctx, h)
 	if err != nil {

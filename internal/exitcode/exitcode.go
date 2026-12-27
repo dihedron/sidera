@@ -27,6 +27,7 @@ type Error struct {
 	Err  error
 }
 
+// Error is the text of the error inside, or the status when there is none.
 func (e *Error) Error() string {
 	if e.Err == nil {
 		return fmt.Sprintf("exit status %d", e.Code)

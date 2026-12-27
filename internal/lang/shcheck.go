@@ -237,6 +237,7 @@ func envRuns(args []*syntax.Word) bool {
 	return false
 }
 
+// findRuns says whether the arguments of find make it run a command.
 func findRuns(args []*syntax.Word) bool {
 	for _, w := range args {
 		a, ok := literal(w)

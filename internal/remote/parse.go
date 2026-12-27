@@ -52,6 +52,8 @@ func (p *parser) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
+// emit passes on output that is not a record. What comes before the first
+// record, such as the greeting of a login shell, is dropped.
 func (p *parser) emit(b []byte) error {
 	if !p.begun || len(b) == 0 {
 		return nil
@@ -60,6 +62,10 @@ func (p *parser) emit(b []byte) error {
 	return err
 }
 
+// scan takes all the whole records out of the buffer, and passes on the text
+// between them. What may be the beginning of a record stays in the buffer
+// until the rest of it comes. The host is not trusted: the size of a header,
+// of a value and of all the records together is limited.
 func (p *parser) scan() error {
 	for {
 		i := bytes.Index(p.buf, p.mark)
@@ -129,6 +135,8 @@ type capped struct {
 	truncated bool
 }
 
+// Write keeps what fits and drops the rest, but says that it took all: the
+// command that writes must not fail for it.
 func (c *capped) Write(b []byte) (int, error) {
 	n := len(b)
 	if room := c.max - c.Len(); n > room {

@@ -86,6 +86,8 @@ func (p *provides) Freeze()               {}
 func (p *provides) Truth() starlark.Bool  { return true }
 func (p *provides) Hash() (uint32, error) { return 0, errors.New("provides cannot be hashed") }
 
+// stringList is the argument name as a list of strings; none if it was not
+// given.
 func stringList(b *starlark.Builtin, name string, v starlark.Value) ([]string, error) {
 	if v == nil {
 		return nil, nil
@@ -105,6 +107,8 @@ func stringList(b *starlark.Builtin, name string, v starlark.Value) ([]string, e
 	return out, nil
 }
 
+// builtinProvides is provides(packages, tools): the packages that the module
+// may install and the commands that come with them.
 func builtinProvides(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var pk, tl starlark.Value
 	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "packages?", &pk, "tools?", &tl); err != nil {
@@ -129,6 +133,10 @@ func builtinProvides(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tupl
 	return p, nil
 }
 
+// builtinTools is tools(required, optional, provides): the commands that the
+// scripts of the module run on a host, beyond the base set. A command is
+// declared once, and never one of the base set, nor sudo or doas, which are
+// for the engine to run.
 func builtinTools(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var req, opt starlark.Value
 	var pv starlark.Value = starlark.None
@@ -170,6 +178,7 @@ func builtinTools(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, 
 	return t, nil
 }
 
+// duplicate is the first name that is in the list twice, or "".
 func duplicate(names []string) string {
 	seen := map[string]bool{}
 	for _, n := range names {
@@ -186,6 +195,9 @@ func duplicate(names []string) string {
 // arguments are literals or provides(...) of literals.
 func literalTools(e syntax.Expr) bool { return literalCall(e, "tools") }
 
+// literalCall says whether e is a call of fn whose arguments all have names
+// and literal values, so that it can be read without running the module. The
+// one exception is provides(...) inside tools(...).
 func literalCall(e syntax.Expr, fn string) bool {
 	call, ok := e.(*syntax.CallExpr)
 	if !ok {

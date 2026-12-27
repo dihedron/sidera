@@ -34,6 +34,8 @@ type state struct {
 	Directory    string // why its directory cannot be changed: missing, or the user who may not
 }
 
+// absolute refuses a path of a host that does not start at its root: what a
+// relative one means depends on the login.
 func absolute(p sdk.Path) error {
 	if !strings.HasPrefix(string(p), "/") {
 		return invalid("%q: want an absolute path", p)
@@ -96,6 +98,10 @@ var modePattern = regexp.MustCompile(`^0?[0-7]{3,4}$`)
 // attributes are the permissions a course asks for; empty ones stay as they are.
 type attributes struct{ mode, owner, group string }
 
+// attrsOf checks the mode, the owner and the group that a course gives. The
+// mode is kept without leading zeros, as the hosts report it, so that the two
+// compare. The names go to chown on the host, so what it would read as an
+// option or as two names is refused.
 func attrsOf(mode, owner, group string) (attributes, error) {
 	a := attributes{owner: owner, group: group}
 	if mode != "" {
@@ -338,6 +344,8 @@ type tempdirIn struct {
 	Keep bool `sidera:"keep" doc:"leave it there when the run ends"`
 }
 
+// fileOps are the operations on files of a host, those that edit text
+// included.
 func fileOps(e Env) []sdk.Operation {
 	fetch := planned("fetch", "Copy a file of the host to the controller", e.fileFetch)
 	fetch.ChangesController = true
@@ -366,6 +374,10 @@ func fileOps(e Env) []sdk.Operation {
 	}, editOps()...)
 }
 
+// fileContent plans file.content: the file at in.Path has the text, the mode
+// and the owner. The old text is read for the diff only if it is small and
+// the new one is not secret: a diff never shows a secret. With if_sha256 the
+// call fails if somebody changed the file since the course read it.
 func fileContent(ctx sdk.Ctx, h sdk.Host, in contentIn) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
 	if (in.Data == nil) == (in.Secret == nil) {
 		return p, nil, invalid("want either data or secret_data")
@@ -400,6 +412,11 @@ func fileContent(ctx sdk.Ctx, h sdk.Host, in contentIn) (p sdk.Plan[fileOut], _ 
 	return write(ctx, h, in.Path, s, old, data, a, in.IfSHA256, in.Data == nil, in.Validate)
 }
 
+// fileCopy plans file.copy. It compares checksums, so a file that is the same
+// is not sent, and one that differs only in mode or owner has those set. With
+// validate the file goes the way of file.content, which puts it where the
+// command can check it first, and has that size limit; without, it is
+// streamed and has none.
 func (e Env) fileCopy(ctx sdk.Ctx, h sdk.Host, in copyIn) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
 	a, err := attrsOf(in.Mode, in.Owner, in.Group)
 	if err != nil {
@@ -450,6 +467,8 @@ func (e Env) fileCopy(ctx sdk.Ctx, h sdk.Host, in copyIn) (p sdk.Plan[fileOut], 
 	}, nil
 }
 
+// localSum is the SHA-256 and the size of a file of the controller, read as a
+// stream.
 func localSum(file string) (string, int64, error) {
 	f, err := os.Open(file) //nolint:gosec // the course names its files
 	if err != nil {
@@ -464,6 +483,8 @@ func localSum(file string) (string, int64, error) {
 	return hex.EncodeToString(s.Sum(nil)), n, nil
 }
 
+// put sends the file src of the controller to dest on the host, with its mode
+// and owner. The engine replaces dest in one step, at the end.
 func put(ctx sdk.Ctx, h sdk.Host, src, dest string, a attributes) error {
 	f, err := os.Open(src) //nolint:gosec // the course names its files
 	if err != nil {
@@ -477,6 +498,9 @@ func put(ctx sdk.Ctx, h sdk.Host, src, dest string, a attributes) error {
 	return h.Put(ctx, dest, uint32(mode), a.chown(), f)
 }
 
+// fileDirectory plans file.directory: the directory is there, with its mode
+// and owner. Anything else at that path is refused, never replaced. The
+// directory above must be safe to write in, unless parents makes it too.
 func fileDirectory(ctx sdk.Ctx, h sdk.Host, in directoryIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
 	p.Out.Path = string(in.Path)
 	a, err := attrsOf(in.Mode, in.Owner, in.Group)
@@ -506,6 +530,9 @@ func fileDirectory(ctx sdk.Ctx, h sdk.Host, in directoryIn) (p sdk.Plan[pathOut]
 	}, nil
 }
 
+// fileAttrs plans file.attrs: the mode and the owner of a file or of a
+// directory that is there; with recurse, of all that is below it. A symbolic
+// link is refused, as it would change what the link leads to.
 func fileAttrs(ctx sdk.Ctx, h sdk.Host, in attrsIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
 	p.Out.Path = string(in.Path)
 	a, err := attrsOf(in.Mode, in.Owner, in.Group)
@@ -576,6 +603,9 @@ func treeDiff(root sdk.Path, n int, paths []string, a attributes, dirMode string
 	return b.String()
 }
 
+// fileLink plans file.link: a symbolic link to in.Target, which need not
+// exist. A link to another place is replaced; a file only with force, and a
+// directory never.
 func fileLink(ctx sdk.Ctx, h sdk.Host, in linkIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
 	p.Out.Path = string(in.Path)
 	s, err := look(ctx, h, in.Path, false)
@@ -602,6 +632,9 @@ func fileLink(ctx sdk.Ctx, h sdk.Host, in linkIn) (p sdk.Plan[pathOut], _ func(*
 	}, nil
 }
 
+// fileAbsent plans file.absent: nothing is at the path. The root directory is
+// refused here, and a directory that is not empty is refused on the host
+// unless recurse is set.
 func fileAbsent(ctx sdk.Ctx, h sdk.Host, in absentIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
 	p.Out.Path = string(in.Path)
 	if in.Path == "/" {
@@ -622,6 +655,8 @@ func fileAbsent(ctx sdk.Ctx, h sdk.Host, in absentIn) (p sdk.Plan[pathOut], _ fu
 	}, nil
 }
 
+// fileStat describes what is at a path, a link and not what it leads to.
+// Nothing there is an answer, not an error.
 func fileStat(ctx sdk.Ctx, h sdk.Host, in statIn) (statOut, error) {
 	s, err := look(ctx, h, in.Path, in.Checksum)
 	if err != nil || s.Type == "absent" {
@@ -637,6 +672,11 @@ func fileStat(ctx sdk.Ctx, h sdk.Host, in statIn) (statOut, error) {
 	return out, errors.Join(e1, e2)
 }
 
+// fileFetch plans file.fetch: a copy of a file of the host is on the
+// controller, at in.Dest or, without it, in the record of the run, below the
+// name of the host. The path comes from the course, and is cleaned so that it
+// cannot leave that directory. The copy is for its owner only, as the file
+// may hold anything.
 func (e Env) fileFetch(ctx sdk.Ctx, h sdk.Host, in fetchIn) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
 	if err := absolute(in.Path); err != nil {
 		return p, nil, err
@@ -674,6 +714,9 @@ func (e Env) fileFetch(ctx sdk.Ctx, h sdk.Host, in fetchIn) (p sdk.Plan[fileOut]
 	}, nil
 }
 
+// fileFind lists the paths below a directory that match, sorted. The host
+// separates them with NUL, as a name may hold a newline. A list too long to
+// come back whole is an error: part of it would look like all of it.
 func fileFind(ctx sdk.Ctx, h sdk.Host, in findIn) (findOut, error) {
 	if in.Days < 0 || in.MinSize < 0 {
 		return findOut{}, invalid("older_than_days and min_size cannot be negative")
@@ -698,6 +741,8 @@ func fileFind(ctx sdk.Ctx, h sdk.Host, in findIn) (findOut, error) {
 	return out, nil
 }
 
+// fileTempdir makes a directory for the login user only, and unless keep is
+// set registers its removal for the end of the run before it makes it.
 func fileTempdir(ctx sdk.Ctx, h sdk.Host, in tempdirIn, _ sdk.Plan[pathOut]) (pathOut, error) {
 	dir := tempdir(ctx)
 	if !in.Keep { // first: a call that is cut short may have made it
@@ -732,6 +777,12 @@ var formats = []struct {
 	{".zip", "zip", []string{"unzip"}},
 }
 
+// fileUnpack plans file.unpack. An archive cannot be compared with a
+// directory, so the path creates says whether it was unpacked before: if that
+// is there, nothing is done, and if it is not there after unpacking, the call
+// fails. An archive of the project is sent to a private directory of the
+// host, which is removed also when the call is cancelled; one that is on the
+// host is used where it is.
 func (e Env) fileUnpack(ctx sdk.Ctx, h sdk.Host, in unpackIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
 	if err := absolute(in.Dest); err != nil {
 		return p, nil, err

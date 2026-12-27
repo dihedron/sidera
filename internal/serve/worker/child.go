@@ -93,6 +93,8 @@ func Child(in io.Reader, out io.Writer) error {
 	return enc.Encode(line{End: &e})
 }
 
+// describe reads a course without running it, and gives what the page of its
+// voyage needs as JSON.
 func describe(ctx context.Context, q *store.Question) ([]byte, error) {
 	p, err := engine.Open(q.Directory, engine.Options{})
 	if err != nil {
@@ -105,6 +107,7 @@ func describe(ctx context.Context, q *store.Question) ([]byte, error) {
 	return json.Marshal(c)
 }
 
+// run runs the job and turns the result into the state of the run.
 func (s *spec) run(ctx context.Context, events func(engine.Event) error) end {
 	r, err := s.start(ctx, events)
 	out := end{State: store.Succeeded}
@@ -133,6 +136,9 @@ func (s *spec) run(ctx context.Context, events func(engine.Event) error) end {
 	return out
 }
 
+// start runs the course, or resumes it. A run may be asked to resume before
+// it ever began: then it starts. One that another process still holds is
+// waited for, as a worker that was lost may take a while to let go.
 func (s *spec) start(ctx context.Context, events func(engine.Event) error) (*engine.Result, error) {
 	j := s.Job
 	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key}

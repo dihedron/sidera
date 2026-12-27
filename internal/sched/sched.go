@@ -111,6 +111,7 @@ func New(o Options) (*Scheduler, error) {
 	return s, nil
 }
 
+// orDefault is v, or def if v was not set.
 func orDefault(v, def int) int {
 	if v == 0 {
 		return def
@@ -215,6 +216,8 @@ func (s *Scheduler) runTask(ctx context.Context, t *Task, attrs map[string]any, 
 	return v, err
 }
 
+// emit adds an event to the run. One that cannot be written is
+// logged, and does not stop the task.
 func (s *Scheduler) emit(taskID string, typ event.Type, attrs map[string]any) {
 	if s.events == nil {
 		return
@@ -297,6 +300,10 @@ func (t *Task) spec(c Call) durability.StepSpec {
 	return st
 }
 
+// step runs fn as the next step of the task: in a run that can be resumed,
+// one that is recorded already gives its result again and fn is not called.
+// Steps are numbered within their task, so a task must ask for them in the
+// same order in each run.
 func (t *Task) step(ctx context.Context, c Call, st durability.StepSpec, fn func(context.Context) (any, error)) (any, error) {
 	if t.s.hard == nil {
 		return nil, t.opErr(c, errors.New("operation outside a run"))
@@ -312,6 +319,14 @@ func (t *Task) step(ctx context.Context, c Call, st durability.StepSpec, fn func
 // Next is the key of the task's next step.
 func (t *Task) Next() durability.StepKey { return durability.StepKey{TaskID: t.id, Position: t.steps} }
 
+// op runs fn when it may: when no other operation works on the host, unless
+// both can be shared, and when one of the forks is free, in that order, so
+// that nobody holds a fork while waiting for a host.
+//
+// Once fn has started, the end of ctx does not stop it, as cutting an
+// operation short may leave a host half changed. Only its own deadline does,
+// and s.hard, the end of the run itself. What has not started when ctx ends
+// does not start, and says so.
 func (t *Task) op(ctx context.Context, c Call, fn func(context.Context) (any, error)) (any, error) {
 	s := t.s
 	if ctx.Err() != nil {
@@ -358,6 +373,7 @@ func (t *Task) opErr(c Call, err error) error {
 	return fmt.Errorf("task %s: host %s: %s: %w", t.id, hostName(c.Host), c.Op, err)
 }
 
+// hostName is the host in events and errors; "-" for the controller.
 func hostName(h *fleet.Host) string {
 	if h == nil {
 		return "-"
@@ -365,6 +381,8 @@ func hostName(h *fleet.Host) string {
 	return h.Name
 }
 
+// lockHost waits until no other operation works on the host, and gives the
+// function that lets the next one in. It gives up when ctx ends.
 func (s *Scheduler) lockHost(ctx context.Context, name string) (func(), error) {
 	s.mu.Lock()
 	l, ok := s.hosts[name]
@@ -381,6 +399,7 @@ func (s *Scheduler) lockHost(ctx context.Context, name string) (func(), error) {
 	}
 }
 
+// sleep waits for d, or until ctx ends, whose cause it returns.
 func sleep(ctx context.Context, d time.Duration) error {
 	tm := time.NewTimer(d)
 	defer tm.Stop()

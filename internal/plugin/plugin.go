@@ -178,6 +178,8 @@ func Embed(ctx context.Context, p *sdk.Plugin, o Options) (*Set, error) {
 	return s, nil
 }
 
+// register reads the manifests of the plugins into one registry, and fails
+// when two offer the same namespace.
 func (s *Set) register() error {
 	providers := make([]lang.Provider, len(s.plugins))
 	for i, p := range s.plugins {
@@ -336,6 +338,8 @@ type Plugin struct {
 
 var _ lang.Provider = (*Plugin)(nil)
 
+// newCallbacks makes what a plugin may call back. Without a transport, as in
+// preflight, every use of a host fails.
 func newCallbacks(name string, o Options) *callbacks {
 	c := &callbacks{plugin: name, transport: o.Transport, events: o.Events, grants: map[string]*grant{}}
 	if c.transport == nil {
@@ -374,6 +378,8 @@ func (w *wired) GRPCServer(*goplugin.GRPCBroker, *grpc.Server) error {
 	return errors.New("the engine is not a plugin")
 }
 
+// GRPCClient serves the callbacks on a connection of their own, which the
+// plugin opens with the ID, and gives the connection to the plugin.
 func (w *wired) GRPCClient(_ context.Context, b *goplugin.GRPCBroker, conn *grpc.ClientConn) (any, error) {
 	id := b.NextId()
 	go b.AcceptAndServe(id, func(opts []grpc.ServerOption) *grpc.Server {
@@ -391,6 +397,7 @@ type lastBytes struct {
 	b  []byte
 }
 
+// Write keeps the last stderrTail bytes: the reason of a crash is at the end.
 func (l *lastBytes) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -401,6 +408,7 @@ func (l *lastBytes) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// String is what was kept, for the message of a plugin that did not start.
 func (l *lastBytes) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -524,6 +532,8 @@ func (p *Plugin) configure(ctx context.Context, o Options) error {
 	return fmt.Errorf("plugin %s: %w", p.pin, err)
 }
 
+// sendSettings gives a plugin its part of sidera.yaml and the secrets in it,
+// once, as it starts. Only then can its operations run.
 func (p *Plugin) sendSettings(ctx context.Context, o Options) error {
 	ctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
@@ -539,6 +549,7 @@ func (p *Plugin) sendSettings(ctx context.Context, o Options) error {
 	return rpc(err)
 }
 
+// close asks the plugin to end, and then stops its process, answer or not.
 func (p *Plugin) close() {
 	ctx, cancel := context.WithTimeout(context.Background(), stopTimeout)
 	defer cancel()

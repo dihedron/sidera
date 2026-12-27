@@ -94,6 +94,10 @@ func Unpack(r io.Reader, dir string) error {
 	}
 }
 
+// write makes a file of a module from an archive, inside root. It never
+// writes over a file, reads at most MaxFile bytes, and fails when the size is
+// not the one that the header of the archive says. The file ends read-only,
+// so that nobody edits the copy in the cache by mistake.
 func write(root *os.Root, name string, r io.Reader, size int64, exec bool) error {
 	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -172,6 +176,7 @@ func Hash(dir string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// fileHash is the SHA-256 of a file inside root, in hexadecimal.
 func fileHash(root *os.Root, name string) (string, error) {
 	f, err := root.Open(name)
 	if err != nil {

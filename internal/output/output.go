@@ -65,6 +65,8 @@ type jsonLines struct {
 	c   io.Closer
 }
 
+// newJSON writes events as JSON, one on each line. Close closes c, which may
+// be nil.
 func newJSON(w io.Writer, c io.Closer) *jsonLines {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
@@ -73,6 +75,7 @@ func newJSON(w io.Writer, c io.Closer) *jsonLines {
 
 func (j *jsonLines) Write(e event.Event) error { return j.enc.Encode(e) }
 
+// Close closes the file that the lines go to, if this output opened it.
 func (j *jsonLines) Close() error {
 	if j.c == nil {
 		return nil
@@ -116,6 +119,9 @@ func pad(b *strings.Builder, typ string) {
 	b.WriteString(strings.Repeat(" ", max(1, 16-len(typ))))
 }
 
+// render writes the value of an attribute on one line of the plain output:
+// numbers without an exponent, strings in quotes only when they need them,
+// everything else as JSON.
 func render(v any) string {
 	switch x := v.(type) {
 	case string:

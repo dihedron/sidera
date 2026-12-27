@@ -175,6 +175,10 @@ func (l *Loader) Load(label string) (starlark.StringDict, error) {
 	return g, err
 }
 
+// load finds what a label names and runs it: the operations of a plugin
+// (@op//), a module of another repository (@git//), of the standard library
+// (@std//) or of the project (//). Load remembers the result, so each module
+// runs once.
 func (l *Loader) load(label string) (starlark.StringDict, error) {
 	switch {
 	case strings.HasPrefix(label, "@op//"):
@@ -246,6 +250,9 @@ func (l *Loader) gitDir(gl GitLabel) (string, error) {
 	return dir, nil
 }
 
+// modulePath is the path in label after its prefix. It refuses one that is
+// not in its shortest form, that leaves the root, or that is not a .star
+// file.
 func modulePath(label, prefix string) (string, error) {
 	rel := strings.TrimPrefix(label, prefix)
 	if rel == "" || strings.ContainsAny(rel, "\\\x00") || path.Clean(rel) != rel || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, "../") || rel == ".." {
@@ -257,6 +264,8 @@ func modulePath(label, prefix string) (string, error) {
 	return rel, nil
 }
 
+// read reads a file of the project, of at most MaxModuleSize bytes. The root
+// of the loader keeps it inside the project, symbolic links included.
 func (l *Loader) read(rel string) ([]byte, error) {
 	f, err := l.root.Open(rel)
 	if err != nil {

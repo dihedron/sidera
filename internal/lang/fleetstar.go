@@ -46,6 +46,10 @@ func LoadFleetSources(sources []string, maxSteps uint64, list func(b *fleet.Buil
 	return b.Build()
 }
 
+// addFleet adds the hosts and the groups of a fleet file to b. A file that
+// ends in .json is data; any other is a Starlark program, which sees host,
+// group, struct and secret only, cannot load modules and has maxSteps steps
+// to end.
 func addFleet(b *fleet.Builder, file string, maxSteps uint64) error {
 	f, err := os.Open(file) //nolint:gosec // the operator names the fleet
 	if err != nil {

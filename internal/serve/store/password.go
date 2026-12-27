@@ -25,6 +25,8 @@ const (
 // hashing bounds the memory that sign-ins take at once.
 var hashing = make(chan struct{}, 4)
 
+// argon computes the hash of a password. It takes much memory by design, so
+// only a few run at once; the others wait, as long as ctx lets them.
 func argon(ctx context.Context, password string, salt []byte, time, memory uint32, threads uint8, size uint32) ([]byte, error) {
 	select {
 	case hashing <- struct{}{}:
@@ -82,6 +84,8 @@ const (
 	maxPassword = 1024
 )
 
+// checkNewPassword refuses a password that is too short, longer than any
+// person needs, or the same as the name.
 func checkNewPassword(name, password string) error {
 	switch {
 	case utf8.RuneCountInString(password) < minPassword:

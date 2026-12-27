@@ -123,6 +123,8 @@ func (h Host) AtEnd(ctx context.Context, s Script) error {
 	return err
 }
 
+// run has the engine run a script on the host. atEnd marks one that is to run
+// when the run ends: it is only noted now, and has no output.
 func (h Host) run(ctx context.Context, s Script, atEnd bool) (*Output, error) {
 	r, err := h.exec.Exec(ctx, &pluginv1.ExecRequest{
 		Handle: h.handle, Name: s.Name, Script: s.Text, Args: s.Args,

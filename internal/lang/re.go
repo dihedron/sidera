@@ -23,6 +23,8 @@ const (
 // matchCtor names the records re gives back: type() is "match".
 var matchCtor = starlark.String("match")
 
+// reModule is the module re. The expressions are those of Go, whose time
+// grows with the text only, so none can hang a run.
 func reModule() *starlarkstruct.Module {
 	return &starlarkstruct.Module{Name: "re", Members: starlark.StringDict{
 		"match":    starlark.NewBuiltin("re.match", reFind),
@@ -218,6 +220,8 @@ func reFind(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwar
 	return match(re, s[1], loc), nil
 }
 
+// reFindAll is re.find_all(pattern, text, n): the first n matches, or all of
+// them.
 func reFindAll(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	n := -1
 	s, u, err := strArgs(thr, b, args, kwargs, []string{"pattern", "text"}, &n)
@@ -235,6 +239,8 @@ func reFindAll(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, k
 	return starlark.NewList(out), nil
 }
 
+// reSplit is re.split(pattern, text, n): the parts of the text between the
+// matches, at most n of them if n is given.
 func reSplit(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	n := -1
 	s, u, err := strArgs(thr, b, args, kwargs, []string{"pattern", "text"}, &n)
@@ -253,6 +259,9 @@ func reSplit(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwa
 	return starlark.NewList(out), nil
 }
 
+// reSub is re.sub(pattern, repl, text, n): the text with the first n matches,
+// or all, replaced by repl, where $1 or ${name} is a group. It stops when the
+// result grows larger than maxReText.
 func reSub(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	n := -1
 	s, u, err := strArgs(thr, b, args, kwargs, []string{"pattern", "repl", "text"}, &n)
@@ -277,6 +286,7 @@ func reSub(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwarg
 	return starlark.String(append(out, text[last:]...)), nil
 }
 
+// reEscape is re.escape(text): an expression that matches the text itself.
 func reEscape(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var v starlark.Value
 	if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &v); err != nil {

@@ -71,6 +71,7 @@ func programBuiltins() starlark.StringDict {
 	}
 }
 
+// builtinFail is fail(msg): it ends the task with the message of the course.
 func builtinFail(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var msg string
 	if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &msg); err != nil {
@@ -79,6 +80,8 @@ func builtinFail(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, k
 	return nil, &failError{msg: msg}
 }
 
+// builtinAssert is assert(cond, msg): it fails as fail does when cond is
+// false. In a test file the module assert takes its place.
 func builtinAssert(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var (
 		cond starlark.Value
@@ -96,6 +99,11 @@ func builtinAssert(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple,
 // logStyles are the styles a message may name (.specs/sidera-course-text.md §4.2).
 var logStyles = []string{"ok", "warn", "error", "em"}
 
+// logModule is the module log: debug, info and warn, each with a message and
+// the fields the course names. The message goes out as an event, with the
+// place of the call. A secret among the fields is masked, and a value that
+// has no plain form is given as its text, since a log line never fails for
+// what it shows.
 func logModule() *starlarkstruct.Module {
 	members := starlark.StringDict{}
 	for _, level := range []string{"debug", "info", "warn"} {
@@ -140,6 +148,8 @@ func logModule() *starlarkstruct.Module {
 	return &starlarkstruct.Module{Name: "log", Members: members}
 }
 
+// builtinSecret is secret(ref): a reference to a secret, which is read only
+// when an operation needs the value.
 func builtinSecret(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var ref string
 	if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &ref); err != nil {
@@ -152,6 +162,8 @@ func builtinSecret(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple,
 	return &Secret{ref: r}, nil
 }
 
+// yamlDecode is yaml.decode(text). It takes the plain part of YAML only: see
+// yamlValue.
 func yamlDecode(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 	var s string
 	if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 1, &s); err != nil {
@@ -185,6 +197,10 @@ func DecodeYAML(src []byte) (any, error) {
 	return yamlValue(&doc, 0)
 }
 
+// yamlValue turns a node of YAML into a plain value. It refuses what could
+// surprise a reader or exhaust the memory: anchors and aliases, tags other
+// than those of plain values, keys that are not strings or are repeated,
+// numbers that are not finite, and nesting deeper than maxDepth.
 func yamlValue(n *yaml.Node, depth int) (any, error) {
 	if depth > maxDepth {
 		return nil, fmt.Errorf("line %d: nested deeper than %d", n.Line, maxDepth)
@@ -262,6 +278,8 @@ type capped struct {
 	max int
 }
 
+// Write fails once the text would be larger than the limit, so that the one
+// who writes stops there.
 func (c *capped) Write(p []byte) (int, error) {
 	if c.Len()+len(p) > c.max {
 		return 0, fmt.Errorf("output larger than %d bytes", c.max)
@@ -486,6 +504,7 @@ func threshold(v starlark.Value) (sched.Threshold, error) {
 	return sched.Threshold{}, fmt.Errorf("max_fail: want a number or a percentage, got %s", v.Type())
 }
 
+// percent reads a percentage such as 25%, from low to 100.
 func percent(s string, low int) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSuffix(s, "%"))
 	if !strings.HasSuffix(s, "%") || err != nil || n < low || n > 100 {
@@ -534,6 +553,9 @@ func batches(v starlark.Value) ([]fleet.Size, error) {
 	return []fleet.Size{z}, err
 }
 
+// hostSetArg is the hosts that the function fname was given: a hostset, or a
+// single host as a set of one. Hosts that a simulation cannot know are an
+// error, since there is nothing to fan out to.
 func hostSetArg(fname string, v starlark.Value) (*HostSet, error) {
 	switch x := v.(type) {
 	case *HostSet:
@@ -756,6 +778,8 @@ func (a *access) args() []any {
 	return []any{"jump?", &a.jump, "password?", &a.password, "become_password?", &a.become}
 }
 
+// Access is what the arguments say about reaching a host: its jump host and
+// the references of its passwords.
 func (a *access) Access() (fleet.Access, error) {
 	out := fleet.Access{Jump: a.jump}
 	for _, f := range []struct {

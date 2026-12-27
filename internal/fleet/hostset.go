@@ -53,6 +53,7 @@ func (s HostSet) Minus(o HostSet) HostSet {
 // Filter is the hosts for which keep is true, in the set's order.
 func (s HostSet) Filter(keep func(*Host) bool) HostSet { return HostSet{hosts: s.filter(keep)} }
 
+// filter gives the hosts that keep accepts, in the order of the set.
 func (s HostSet) filter(keep func(*Host) bool) []*Host {
 	var out []*Host
 	for _, h := range s.hosts {
@@ -77,6 +78,8 @@ type Size struct {
 	Percent int
 }
 
+// of is the size of a batch of total hosts. A percentage is rounded up and is
+// at least one host, so that a small fleet still advances.
 func (z Size) of(total int) (int, error) {
 	switch {
 	case z.Count > 0 && z.Percent == 0:

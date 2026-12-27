@@ -73,6 +73,11 @@ func (c *Serve) Execute(args []string) error {
 	return c.serve(ctx)
 }
 
+// serve runs the web pages and the worker of the development mode in this
+// process, until ctx ends or the server fails. The order matters: the port is
+// taken before the first user is made, whose password is shown once and would
+// be lost if the port were in use. At the end, requests have five seconds to
+// finish, and the worker is waited for, so that its runs end in order.
 func (c *Serve) serve(ctx context.Context) error {
 	log := slog.New(slog.NewTextHandler(Stderr, nil))
 	dir, err := stateDir()

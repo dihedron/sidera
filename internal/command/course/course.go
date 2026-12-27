@@ -67,6 +67,9 @@ func (t Target) split() (string, string) {
 	return s, lang.DefaultEntry
 }
 
+// identifier tells whether s can be the name of a function in Starlark. It
+// decides whether what follows the last colon of an argument is an entry
+// function or a part of the path.
 func identifier(s string) bool {
 	if s == "" {
 		return false
@@ -210,6 +213,9 @@ func exit(err error) error {
 	return err
 }
 
+// parseParams reads the -p NAME=VALUE options. The values stay text: the
+// course's PARAMS give them their types. A name given twice is an error,
+// since either value could be the one that was meant.
 func parseParams(kvs []string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, kv := range kvs {
@@ -324,6 +330,7 @@ func (c *Show) Execute([]string) error {
 	return err
 }
 
+// params writes a line for each parameter: its name, type, default and doc.
 func params(b *strings.Builder, ps []engine.Param) {
 	for _, d := range ps {
 		def := "required"
@@ -529,6 +536,9 @@ type testLog struct {
 	lines []string
 }
 
+// Emit keeps a line for each operation that ends and for each print, to show
+// with the test that made them; every other event is dropped. Tasks of a test
+// emit at the same time.
 func (t *testLog) Emit(_ string, typ event.Type, attrs map[string]any) error {
 	var line string
 	switch typ {

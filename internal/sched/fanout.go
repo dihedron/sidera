@@ -47,6 +47,7 @@ const (
 	StateSkipped
 )
 
+// String is the state as Result.state and the events have it.
 func (s State) String() string {
 	switch s {
 	case StateOK:
@@ -60,6 +61,9 @@ func (s State) String() string {
 	}
 }
 
+// stateOf is the state of a branch that ended with err. One that the policy
+// or the end of the run stopped is cancelled, not failed, and does not count
+// among the failures.
 func stateOf(err error) State {
 	switch {
 	case err == nil:
@@ -156,6 +160,8 @@ type FailError struct {
 	Errs    []error
 }
 
+// Error says how many branches failed and how many could, with the first
+// error.
 func (e *FailError) Error() string {
 	var b []byte
 	b = fmt.Appendf(b, "task %s: ", e.TaskID)
@@ -175,6 +181,8 @@ func (e *FailError) Error() string {
 // Unwrap returns the errors of the failed bodies.
 func (e *FailError) Unwrap() []error { return e.Errs }
 
+// failures are the errors of the branches that failed, in the order of the
+// branches.
 func failures(out []Outcome) []error {
 	var errs []error
 	for _, o := range out {
@@ -302,6 +310,7 @@ type endings struct{}
 
 func (endings) Encode(v any) ([]byte, error) { return json.Marshal(v) }
 
+// Decode reads the states of the branches that a run recorded.
 func (endings) Decode(b []byte) (any, error) {
 	var v []State
 	err := json.Unmarshal(b, &v)

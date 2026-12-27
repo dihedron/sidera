@@ -150,6 +150,8 @@ func (b *Builder) AddHost(s Spec) error {
 	return nil
 }
 
+// check refuses a host whose own fields are wrong. What depends on other
+// hosts or on its groups is checked by Build.
 func check(s Spec) error {
 	if !namePattern.MatchString(s.Name) {
 		return fmt.Errorf("fleet: invalid host name %q", s.Name)
@@ -277,6 +279,11 @@ func (b *Builder) access(s *hostSpec) (Access, error) {
 	return a, errors.Join(errs...)
 }
 
+// mergeField takes the value v that a group gives for a field of a host into
+// dst. The host's own value wins over those of its groups. Two groups that
+// give different values are an error that names both: no order of groups
+// decides, as the language has no precedence of variables. from keeps which
+// group gave the value.
 func mergeField[T comparable](s *hostSpec, field string, own, v T, dst *T, group string, from map[string]string) error {
 	var zero T
 	if own != zero || v == zero || *dst == v {
@@ -289,6 +296,7 @@ func mergeField[T comparable](s *hostSpec, field string, own, v T, dst *T, group
 	return nil
 }
 
+// show writes a value for an error message, a string in quotes.
 func show(v any) string {
 	if s, ok := v.(string); ok {
 		return fmt.Sprintf("%q", s)
@@ -349,6 +357,7 @@ func (inv *Fleet) Limit(expr string) (*Fleet, error) {
 // LimitExpr is the limit in force, for the run header; empty if none.
 func (inv *Fleet) LimitExpr() string { return inv.limitExpr }
 
+// within leaves of s the hosts that --limit allows.
 func (inv *Fleet) within(s HostSet) HostSet {
 	if !inv.limited {
 		return s
@@ -408,6 +417,10 @@ func normalizeVars(vars map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
+// normalize gives a variable the few types that a course knows: every integer
+// becomes int64, every float float64, every list []any and every map
+// map[string]any, at any depth. A type without an equivalent is an error,
+// also uint64, whose values may not fit.
 func normalize(v any) (any, error) {
 	switch x := v.(type) {
 	case nil, string, bool, int64, float64, secret.Ref:
@@ -465,6 +478,8 @@ func normalize(v any) (any, error) {
 	}
 }
 
+// sortedKeys makes the order of a map the same in every run, for errors and
+// output.
 func sortedKeys(m map[string]any) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {

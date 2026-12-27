@@ -81,6 +81,10 @@ func (s *Store) Approve(ctx context.Context, account string, by Actor, project i
 	})
 }
 
+// approve makes commit the one that runs of the project use. base is the
+// approved commit that the person compared it with: if somebody approved
+// another in the meantime, what they looked at is no longer the change they
+// make, and the approval is refused.
 func approve(ctx context.Context, tx pgx.Tx, account string, by Actor, project int64, commit, base string) error {
 	var approved string
 	if err := tx.QueryRow(ctx, `SELECT approved FROM projects WHERE account = $1 AND id = $2 AND url <> '' FOR UPDATE`, account, project).Scan(&approved); err != nil {

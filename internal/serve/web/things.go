@@ -13,6 +13,7 @@ import (
 	"github.com/dihedron/sidera/internal/serve/store"
 )
 
+// projects shows the projects.
 func (s *server) projects(w http.ResponseWriter, r *http.Request, by *asker) error {
 	projects, err := s.Store.Projects(r.Context(), s.Account, by.Actor)
 	if err == nil {
@@ -21,6 +22,8 @@ func (s *server) projects(w http.ResponseWriter, r *http.Request, by *asker) err
 	return err
 }
 
+// addProject adds a project: a Git repository, on the branch main if no other
+// is named, or a directory of the server.
 func (s *server) addProject(w http.ResponseWriter, r *http.Request, by *asker) error {
 	name, url, directory := r.FormValue("name"), strings.TrimSpace(r.FormValue("url")), strings.TrimSpace(r.FormValue("directory"))
 	if (url == "") == (directory == "") {
@@ -47,6 +50,8 @@ type projectView struct {
 	Approve, Administer bool
 }
 
+// projectOf is the project of the request with its latest commits, and what
+// the person may do with it.
 func (s *server) projectOf(r *http.Request, by *asker) (*projectView, error) {
 	n, err := id(r)
 	if err != nil {
@@ -70,6 +75,7 @@ func (s *server) projectOf(r *http.Request, by *asker) (*projectView, error) {
 	return v, nil
 }
 
+// project shows a project.
 func (s *server) project(w http.ResponseWriter, r *http.Request, by *asker) error {
 	v, err := s.projectOf(r, by)
 	if err == nil {
@@ -78,6 +84,8 @@ func (s *server) project(w http.ResponseWriter, r *http.Request, by *asker) erro
 	return err
 }
 
+// projectState is the part of the page of a project that changes as commits
+// arrive.
 func (s *server) projectState(w http.ResponseWriter, r *http.Request, by *asker) error {
 	v, err := s.projectOf(r, by)
 	if err == nil {
@@ -98,12 +106,15 @@ func (s *server) changeProject(w http.ResponseWriter, r *http.Request, f func(pr
 	return err
 }
 
+// approve approves a commit; base is the one the person saw it compared with.
 func (s *server) approve(w http.ResponseWriter, r *http.Request, by *asker) error {
 	return s.changeProject(w, r, func(n int64) error {
 		return s.Store.Approve(r.Context(), s.Account, by.Actor, n, r.FormValue("commit"), r.FormValue("base"))
 	})
 }
 
+// approval sets whether new commits wait for a person or are approved by
+// themselves.
 func (s *server) approval(w http.ResponseWriter, r *http.Request, by *asker) error {
 	return s.changeProject(w, r, func(n int64) error {
 		return s.Store.SetApproval(r.Context(), s.Account, by.Actor, n, r.FormValue("by") == "person")
@@ -114,6 +125,7 @@ func (s *server) look(w http.ResponseWriter, r *http.Request, by *asker) error {
 	return s.changeProject(w, r, func(n int64) error { return s.Store.Look(r.Context(), s.Account, by.Actor, n) })
 }
 
+// removeProject removes a project and goes back to the list.
 func (s *server) removeProject(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err == nil {
@@ -125,6 +137,8 @@ func (s *server) removeProject(w http.ResponseWriter, r *http.Request, by *asker
 	return err
 }
 
+// fleets shows the fleets, with the form for a new one if the person may add
+// it.
 func (s *server) fleets(w http.ResponseWriter, r *http.Request, by *asker) error {
 	fleets, err := s.Store.Fleets(r.Context(), s.Account, by.Actor)
 	if err != nil {
@@ -142,6 +156,8 @@ func (s *server) fleets(w http.ResponseWriter, r *http.Request, by *asker) error
 	return nil
 }
 
+// addFleet adds a fleet: one of the database, or one that a file of a project
+// describes if a project is chosen.
 func (s *server) addFleet(w http.ResponseWriter, r *http.Request, by *asker) error {
 	var (
 		n   int64
@@ -165,6 +181,8 @@ func (s *server) addFleet(w http.ResponseWriter, r *http.Request, by *asker) err
 // member is a host or a group of a fleet of the database.
 type member struct{ Name, Address, Groups, Spec string }
 
+// members are the hosts or the groups of a fleet for the page, each with its
+// JSON to edit.
 func members(raw []json.RawMessage) ([]member, error) {
 	var out []member
 	for _, b := range raw {
@@ -180,6 +198,8 @@ func members(raw []json.RawMessage) ([]member, error) {
 	return out, nil
 }
 
+// fleet shows a fleet. The hosts and groups of one from a project are in its
+// file, and are not listed.
 func (s *server) fleet(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err != nil {
@@ -261,6 +281,7 @@ func (s *server) putInFleet(w http.ResponseWriter, r *http.Request, by *asker) e
 	return nil
 }
 
+// takeFromFleet removes a host or a group from a fleet.
 func (s *server) takeFromFleet(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err != nil {
@@ -277,6 +298,7 @@ func (s *server) takeFromFleet(w http.ResponseWriter, r *http.Request, by *asker
 	return nil
 }
 
+// removeFleet removes a fleet and goes back to the list.
 func (s *server) removeFleet(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err == nil {
@@ -288,6 +310,8 @@ func (s *server) removeFleet(w http.ResponseWriter, r *http.Request, by *asker) 
 	return err
 }
 
+// audit shows a page of the audit log, the newest first; before is the last
+// entry of the page above.
 func (s *server) audit(w http.ResponseWriter, r *http.Request, by *asker) error {
 	before, _ := strconv.ParseInt(r.FormValue("before"), 10, 64)
 	entries, err := s.Store.Audit(r.Context(), s.Account, by.Actor, before, perPage)

@@ -105,6 +105,7 @@ type events struct {
 	got []event.Event
 }
 
+// Write keeps the event.
 func (e *events) Write(x event.Event) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -114,6 +115,7 @@ func (e *events) Write(x event.Event) error {
 
 func (e *events) Close() error { return nil }
 
+// text is all the events as JSON, to look for a secret in.
 func (e *events) text() string {
 	e.mu.Lock()
 	defer e.mu.Unlock()

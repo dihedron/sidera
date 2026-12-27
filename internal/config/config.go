@@ -168,6 +168,9 @@ func Load(root string) (*Config, error) {
 	return c, nil
 }
 
+// read reads the configuration of a project. Without a file it returns nil
+// and no error: every setting has a default. The size is limited, as the file
+// may come with a project of somebody else.
 func read(file string) ([]byte, error) {
 	fi, err := os.Stat(file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -186,6 +189,11 @@ func read(file string) ([]byte, error) {
 	return src, nil
 }
 
+// fill checks the settings that the schema cannot check, such as ranges,
+// durations and addresses of repositories, and puts them all in c. Relative
+// paths are resolved from the directory of the configuration. The password
+// and the key of the database must be built-in references, as a run is looked
+// up in the database before any plugin starts.
 func (c *Config) fill(m *pluginv1.Map, refs map[string]secret.Ref) error {
 	f := m.GetFields()
 	forks := f["forks"].GetInt()
@@ -237,6 +245,7 @@ func (c *Config) fill(m *pluginv1.Map, refs map[string]secret.Ref) error {
 	return nil
 }
 
+// texts gives the strings of a list; nil when v is not a list.
 func texts(v *pluginv1.Value) []string {
 	var out []string
 	for _, e := range v.GetList().GetItems() {
@@ -253,6 +262,7 @@ func (c *Config) path(p string) string {
 	return filepath.Join(c.root, p)
 }
 
+// paths resolves each path in place, as path does.
 func (c *Config) paths(ps []string) []string {
 	for i, p := range ps {
 		ps[i] = c.path(p)
@@ -281,6 +291,8 @@ func (c *Config) section(name, plugin string) *yaml.Node {
 	return get(get(c.doc, name), plugin)
 }
 
+// get gives the value of a key of a YAML mapping; nil when n is not a mapping
+// or does not have the key, so that calls can be chained.
 func get(n *yaml.Node, key string) *yaml.Node {
 	if n == nil || n.Kind != yaml.MappingNode {
 		return nil
@@ -446,6 +458,9 @@ func (c *Config) describe(s *pluginv1.Schema, m *pluginv1.Map, n *yaml.Node, pre
 	return out
 }
 
+// show writes a value as config show prints it: a string at the top as it is,
+// those inside lists and maps in quotes, the keys of a map sorted. What was
+// not set is "-".
 func show(v *pluginv1.Value) string {
 	switch x := v.GetKind().(type) {
 	case *pluginv1.Value_Bool:

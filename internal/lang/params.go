@@ -254,6 +254,7 @@ func paramModule() *starlarkstruct.Module {
 	return &starlarkstruct.Module{Name: "param", Members: members}
 }
 
+// identifierish says whether s is made of letters, digits and _ - . only.
 func identifierish(s string) bool {
 	if s == "" {
 		return false
