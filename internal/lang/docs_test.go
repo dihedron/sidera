@@ -51,7 +51,7 @@ func TestReadDocsProblems(t *testing.T) {
 	for _, p := range problems {
 		got = append(got, fmt.Sprintf("%d: %s", p.Line, p.Text))
 	}
-	if s, want := strings.Join(got, "\n"), strings.TrimSpace(testFile("docs-bad.txt")); s != want {
+	if s, want := strings.Join(got, "\n"), strings.TrimSpace(strings.ReplaceAll(testFile("docs-bad.txt"), "\r\n", "\n")); s != want {
 		t.Errorf("got\n%s\nwant\n%s", s, want)
 	}
 	_, problems, _ = ReadDocs("a.star", []byte("\"\"\"A module.\"\"\"\nPARAMS = 1\n"))
