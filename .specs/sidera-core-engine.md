@@ -708,6 +708,7 @@ Before its first operation on a host, a run takes a lease there, so that two con
 - **Mechanism:** the directory `/tmp/.sidera-lease`, whose `holder` file has the run ID, the controller’s identity and an expiry (10 minutes, by the target’s clock). A lease that is free or expired changes hands through a claim: a file named after the holder it replaces, which the shell’s `set -C` (an exclusive create) gives to one controller only. `mkdir` cannot decide it: the one of uutils, the default in Ubuntu 26.04, reports success to several callers that race for one directory.
 - **Conflict:** a run that finds a live lease fails that host with `kind = "host_leased"`, naming the holder; the host counts against `max_fail` like any failure.
 - **Expiry:** the run renews its leases while it works; an expired lease (a crashed controller) is taken over and reported as a warning event. If a renewal fails, the next operation takes the lease again or fails. A lease that another user left is not written to, since its files may be links: the error asks to remove it.
+- **Cancelled calls:** the scripts that take and release a lease ignore the signal that ends the script of a cancelled call, since they end in a moment. A host that stops while a lease is taken can still keep half of it, if its `/tmp` outlives the stop: the error then asks to remove it.
 - **Cleanup:** leases are removed when the run ends, so nothing stays on the target.
 - **Opt-out:** `--no-lease` skips the mechanism for hosts the operator knows to be exclusive.
 

@@ -1,5 +1,8 @@
 # lease_release: RUN_ID DIR. Removes the lease if it is still this run's: one
 # that has expired may be changing hands.
+# A cancelled call terminates its script: this one ends in a moment, and half of
+# it would stay on the host.
+trap '' HUP INT TERM
 dir=$2
 if [ ! -d "$dir" ] || [ -L "$dir" ]; then
 	exit 0

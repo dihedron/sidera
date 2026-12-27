@@ -10,6 +10,9 @@
 # All of it happens inside DIR, whatever is at that path by then: a release
 # moves DIR away and empties it, and a claim can still succeed in what is left.
 # So the last step is to see that this DIR is the one in place.
+# A cancelled call terminates its script: this one ends in a moment, and half of
+# it would keep every run off the host.
+trap '' HUP INT TERM
 dir=$4
 now=$(date +%s)
 

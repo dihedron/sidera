@@ -807,3 +807,30 @@ func TestWait(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// A cancelled call terminates its script. The ones of the lease go on to their
+// end: cut in the middle, one would keep every run off the host for good, and
+// the other leave half of the lease there.
+func TestLeaseCutShort(t *testing.T) {
+	for name, sh := range shells(t) {
+		t.Run(name, func(t *testing.T) {
+			parent := t.TempDir()
+			dir, tg := filepath.Join(parent, "lease"), &Target{Run: local(), shell: sh}
+			terminated := func(name, before string, args ...string) {
+				text := script(name)
+				if strings.Count(text, before) != 1 {
+					t.Fatalf("%s: no single %q", name, before)
+				}
+				_, _ = tg.do(t.Context(), "", request{text: strings.Replace(text, before, "kill -TERM $$; "+before, 1), args: args}, nil, io.Discard)
+			}
+			terminated("lease_take", "mv -f -- holder.new holder", "a", "me@here", "600", dir)
+			if _, err := tg.own(t.Context(), "", "lease_take", nil, io.Discard, "a", "me@here", "600", dir); err != nil {
+				t.Errorf("after a take that was terminated: %v", err)
+			}
+			terminated("lease_release", "for _ in 1 2 3 4 5", "a", dir)
+			if left, err := os.ReadDir(parent); err != nil || len(left) != 0 {
+				t.Errorf("after a release that was terminated: %v, %v", left, err)
+			}
+		})
+	}
+}
