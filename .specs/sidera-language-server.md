@@ -1,6 +1,6 @@
 # Documentation that tools read, and a language server
 
-- **Status:** Draft, 2026-12-27, to be approved. Requested on the same day (backlog B-53)
+- **Status:** Approved, 2026-12-27, with the four decisions of section 7. Requested on the same day (backlog B-53)
 - **Repositories:** `sidera` (format, check, server), `sidera-module-library` (the documentation of its modules), later a VS Code extension
 - **Related specs:** `sidera-operation-marks.md`, `sidera-module-tools.md`, `sidera-preflight.md`, `sidera-docs.md`
 
@@ -100,7 +100,7 @@ def stop_leader(lx, hosts, s):
 
 The comments of sidera's own Go code do not wait for this: every function that is not trivial gets one, private ones too, and `AGENTS.md` of both repositories gets the rule.
 
-## 7. Decisions to take
+## 7. Decisions taken
 
 1. The format of section 2: the docstring sections of Bazel and Google.
 2. `--strict` fails the library's `make check`, so that a module without complete documentation is not merged.
