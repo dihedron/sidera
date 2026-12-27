@@ -48,3 +48,16 @@ sources:
 ----
 
 `sidera fleet show -f plugin:lxd` shows what it finds. Such a source may also give each host's SSH keys, read through a channel other than SSH (for LXD, its API), and then only those keys are accepted.
+
+A source may also say which host to connect through, and which secrets hold a host's passwords. It sends references, never values, and only those that the project allows:
+
+[source,yaml]
+----
+sources:
+  cloud:
+    secrets: ["vault:kv/hosts/"]    # the starts of the references it may use
+----
+
+Without `secrets`, a source may use none. The list matters: a plugin that was taken over could name any secret the project can read as the password of a host of its own, and so receive it. Give it the narrowest start that works. An entry ends where a name does: `vault:kv/hosts` allows `vault:kv/hosts/web#pw` and not `vault:kv/hosts-admin#pw`, and a reference with `..` or `%` is refused.
+
+A group of `fleet.star` with a `password` or a `become_password` gives it to each of its hosts, those that a source puts in it included.

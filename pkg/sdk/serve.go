@@ -398,7 +398,8 @@ func (pr *provider) List(ctx context.Context, r *pluginv1.ListRequest) (_ *plugi
 		if err != nil {
 			return nil, status.Error(codes.Internal, err.Error())
 		}
-		out.Hosts = append(out.Hosts, &pluginv1.Host{Name: h.Name, Address: h.Address, Port: h.Port, User: h.User, Become: h.Become, Groups: h.Groups, Vars: m, HostKeys: h.HostKeys, Unreachable: h.Unreachable})
+		out.Hosts = append(out.Hosts, &pluginv1.Host{Name: h.Name, Address: h.Address, Port: h.Port, User: h.User, Become: h.Become, Groups: h.Groups, Vars: m, HostKeys: h.HostKeys, Unreachable: h.Unreachable,
+			Jump: h.Jump, Password: h.Password, BecomePassword: h.BecomePassword})
 	}
 	return out, nil
 }

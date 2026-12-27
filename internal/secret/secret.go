@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -81,6 +82,37 @@ func Parse(s string) (Ref, error) {
 		}
 	}
 	return r, nil
+}
+
+// Prefixes are the references that a fleet plugin may give
+// (.specs/sidera-conveniences.md §6), such as "vault:kv/hosts/".
+type Prefixes []string
+
+// ParsePrefix checks one of them.
+func ParsePrefix(s string) error {
+	backend, location, ok := strings.Cut(s, ":")
+	if !ok || !Builtin(backend) && !backendName.MatchString(backend) {
+		return fmt.Errorf("%q: want the start of a secret reference, such as vault:kv/hosts/", s)
+	}
+	if !plainPath(location) {
+		return fmt.Errorf("%q: .., %% and \\ cannot be in it", s)
+	}
+	return nil
+}
+
+// Allow tells whether r is one of p or below it: a prefix ends where a name in
+// the reference does, so that vault:kv/hosts does not allow
+// vault:kv/hosts-admin. What a store could read as a way up is refused.
+func (p Prefixes) Allow(r Ref) bool {
+	s := r.String()
+	return plainPath(r.Location) && slices.ContainsFunc(p, func(prefix string) bool {
+		rest, ok := strings.CutPrefix(s, prefix)
+		return ok && (rest == "" || strings.ContainsAny(prefix[len(prefix)-1:], ":/#._") || strings.ContainsAny(rest[:1], "/#"))
+	})
+}
+
+func plainPath(location string) bool {
+	return !strings.ContainsAny(location, `%\`) && !slices.Contains(strings.FieldsFunc(location, func(r rune) bool { return r == '/' || r == '#' }), "..")
 }
 
 func (r Ref) String() string { return r.Backend + ":" + r.Location }

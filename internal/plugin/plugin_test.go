@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/dihedron/sidera/internal/config"
 	"github.com/dihedron/sidera/internal/durability/durabilitytest"
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
@@ -26,6 +27,7 @@ import (
 	"github.com/dihedron/sidera/internal/sched"
 	"github.com/dihedron/sidera/internal/secret"
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
+	"github.com/dihedron/sidera/pkg/sdk"
 )
 
 // files is a Transport over a map: the hosts of the tests.
@@ -425,6 +427,59 @@ func TestFleetSource(t *testing.T) {
 	}
 	if _, err := lang.LoadFleet([]string{"plugin:demo"}, 0); err == nil {
 		t.Error("a plugin source without plugins")
+	}
+}
+
+// A source may name a jump host and secrets; the project says which secrets.
+func TestFleetSourceAccess(t *testing.T) {
+	for name, c := range map[string]struct{ allow, jump, password, become, want string }{
+		"allowed":         {`["vault:kv/hosts/", "env:SUDO"]`, "gate", "vault:kv/hosts/web#pw", "env:SUDO", ""},
+		"nothing given":   {"", "", "", "", ""},
+		"none allowed":    {"", "", "vault:kv/hosts/web#pw", "", "host web: password: not one of the secrets that sources.cloud.secrets in sidera.yaml allows (it lists 0)"},
+		"another":         {`["vault:kv/hosts/"]`, "", "", "vault:kv/admin#pw", "host web: become_password: not one of"},
+		"a way up":        {`["vault:kv/hosts/"]`, "", "vault:kv/hosts/../admin#pw", "", "password: not one of"},
+		"a value":         {`["vault:kv/hosts/"]`, "", "hunter2", "", "password: want a reference to a secret"},
+		"value, colon":    {`["vault:kv/hosts/"]`, "", "vault:hunter2", "", "password: not one of"},
+		"unknown jump":    {"", "nobody", "", "", `host web: unknown jump host "nobody"`},
+		"not a list":      {"vault:kv/", "", "", "", "sidera.yaml:3: sources.cloud.secrets: want a list"},
+		"not a reference": {"[kv/hosts]", "", "", "", `sources.cloud.secrets: "kv/hosts": want the start of a secret reference`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			conf := "sources:\n  cloud:\n"
+			if c.allow != "" {
+				conf += "    secrets: " + c.allow + "\n"
+			} else {
+				conf = ""
+			}
+			if err := os.WriteFile(filepath.Join(root, config.File), []byte(conf), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.Load(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			set, err := Embed(t.Context(), &sdk.Plugin{Name: "cloud", Version: "1.0.0", Sidera: "[0.1.0,)", Fleet: sdk.FleetList[none](func(context.Context, none) (*sdk.Fleet, error) {
+				return &sdk.Fleet{Hosts: []sdk.FleetHost{{Name: "web", Address: "10.0.0.1", Jump: c.jump, Password: c.password, BecomePassword: c.become}, {Name: "gate"}}}, nil
+			})}, Options{Root: root, Config: cfg})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer set.Close()
+			inv, err := lang.LoadFleetSources([]string{"plugin:cloud"}, 0, func(b *fleet.Builder, n string) error { return set.List(t.Context(), b, n) })
+			if c.want != "" {
+				if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "hunter2") {
+					t.Fatalf("%v, want %s", err, c.want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v := inv.Describe()[0]; v.Name != "web" || v.Jump != c.jump || v.Password != c.password || v.BecomePassword != c.become {
+				t.Errorf("%+v", v)
+			}
+		})
 	}
 }
 

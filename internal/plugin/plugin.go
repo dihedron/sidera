@@ -253,6 +253,10 @@ func (s *Set) List(ctx context.Context, b *fleet.Builder, name string) error {
 	if err != nil {
 		return err
 	}
+	allowed, err := s.o.Config.SourceSecrets(name, p.manifest.GetFleet())
+	if err != nil {
+		return err
+	}
 	secrets, err := s.o.reveal(ctx, refs)
 	if err != nil {
 		return err
@@ -290,6 +294,25 @@ func (s *Set) List(ctx context.Context, b *fleet.Builder, name string) error {
 				return fmt.Errorf("plugin %s: host %s: %w", name, h.GetName(), err)
 			}
 			s.HostKeysFrom = "plugin " + name
+		}
+		s.Jump = h.GetJump()
+		for _, x := range []struct {
+			field, text string
+			to          *secret.Ref
+		}{{"password", h.GetPassword(), &s.Password}, {"become_password", h.GetBecomePassword(), &s.BecomePassword}} {
+			if x.text == "" {
+				continue
+			}
+			// the text may be a password that the plugin should not have
+			// sent: no error repeats it
+			ref, err := secret.Parse(x.text)
+			if err != nil {
+				return fmt.Errorf("plugin %s: host %s: %s: want a reference to a secret, such as vault:kv/hosts/web-01#password, never its value", name, s.Name, x.field)
+			}
+			if !allowed.Allow(ref) {
+				return fmt.Errorf("plugin %s: host %s: %s: not one of the secrets that sources.%s.secrets in %s allows (it lists %d)", name, s.Name, x.field, name, config.File, len(allowed))
+			}
+			*x.to = ref
 		}
 		if err := b.AddHost(s); err != nil {
 			return err

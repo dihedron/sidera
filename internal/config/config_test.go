@@ -132,6 +132,40 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// The secrets of a source are the engine's setting: the plugin does not see
+// them, and may not have one of that name.
+func TestSourceSecrets(t *testing.T) {
+	c, err := load(t, "sources:\n  cloud:\n    url: x\n    secrets: ['vault:kv/hosts/', 'env:HOST_']\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, _, err := c.Source("cloud", cloud()); err != nil || m.GetFields()["secrets"] != nil {
+		t.Errorf("%v, %v", m, err)
+	}
+	got, err := c.SourceSecrets("cloud", cloud())
+	if err != nil || !slices.Equal(got, []string{"vault:kv/hosts/", "env:HOST_"}) {
+		t.Errorf("%v, %v", got, err)
+	}
+	ss, err := c.Describe("cloud", nil, cloud())
+	if err != nil || !slices.Contains(ss, Setting{Name: "sources.cloud.secrets", Value: `["vault:kv/hosts/", "env:HOST_"]`, Origin: "sidera.yaml:4"}) {
+		t.Errorf("%v, %v", ss, err)
+	}
+	mine := cloud()
+	mine.Fields = append(mine.Fields, &pluginv1.Field{Name: "secrets"})
+	if _, _, err := c.Source("cloud", mine); err == nil || !strings.Contains(err.Error(), "sidera's own") {
+		t.Errorf("%v", err)
+	}
+	if got, err := (*Config)(nil).SourceSecrets("cloud", nil); got != nil || err != nil {
+		t.Errorf("%v, %v", got, err)
+	}
+	if c, err = load(t, "sources:\n  cloud: {url: x, secrets: [[a]]}\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Describe("cloud", nil, cloud()); err == nil {
+		t.Error("a list in the list")
+	}
+}
+
 func TestRefuses(t *testing.T) {
 	for src, want := range map[string]string{
 		"frks: 1":                    "yaml:1: frks: unknown setting; did you mean forks?",

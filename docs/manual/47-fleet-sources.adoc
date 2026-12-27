@@ -62,6 +62,12 @@ The engine calls it once per command that loads the fleet, before the course sta
 
 | `Unreachable`
 | why the source has no address for it; empty when it has one
+
+| `Jump`
+| the name of the host to connect through; it may come from another source
+
+| `Password`, `BecomePassword`
+| references to secrets, for logging in and for `sudo`
 |===
 
 `Vars` hold plain data only: nil, bool, int64, float64, string, `[]any` and `map[string]any` of those; anything else fails the listing.
@@ -69,6 +75,12 @@ The engine calls it once per command that loads the fleet, before the course sta
 === Host keys
 
 `HostKeys` lets a source vouch for a host's keys: sidera then accepts those keys and no other, and neither reads nor writes `known_hosts` for that host. A source must read them through a channel other than the network SSH uses, such as the hypervisor's API that reads them from the instance's disk or console; keys that it learned by connecting to the host's SSH port would vouch for nothing.
+
+=== Secrets of hosts
+
+`Password` and `BecomePassword` are references, such as `vault:kv/hosts/web-01#password`, which sidera resolves as it does those of `fleet.star`. Never send a value: the listing fails, because the value would have gone through the protocol and into memory where nothing masks it.
+
+The project lists what the source may refer to, in `sources.NAME.secrets` (<<Fleet sources>> in Part II); any other reference fails the listing. The setting belongs to sidera: the plugin does not receive it, and may not declare one named `secrets`.
 
 === Unreachable hosts
 

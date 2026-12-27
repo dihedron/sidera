@@ -297,6 +297,13 @@ message Host {
   // but never dialled, and each operation on it fails as unreachable.
   // address is empty then.
   string unreachable = 9;
+  // jump is the name of a host of the fleet, from any source.
+  string jump = 10;
+  // password and become_password are references to secrets, such as
+  // "vault:kv/hosts/web-01#password", never values. The project lists the
+  // prefixes it accepts in sources.NAME.secrets; any other fails the listing.
+  string password = 11;
+  string become_password = 12;
 }
 
 // ---- Executor messages ----
