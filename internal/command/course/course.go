@@ -371,7 +371,7 @@ func (c *Apply) run(bus *event.Bus, red *redact.Redactor, rec *logbook.Writer, c
 		return exitcode.Usage, nil, err
 	}
 	if store != nil {
-		so.Durability = store
+		so.Durability = whole{store, plugins.Finish}
 	}
 	v, err := p.Run(ctx, lang.RunOptions{
 		RunID:    runID,

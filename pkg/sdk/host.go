@@ -117,6 +117,7 @@ func (h Host) Exec(ctx context.Context, s Script) (*Output, error) { return h.ru
 
 // AtEnd leaves a scriptlet for the end of the run, whether it succeeds or
 // not: it removes what must not stay on the host. A failure is a warning.
+// A run that is cut short there and resumed runs it again.
 func (h Host) AtEnd(ctx context.Context, s Script) error {
 	_, err := h.run(ctx, s, true)
 	return err

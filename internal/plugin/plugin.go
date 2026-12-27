@@ -192,17 +192,23 @@ func (s *Set) register() error {
 // the number means nothing on its own.
 const stdVersion = "0.0.0"
 
-// Close runs what the plugins left for the end of the run and stops them.
-func (s *Set) Close() {
+// Finish runs what the plugins left for the end of the run.
+func (s *Set) Finish() {
 	ctx, cancel := context.WithTimeout(context.Background(), finishTimeout)
 	defer cancel()
 	var wg sync.WaitGroup
 	for _, p := range s.plugins {
-		if !s.leave {
-			wg.Go(func() { p.back.finish(ctx) })
-		}
+		wg.Go(func() { p.back.finish(ctx) })
 	}
 	wg.Wait()
+}
+
+// Close runs what is still left for the end of the run and stops the plugins.
+func (s *Set) Close() {
+	if !s.leave {
+		s.Finish()
+	}
+	var wg sync.WaitGroup
 	for _, p := range s.plugins {
 		wg.Go(p.close)
 	}
