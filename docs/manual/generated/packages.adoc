@@ -88,6 +88,9 @@
 | `internal/secret`
 | Package secret holds secret references (spec §4): a backend and a location, such as env:DB_PASSWORD, file:keys/db.pass, vault:kv/db#password or sops:secrets.yaml#db.password.
 
+| `internal/serve/store`
+| Package store keeps what "sidera serve" knows in PostgreSQL: people, their rights and the audit log (.specs/sidera-serve.md §5).
+
 | `internal/state`
 | Package state reads where the commands record runs: state.* of sidera.yaml and `--state` (.specs/sidera-durability.md §5).
 

@@ -20,9 +20,9 @@ import (
 // errURL never quotes the URL: it may hold a password.
 var errURL = errors.New("state.url: want postgres://USER@HOST/DATABASE?sslmode=verify-full, or a Unix socket: postgres:///DATABASE?host=/DIRECTORY")
 
-// poolConfig reads state.url. The password comes from state.password only,
+// PoolConfig reads state.url. The password comes from state.password only,
 // and a connection over the network is verified in full.
-func poolConfig(raw, password string) (*pgxpool.Config, error) {
+func PoolConfig(raw, password string) (*pgxpool.Config, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" {
 		return nil, errURL
