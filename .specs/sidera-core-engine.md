@@ -792,19 +792,18 @@ The redactor masks resolved secret bytes, any schema field typed `secret`, and f
 
 Write fleet and parameter snapshots at run exit, including handled failures, using all secrets registered during execution. An interrupted process can leave no snapshots. These files are diagnostics. Resume must request masked inputs again and resolve secret references afresh. Use sensitive parameter names or secret references from the start because earlier events cannot be retroactively masked.
 
-*Scope: v1 implements the first tier only, with no state store and no resume. The SQLite and PostgreSQL tiers come later, behind the same interface, without changes to courses or to the rest of the engine.*
+*Scope: v1 implements the first tier only, with no state store and no resume. PostgreSQL comes later, behind the same interface, without changes to courses or to the rest of the engine.*
 
-Durable execution is optional and chosen by configuration: the same engine runs with no state store (the default), with a SQLite file, or with PostgreSQL. Only the last two can resume an interrupted run; nothing else about a run differs between them.
+Durable execution is optional and chosen by configuration: the same engine runs with no state store (the default) or with PostgreSQL. Only the second can resume an interrupted run; nothing else about a run differs between them.
 
 ### Tiers
 
 | State store | Selected by | Resume | Controllers | Suits |
 | --- | --- | --- | --- | --- |
 | None (default) | nothing, or `--state none` | No: run again | Any number, no shared state | Laptops, CI, one-off runs |
-| SQLite file | `--state sqlite:.sidera/state.db` | Yes, on the controller that holds the file | One process per file (single writer) | A team’s controller, small sites |
-| PostgreSQL | `--state postgres://...` | Yes, from any controller that reaches the database | Several, sharing one database | Enterprise, high availability (for example Patroni with a synchronous standby) |
+| PostgreSQL | `--state postgres://...` | Yes, from any controller that reaches the database | One or several, sharing one database | A team’s controller, enterprise, high availability (for example Patroni with a synchronous standby) |
 
-Scaling up is a configuration change between runs: point `state.url` at the next tier and the next run uses it. Runs in flight are not migrated between stores.
+Turning it on is a configuration change between runs: set `state.url`, and the next run uses it. A run in flight stays as it was started.
 
 ### Configuration
 
@@ -812,8 +811,7 @@ Scaling up is a configuration change between runs: point `state.url` at the next
 # sidera.yaml
 state:
   # unset, or "none": no durable execution
-  url: "sqlite:.sidera/state.db"
-  # url: "postgres://sidera@db.example.org/sidera?sslmode=verify-full"
+  url: "postgres://sidera@db.example.org/sidera?sslmode=verify-full"
   password: "vault:kv/sidera/state#password"  # a secret reference, never inside the URL
   key: "vault:kv/sidera/state#key"            # seals step results (see Threat model)
 ```
@@ -829,14 +827,14 @@ type Durability interface {
     Run(ctx context.Context, run RunSpec, main func(context.Context) (Value, error)) (Value, error)
     Task(ctx context.Context, taskID string, body func(context.Context) (Value, error)) (Value, error)
     Step(ctx context.Context, key StepKey, call func(context.Context) (Result, error)) (Result, error)
-    Name() string // the tier: "none", "sqlite", "postgres"
+    Name() string // the tier: "none", "postgres"
 }
 ```
 
 - **direct** (no store) calls each function as it comes.
-- **dbos** wraps them in DBOS Transact for Go, whose system database is the SQLite file or the PostgreSQL database of `state.url`. The SQLite driver is pure Go, so the binary stays static.
+- **dbos** wraps them in DBOS Transact for Go, whose system database is the PostgreSQL database of `state.url`. Its driver is pure Go, so the binary stays static.
 
-The engine’s test suite runs against both implementations, and against both DBOS databases, so behaviour other than resuming cannot drift apart.
+The engine’s test suite runs against both implementations, so behaviour other than resuming cannot drift apart.
 
 ### How a run maps onto DBOS
 
@@ -864,9 +862,8 @@ Without a state store, `resume` refuses and points to `--state`. Automatic takeo
 
 | Threat | Mitigation |
 | --- | --- |
-| Step results in the database disclose data (generated keys, addresses) | Fields typed `secret` are sealed with `state.key` before they are stored; the SQLite file is created `0600`; PostgreSQL requires TLS with `verify-full` and a role limited to the Sidera schema |
+| Step results in the database disclose data (generated keys, addresses) | Fields typed `secret` are sealed with `state.key` before they are stored; PostgreSQL requires TLS with `verify-full` and a role limited to the Sidera schema |
 | A tampered row changes what replay returns | Each stored result carries an HMAC under `state.key`; a row that fails it stops the resume |
-| Two controllers write one SQLite file | DBOS opens it for one process; the host lease still guards the targets |
 | A DBOS upgrade changes recovery semantics | DBOS is pinned; the behaviours the design relies on are listed and checked by a regression suite on every upgrade |
 
 ## 13. CLI, project layout and a worked example
@@ -1014,7 +1011,7 @@ Decided on Dec 18, 2026:
 | Check-mode fidelity | Unknown values propagate; calls with Unknown inputs are skipped and reported | 6 |
 | sudo password | Passwordless scoped sudo by default; password mode opt-in per group | 10 |
 | Concurrent runs | Per-host lease on the target; `--no-lease` to opt out | 10 |
-| Interrupted runs | Optional durable execution on DBOS: none by default, SQLite or PostgreSQL by configuration, same code; without it, run again, with `check` to see what is left | 12 |
+| Interrupted runs | Optional durable execution on DBOS: none by default, PostgreSQL by configuration, same code; without it, run again, with `check` to see what is left | 12 |
 | Command line | Object and verb everywhere; programs run as courses (course apply, check, lint, test); v1 has no state store | 12, 13 |
 | API connections | Endpoint values made by connect operations; one plugin session per endpoint, opened on first use; secrets resolved only into Connect | 4, 6, 9 |
 | Configuration format | YAML (sidera.yaml), YAML 1.2, strict typed decoding, no anchors, aliases or tags | 13 |
