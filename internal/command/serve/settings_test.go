@@ -60,6 +60,9 @@ func conf(t testing.TB, change map[string]string) string {
 }
 
 func TestLoad(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the defaults of production mode are paths of Unix")
+	}
 	t.Setenv("SERVE_KEY", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
 	t.Setenv("SERVE_PW", "pw")
 	set, err := load(t.Context(), conf(t, nil), "")
