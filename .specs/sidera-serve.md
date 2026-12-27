@@ -74,7 +74,7 @@ The command line has what this takes (`sidera-library.md`):
 
 ### 4.4 The browser
 
-- Pages are made on the server with `html/template`; live events come over server-sent events. The scripts and styles are files of our own, embedded in the binary: no framework, no build step for them, nothing loaded from elsewhere.
+- Pages are made on the server with `html/template`; [htmx](https://htmx.org) swaps the parts that change, and live events come over server-sent events, with htmx's extension for them. htmx, its extension and our styles are files embedded in the binary, at a pinned version with a checksum that a test verifies: no other framework, no build step for them, nothing loaded from elsewhere. Handlers answer with a whole page, or with a part of it when htmx asks (`HX-Request`), from the same templates.
 - The form that starts a voyage is made from the `PARAMS` of its course. `simulate` is the first button, and `apply` shows what the last simulation predicted, if it had the same commit, fleet and parameters.
 - Every page links to the source of the version that runs, as AGPL-3.0 §13 asks of whoever changes the server.
 - The pages work with a keyboard and a screen reader (WCAG 2.2 AA).
@@ -159,7 +159,7 @@ It refuses an address that is not loopback. To go to production is to write the 
 | Whoever writes a course runs code on the worker (`local.*`, plugins) and on every host of its fleets | A commit runs only after its approval, by another person if so set; plugins from an allowed list; runs are children of the worker, apart from the web process | An approver who does not read what changed. Without approval, whoever can push to the branch runs code here. A run can read what the worker's user can: use a worker for each group of fleets that must be kept apart |
 | The web process is taken over | It has no SSH key, plugin or `state.key`, and its database user cannot read sealed results or change the audit log | It can make requests in the name of others until it is stopped: the worker checks the rights of the user named, not the user's presence |
 | The database is written to by others | Results of runs are sealed. Workers take only approved commits, by hash | Whoever writes there can grant roles and approve commits: its access is as good as an administrator's |
-| Text of hosts and courses attacks the browser of an operator | `html/template` escapes; a Content-Security-Policy without inline scripts; event text is shown as text, with control characters made visible | |
+| Text of hosts and courses attacks the browser of an operator | `html/template` escapes; a Content-Security-Policy without inline scripts or `eval`; htmx set to match (`allowEval`, `allowScriptTags` and `includeIndicatorStyles` off, `selfRequestsOnly` on), so no `hx-on` and no `js:` values; event text is shown as text, with control characters made visible | |
 | Requests forged from another site | `http.CrossOriginProtection`, and `SameSite` cookies | |
 | Passwords are guessed, or the table of users leaks | Growing delays; Argon2id | Weak passwords of local users: use B-46 in production |
 | A secret reaches the database or a page | Redaction in the child, before an event leaves it; secret parameters are references | A secret that a host prints in a form the redactor does not know |

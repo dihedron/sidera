@@ -4,7 +4,6 @@ Work agreed for after v1. Each item names the spec section that describes it.
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
-| B-1 | Durable execution on PostgreSQL: the lab and chaos runs that are left (`sidera-durability.md` §9, step 3) | §12 | Same interface as v1. Request masked parameters again and resolve references afresh (§12). SQLite was dropped on 2026-12-27: whoever wants to resume runs has a PostgreSQL. It took in B-2. Design: `sidera-durability.md`; the commands are done |
 | B-3 | Workload identity with SPIFFE/SPIRE | §15 | Proposal; decide the open question in §14 first |
 | B-4 | Windows targets over WinRM | §1 (non-goals) | Transport abstraction leaves room for it |
 | B-5 | The name "Sidera": a search by a trademark professional, then keep it or change it | §14 | A web search on 2026-12-27 found the mark SIDERA of Sidera Bio ApS in classes 9 and 42, the classes of software: EU 019024250, reported as registered, and US 79417433, whose goods are software for medicine. The registers themselves were not read. Sidera ICTease in Bolzano sells business software and SICE a control system for tunnels, both as Sidera; Sidero Labs, close in name and in field, makes Talos Linux. To settle before 1.0.0, and before anything is sold under the name: a change costs less the sooner it is made |
@@ -33,6 +32,7 @@ Work agreed for after v1. Each item names the spec section that describes it.
 | B-32, B-33, B-34 | Regular expressions, tables and styles, `yaml.encode` | 0.9.0 | `sidera-course-text.md` |
 | B-35 | The tools a module needs on its hosts | 0.8.0 | `sidera-module-tools.md` |
 | B-44 | sidera as a library, `course show`, and a fleet as JSON | 0.16.0 | `sidera-library.md` |
+| B-1 | Durable execution on PostgreSQL, with `course resume` and the logbook; it took in B-2 | 0.14.0, 0.15.0 | `sidera-durability.md`; chaos runs in `sidera-lab.md` §7 |
 | B-40 | Declared versions | 0.12.0 | `sidera-versions.md` |
 | B-41 | The library's modules made of modules, and the clusters of OpenLDAP and Keycloak | the library's 0.7.0 and 0.9.0 | `sidera-module-composition.md` |
 | B-19, B-28, B-29 | `validate` for files, scripts with CRLF line endings, homes of removed users on BusyBox | 0.14.0 | `sidera-safe-changes.md` |
