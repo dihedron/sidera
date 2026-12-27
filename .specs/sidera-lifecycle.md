@@ -1,7 +1,7 @@
 # Courses for the whole life of a service: setup, install, upgrade, uninstall, teardown
 
-- **Status:** Draft, 2026-12-27. Requested on the same day
-- **Repositories:** `sidera` (three operations), `sidera-module-library` (the courses)
+- **Status:** Approved, 2026-12-27. Requested on the same day; step 1 done
+- **Repositories:** `sidera` (four operations), `sidera-module-library` (the courses)
 - **Related specs:** `sidera-module-composition.md`, `sidera-lxd-nodes.md`, `sidera-core-engine.md` §3 and §15
 
 ## 1. Goal
@@ -35,19 +35,23 @@ sidera course apply teardown.star -p project=shop       # the name, to confirm
 
 ## 3. Keys, passwords and certificates
 
-A course sees no randomness, and must not (core engine §3). A result that a module cannot compute comes from an operation. The plugin `std` gets three, on the controller, next to `local.read` and `local.write`:
+A course sees no randomness, and must not (core engine §3): what a module cannot compute comes from an operation, and an operation has to be safe to repeat. So there is no `random()`. Each operation keeps a file that holds something random, and makes it only if it is missing.
 
-| Operation | Makes |
-| --- | --- |
-| `local.ssh_key(dest)` | An Ed25519 key pair, `dest` and `dest.pub` |
-| `local.password(dest, length = 32)` | A password of letters and digits |
-| `local.certificate(dest, name, addresses, ca = None, days = 365)` | `dest.key` and `dest.crt`, signed by the CA of `ca`; without `ca`, a CA, of ten years unless `days` says otherwise. ECDSA P-256 |
+**A host makes its own private key**, with `openssl` in a script of the module (`cmd.ensure`), and the key never leaves it. The module reads the public key back, and the controller signs a certificate for it. What several hosts share, or what is needed before there is a host, is made on the controller. The plugin `std` gets four operations, next to `local.read` and `local.write`:
 
-- They write in the project only, below a directory such as `secrets/`, with mode `0600`, and `0700` for the directory. The library writes a `.gitignore` there.
-- **A key or a password that is there is never replaced**, so the second run changes nothing. Only a certificate is made again, with the same key: when less than a third of its life is left, or when its name or addresses are others.
-- They return paths and public parts only. The course uses `secret("file:secrets/postgres")`, as today, so nothing secret passes through the program or the logbook.
-- They use Go's standard library, and need no `openssl` or `ssh-keygen`.
-- A project that has Vault, OpenBao or SOPS gives references instead, and nothing is made: every secret parameter still takes `vault:...`.
+| Operation | Keeps | Returns |
+| --- | --- | --- |
+| `local.ssh_key(dest, comment)` | An Ed25519 key pair, `dest` and `dest.pub` | The public key |
+| `local.password(dest, length = 32)` | A password of letters and digits | The path |
+| `local.ca(dest, name, days = 3650)` | A CA, `dest.key` and `dest.crt`; ECDSA P-256 | Its certificate |
+| `local.certificate(dest, ca, public_key, name, names, addresses, days = 365)` | A certificate for a server and a client, signed by that CA | The certificate |
+
+- They write in the project only, below a directory such as `secrets/`: keys and passwords with mode `0600`, a new directory with `0700`. The library writes a `.gitignore` there.
+- **A key or a password that is there is never replaced**, so the second run changes nothing. A certificate is made again, for the same key, when less than a third of its life is left, or when its public key, its name or its addresses are others. One that another CA signed is refused.
+- **The names on a certificate come from the course**, never from the host: the host gives a public key, and no signing request. So a host that was taken over cannot ask for the name of another.
+- They return public parts and paths only. The course uses `secret("file:secrets/postgres")`, as today, so nothing secret passes through the program, the logbook or the database of runs.
+- They use Go's libraries, and need no `openssl` or `ssh-keygen` on the controller.
+- A project that has Vault, OpenBao or SOPS gives references instead, and nothing is made: every secret parameter still takes `vault:...`. Certificates and keys made elsewhere are still accepted.
 
 An operation that runs any command on the controller would do as well, and is not proposed: a module from Git could then do anything with the rights of whoever runs it.
 
@@ -55,6 +59,7 @@ An operation that runs any command on the controller would do as well, and is no
 
 - Each module of a service has the functions `install()`, `upgrade()` and `uninstall()`, and the courses of the same names.
 - Names change once, before 1.0: `MODULE/main.star` becomes `install.star`; in `lxd-nodes`, `main.star` becomes `setup.star`, and `teardown.star` is new. `down.star`, which deletes machines by name, stays.
+- The modules that take a certificate and a key for each host also make them on the host, when none are given.
 - `patroni-lxd` has all five, and is the example to copy for a project of one's own: its files are a few lines that call the modules.
 - The `cis` modules have no `uninstall`: a hardened host is not turned back, and the manual says so.
 
@@ -76,8 +81,10 @@ An operation that runs any command on the controller would do as well, and is no
 | Threat | Mitigation |
 | --- | --- |
 | Secrets on the controller are committed to Git | `.gitignore` in the directory, mode `0600`; the manual recommends Vault or SOPS for more than a trial |
-| A module from Git makes the operator overwrite a file | The three operations replace no key and no password, refuse a file that they did not make, and write below the project only, as `local.write` |
+| A module from Git makes the operator overwrite a file | The operations replace no key and no password, refuse a file that they did not make, and write below the project only, as `local.write` |
 | The CA's key stays on the controller, and signs for anyone who reads it | A CA for each project; `uninstall -p data=true` deletes it. An organisation gives certificates of its own CA |
+| A host that was taken over asks for a certificate of another host | It gives a public key only; names and addresses come from the course and the fleet |
+| A module from Git signs a certificate with the project's CA | It can, as it can read any file of the project with `local.read`: review a module before pinning it |
 | `teardown` or `uninstall` on the wrong target | The confirmation; only what carries the module's mark; `simulate` first |
 | `uninstall` removes a package that something else on the host needs | Only the packages the module declares in `TOOLS`; no removal of dependencies |
 | An upgrade that breaks halfway leaves two versions | It stops at the first host that is not healthy and names it; run again, it goes on from there |
@@ -86,12 +93,15 @@ An operation that runs any command on the controller would do as well, and is no
 
 Each can be used without the next:
 
-1. sidera: the three operations, in 0.17.0.
+1. sidera: the four operations, in 0.17.0.
 2. Library: `setup` and `teardown` in `lxd-nodes`, the new names, and all five courses for `etcd`, `patroni` and `patroni-lxd`. On the lab: each course twice; an upgrade under a client that writes; an uninstall and an install again on the same data.
 3. `kafka` and `openbao`, then `openldap`, `keycloak` and `iam`, each on the lab with every system it supports.
 
-## 7. Decisions to take
+## 7. Decisions
 
-1. **The three operations in sidera** (section 3), rather than keys made by hand or by a command on the controller. Recommended: yes.
-2. **`uninstall` keeps the data** unless told otherwise. Recommended: yes.
-3. **`main.star` becomes `install.star` or `setup.star` in the library**, with no file left at the old name. Recommended: yes, as nothing is released as 1.0.
+Taken on 2026-12-27:
+
+1. sidera gets operations that make keys, passwords and certificates, and none that runs a command on the controller. Hosts make their own private keys.
+2. `uninstall` keeps the data, the certificates and the passwords unless told otherwise.
+3. `main.star` becomes `install.star`, and `setup.star` in `lxd-nodes`, with no file left at the old name.
+4. Marks that tell operations that read, that keep a state and that act apart are B-52, and nothing here waits for them.
