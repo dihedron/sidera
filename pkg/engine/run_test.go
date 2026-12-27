@@ -58,7 +58,7 @@ func TestCourse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want, _ := os.ReadFile("testdata/course.json"); strings.TrimSpace(string(want)) != string(got) || c.Params[1].Source() != "2" {
+	if want, _ := os.ReadFile("testdata/course.json"); strings.TrimSpace(strings.ReplaceAll(string(want), "\r\n", "\n")) != string(got) || c.Params[1].Source() != "2" {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	if _, err := p.Course(t.Context(), filepath.Join(p.Root(), "missing.star"), ""); kindOf(err) != Usage {
