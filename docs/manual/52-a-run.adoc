@@ -14,7 +14,7 @@ This chapter follows `sidera course apply main.star` from the command line to it
 . *The fleet.* The sources (fleet files, `plugin:NAME`) are read and merged into a frozen `fleet.Fleet`, and `--limit` is applied; the bus emits `fleet.built`.
 . *The course.* `lang.NewLoader` makes the loader, with the plugins' namespaces and, for `@git//` labels, the modules that `internal/module` pins; `lang.Load` compiles the entry module and everything it loads, and freezes them.
 
-Any failure up to here means nothing ran, and the exit status is `3`.
+Any failure up to here means nothing ran, and the exit status is `3`, or `4` if the run's deadline or an interrupt stopped it.
 
 === Running
 
