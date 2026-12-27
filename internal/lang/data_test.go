@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -79,7 +80,8 @@ func TestParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := p.Params.Describe()
-	if len(d) != 9 || d[0] != [4]string{"env", "enum{staging,prod}", `"staging"`, "where"} || d[8][2] != "" {
+	want := ParamInfo{Name: "env", Type: "enum{staging,prod}", Values: []string{"staging", "prod"}, Default: `"staging"`, Plain: "staging", Doc: "where"}
+	if len(d) != 9 || !reflect.DeepEqual(d[0], want) || d[7].Plain != "env:TOKEN" || !d[8].Required {
 		t.Fatalf("describe %v", d)
 	}
 	if !strings.Contains(p.Params.String(), "env, count") || p.Params.Type() != "params" {

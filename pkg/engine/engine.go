@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/dihedron/sidera/internal/config"
 	"github.com/dihedron/sidera/internal/durability/dbos"
@@ -26,6 +27,7 @@ import (
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/project"
+	"github.com/dihedron/sidera/pkg/semver"
 )
 
 // Options say how a project is used.
@@ -70,18 +72,39 @@ func (p *Project) Root() string { return p.root }
 
 // Param is a parameter that a course declares.
 type Param struct {
-	Name, Type string
-	Required   bool
-	Default    string // as Starlark writes it; empty if it is required
-	Doc        string
+	Name     string   `json:"name"`
+	Type     string   `json:"type"`
+	Values   []string `json:"values,omitempty"` // the only ones it takes, if it says so
+	Required bool     `json:"required"`
+	// Default is plain data; of a secret, its reference.
+	Default any    `json:"default,omitempty"`
+	Doc     string `json:"doc,omitempty"`
+
+	source string
+}
+
+// Source is the default as the course writes it, in Starlark.
+func (p Param) Source() string { return p.source }
+
+// Module is a module that a course loads, or the course itself, with what it
+// declares that it needs (REQUIRES and TOOLS). Versions are ranges.
+type Module struct {
+	Label    string            `json:"label"`
+	Sidera   string            `json:"sidera,omitempty"`
+	Plugins  map[string]string `json:"plugins,omitempty"`
+	Modules  map[string]string `json:"modules,omitempty"`
+	Tools    []string          `json:"tools,omitempty"`          // that every host must have
+	Optional []string          `json:"optional_tools,omitempty"` // that it uses where they are
+	Packages []string          `json:"packages,omitempty"`       // that it may install
 }
 
 // Course is what a course says of itself.
 type Course struct {
-	Label, Entry string
-	Modules      []string // that it loads, itself included
-	Params       []Param
-	Warnings     []string
+	Label    string   `json:"label"`
+	Entry    string   `json:"entry"`
+	Params   []Param  `json:"params"`
+	Modules  []Module `json:"modules"`
+	Warnings []string `json:"warnings"`
 }
 
 // Course loads a course and checks it without running it, as sidera course
@@ -102,7 +125,7 @@ func (p *Project) Course(ctx context.Context, file, entry string) (*Course, erro
 		return nil, usage(err)
 	}
 	defer func() { _ = l.Close() }()
-	out := &Course{}
+	out := &Course{Params: []Param{}, Modules: []Module{}, Warnings: []string{}}
 	plugins, err = plugin.Open(ctx, plugin.Options{
 		Root: p.root, Manifests: true, Check: project.Check(l, file), Warn: func(msg string) { out.Warnings = append(out.Warnings, msg) },
 	})
@@ -114,14 +137,40 @@ func (p *Project) Course(ctx context.Context, file, entry string) (*Course, erro
 	if err != nil {
 		return out, usage(err)
 	}
-	out.Label, out.Entry, out.Modules, out.Warnings = c.Label, c.Entry, l.Modules(), append(out.Warnings, c.Warnings...)
-	slices.Sort(out.Modules)
+	out.Label, out.Entry, out.Warnings = c.Label, c.Entry, append(out.Warnings, c.Warnings...)
+	labels := l.Modules()
+	slices.Sort(labels)
+	for _, label := range labels {
+		out.Modules = append(out.Modules, module(l, label))
+	}
 	if c.Params != nil {
 		for _, d := range c.Params.Describe() {
-			out.Params = append(out.Params, Param{Name: d[0], Type: d[1], Default: d[2], Required: d[2] == "", Doc: d[3]})
+			out.Params = append(out.Params, Param{Name: d.Name, Type: d.Type, Values: d.Values, Required: d.Required, Default: d.Plain, Doc: d.Doc, source: d.Default})
 		}
 	}
 	return out, nil
+}
+
+func module(l *lang.Loader, label string) Module {
+	m := Module{Label: label}
+	if r := l.RequiresOf(label); r != nil {
+		if !r.Sidera.IsZero() {
+			m.Sidera = r.Sidera.String()
+		}
+		m.Plugins, m.Modules = ranges(r.Plugins), ranges(r.Modules)
+	}
+	if t := l.ToolsOf(strings.TrimPrefix(label, "//")); t != nil {
+		m.Tools, m.Optional, m.Packages = t.Required, t.Optional, t.Packages
+	}
+	return m
+}
+
+func ranges(of map[string]semver.Range) map[string]string {
+	out := make(map[string]string, len(of))
+	for name, r := range of {
+		out[name] = r.String()
+	}
+	return out
 }
 
 // Event is an entry of the stream of a run, with its secrets masked. Its

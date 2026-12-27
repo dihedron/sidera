@@ -65,9 +65,28 @@ There is no other source of variables: no precedence ladder, no variables from t
 
 The fleet comes from the sources that `-f` names on the command line, else from the `fleet` setting, else from `fleet.star` in the project root. Several sources are merged in order: a host or group may be declared by one source only.
 
-A source is a fleet file, or `plugin:NAME` for a plugin that lists hosts, such as `plugin:lxd`; its settings are under `sources.NAME` in `sidera.yaml`. A plugin is asked once per run, and its answer does not change during the run. It may give each host's SSH keys, read through a channel other than SSH, such as a hypervisor's API.
+A source is a fleet file, a JSON file (<<A fleet as JSON>>), or `plugin:NAME` for a plugin that lists hosts, such as `plugin:lxd`; its settings are under `sources.NAME` in `sidera.yaml`. A plugin is asked once per run, and its answer does not change during the run. It may give each host's SSH keys, read through a channel other than SSH, such as a hypervisor's API.
 
 A source may also know a host it cannot give an address for yet, such as an instance still starting. That host is in the fleet, marked unreachable with the source's reason. sidera never connects to it: each operation on it fails with the error kind `unreachable`, and the other hosts run.
+
+=== A fleet as JSON
+
+A source whose name ends in `.json` is data, for fleets that a program writes. It is read strictly and never evaluated: an unknown or repeated name is an error. Hosts and groups have the arguments of `host()` and `group()`, by the same names:
+
+[source,json]
+----
+{
+  "groups": [
+    {"name": "web", "vars": {"env": "prod"}, "jump": "bastion", "become_password": "env:SUDO_PASSWORD"}
+  ],
+  "hosts": [
+    {"name": "bastion", "address": "203.0.113.7", "user": "ops"},
+    {"name": "web-01", "address": "203.0.113.11", "groups": ["web"], "vars": {"db_password": {"$secret": "vault:kv/db#password"}}}
+  ]
+}
+----
+
+Passwords are references to secrets, never the secrets themselves. Among the variables, the object `{"$secret": "REFERENCE"}` stands for `secret("REFERENCE")`. A number without a fraction or an exponent is an integer.
 
 === Selecting hosts
 

@@ -335,6 +335,16 @@ func (l *Loader) exec(label, filename string, src []byte) (starlark.StringDict, 
 // it; nil when it declares none.
 func (l *Loader) ToolsOf(filename string) *Tools { return l.tools[filename] }
 
+// RequiresOf is the REQUIRES of a loaded module; nil when it has none.
+func (l *Loader) RequiresOf(label string) *Requires {
+	m := l.cache[label]
+	if m == nil {
+		return nil
+	}
+	r, _ := m.globals["REQUIRES"].(*Requires)
+	return r
+}
+
 // Predeclared are the names a module starts with: test files also get mock
 // and assert (.specs/sidera-course-test.md §2), and those of @std _net.
 func Predeclared(label string) starlark.StringDict {

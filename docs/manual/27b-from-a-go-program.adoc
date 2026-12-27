@@ -1,0 +1,44 @@
+== Courses from a Go program
+
+The package `github.com/dihedron/sidera/pkg/engine` loads, simulates, applies and resumes courses from a Go program. The `sidera` command itself runs on it, so a run is the same in both. The package can change in any release before 1.0.0.
+
+WARNING: A course runs code in the program's own process and with its rights: `local` operations change its files, and plugins are started by it. A program that does not trust its courses starts `sidera` as a separate process with fewer rights instead.
+
+sidera is under AGPL-3.0-only. A program that links the package has to be released under the same license when it is distributed, or when people use it over a network.
+
+=== An example
+
+This function runs a course: it asks for the parameters that are missing, says what each operation changes, and returns when the run ends. The whole program is in `docs/example/engine`, and a test runs it on every change.
+
+[source,go]
+----
+include::../example/engine/main.go[tag=run]
+----
+
+=== What a program can count on
+
+[cols="1,3"]
+|===
+| Topic | Rule
+
+| Projects
+| `Open` finds the project of a directory as the command does, and reads its `sidera.yaml`. Relative paths are those of the process, and so are the variables that `env:` secrets name.
+
+| What a course is
+| `Project.Course` checks a course as `sidera course preflight` does, and gives its parameters, its modules and what each declares that it needs. `sidera course show -o json` prints the same.
+
+| Runs
+| `Project.Run` returns when the run ends. Several runs can go on at once, each in a goroutine of its own.
+
+| Cancelling
+| The end of the context stops a run. With a database (`Options.State`), `Project.Resume` goes on with it later, on this machine or on another (<<Resuming a run>>).
+
+| Events
+| `Run.Events` receives each event of the logbook in order, with its secrets masked. After an error it gets no more; the run goes on, and returns the error at its end.
+
+| The logbook
+| Files in `.sidera/runs`, unless `Run.Logbook` keeps the events and the snapshots elsewhere. Files that `file.fetch` brings from hosts still go to that directory, or to `Run.Dir`.
+
+| Errors
+| Each is an `*engine.Error`. Its `Kind` says whether the run was refused, failed or was stopped, and `Kind.ExitCode` is the exit status of the command (<<Exit codes>>).
+|===

@@ -174,7 +174,8 @@ type Resume struct {
 	// Params are the masked parameters of the run, which the database does not
 	// hold, and no other.
 	Params   map[string]string
-	Dir      string // as in Run
+	Logbook  Logbook // these as in Run
+	Dir      string
 	SSHAgent string
 	Events   func(Event) error
 }
@@ -222,7 +223,7 @@ func (p *Project) Resume(ctx context.Context, o Resume) (*Result, error) {
 		Project: &again, cfg: cfg, id: o.RunID, now: h.Now, secret: h.Secret, database: &database, resumed: &resumed{store: store, head: h},
 		spec: Run{
 			File: filepath.Join(p.root, filepath.FromSlash(h.Course)), Entry: h.Entry, Mode: Apply, Params: params, Limit: h.Limit,
-			AcceptNewHostKeys: h.AcceptNew, NoLease: h.NoLease, Dir: o.Dir, SSHAgent: o.SSHAgent, Events: o.Events,
+			AcceptNewHostKeys: h.AcceptNew, NoLease: h.NoLease, Logbook: o.Logbook, Dir: o.Dir, SSHAgent: o.SSHAgent, Events: o.Events,
 		},
 	}
 	r.defaults()
@@ -233,11 +234,7 @@ func (p *Project) Resume(ctx context.Context, o Resume) (*Result, error) {
 		r.spec.Fleet = append(r.spec.Fleet, f)
 	}
 	cfg.Forks, cfg.Timeout, cfg.OpTimeout = h.Forks, h.Timeout, h.OpTimeout
-	rec, err := logbook.Resume(r.spec.Dir, o.RunID)
-	if err != nil {
-		return nil, &Error{Kind: Failed, Err: err}
-	}
-	return r.start(ctx, rec)
+	return r.start(ctx, logbook.Resume)
 }
 
 // resumed is the earlier part of a run.

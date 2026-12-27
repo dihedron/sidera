@@ -360,3 +360,29 @@ func TestSimulate(t *testing.T) {
 		t.Fatalf("simulate after apply: %v", err)
 	}
 }
+
+func TestShow(t *testing.T) {
+	dir := projectOf(t, files())
+	file := filepath.Join(dir, "main.star")
+	for output, want := range map[string][]string{
+		"plain": {"//main.star:main\n", "param n: int, ", "//main.star needs: sidera "},
+		"json":  {`"label": "//main.star"`, `"name": "n"`, `"modules": [`, `"warnings": [`},
+	} {
+		out := capture(t)
+		c := &Show{Output: output}
+		c.Args.Course = file
+		if err := c.Execute(nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range want {
+			if !strings.Contains(out.String(), w) {
+				t.Errorf("%s: no %q in\n%s", output, w, out)
+			}
+		}
+	}
+	c := &Show{}
+	c.Args.Course = filepath.Join(dir, "missing.star")
+	if err := c.Execute(nil); err == nil {
+		t.Error("a missing course is shown")
+	}
+}

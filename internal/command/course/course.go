@@ -1,18 +1,21 @@
 // Package course is the course object of the command line (spec §13):
-// sidera course apply | resume | simulate | preflight | test. A course is an entry module and the function it
+// sidera course apply | resume | simulate | show | preflight | test. A course is an entry module and the function it
 // names (main unless given after a colon).
 package course
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -42,6 +45,7 @@ type Course struct {
 	Apply     Apply     `command:"apply" description:"Apply a course"`
 	Resume    Resume    `command:"resume" description:"Go on with a run that stopped before its end"`
 	Simulate  Simulate  `command:"simulate" description:"Show what applying a course would change, changing nothing"`
+	Show      Show      `command:"show" description:"Print the parameters of a course and what it needs"`
 	Preflight Preflight `command:"preflight" description:"Load a course and check it without running it"`
 	Test      Test      `command:"test" description:"Run the tests of *_test.star files against mocked operations"`
 }
@@ -77,7 +81,7 @@ func identifier(s string) bool {
 
 // Sources are the options that build the fleet.
 type Sources struct {
-	Fleet    []string `short:"f" long:"fleet" description:"Fleet file, or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)" value-name:"SOURCE"`
+	Fleet    []string `short:"f" long:"fleet" description:"Fleet file (Starlark, or data if it ends in .json), or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)" value-name:"SOURCE"`
 	Limit    string   `long:"limit" description:"Selection that narrows every selection the course makes" value-name:"EXPR"`
 	MaxSteps uint64   `long:"max-steps" value-name:"N" description:"Step budget of each Starlark thread" default:"10000000"`
 }
@@ -231,12 +235,12 @@ type Preflight struct {
 	MaxSteps uint64 `long:"max-steps" value-name:"N" description:"Step budget of each module's top level" default:"10000000"`
 }
 
-// Execute loads the course and prints what it found.
-func (c *Preflight) Execute([]string) error {
+// load loads the course and checks it, printing its warnings.
+func (c *Preflight) load() (*engine.Course, error) {
 	file, entry := c.split()
 	p, err := engine.Open(filepath.Dir(file), engine.Options{Offline: c.Offline, MaxSteps: c.MaxSteps})
 	if err != nil {
-		return exit(err)
+		return nil, exit(err)
 	}
 	found, err := p.Course(context.Background(), file, entry)
 	if found != nil {
@@ -245,23 +249,90 @@ func (c *Preflight) Execute([]string) error {
 		}
 	}
 	if err != nil {
-		return exit(err)
+		return nil, exit(err)
+	}
+	return found, nil
+}
+
+// Execute loads the course and prints what it found.
+func (c *Preflight) Execute([]string) error {
+	found, err := c.load()
+	if err != nil {
+		return err
+	}
+	var labels []string
+	for _, m := range found.Modules {
+		labels = append(labels, m.Label)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s:%s: ok\nmodules: %s\n", found.Label, found.Entry, strings.Join(found.Modules, ", "))
-	for _, d := range found.Params {
-		def := "required"
-		if !d.Required {
-			def = "default " + d.Default
+	fmt.Fprintf(&b, "%s:%s: ok\nmodules: %s\n", found.Label, found.Entry, strings.Join(labels, ", "))
+	params(&b, found.Params)
+	_, err = io.WriteString(Stdout, b.String())
+	return err
+}
+
+// Show prints what a course says of itself, after the checks of Preflight.
+type Show struct {
+	Preflight
+	Output string `long:"output" short:"o" description:"Rendering: plain or json" default:"plain" choice:"plain" choice:"json"`
+}
+
+// Execute prints the parameters of the course, and what each of its modules
+// declares that it needs.
+func (c *Show) Execute([]string) error {
+	found, err := c.load()
+	if err != nil {
+		return err
+	}
+	if c.Output == "json" {
+		enc := json.NewEncoder(Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(found)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s:%s\n", found.Label, found.Entry)
+	params(&b, found.Params)
+	for _, m := range found.Modules {
+		var needs []string
+		if m.Sidera != "" {
+			needs = append(needs, "sidera "+m.Sidera)
 		}
-		fmt.Fprintf(&b, "param %s: %s, %s", d.Name, d.Type, def)
-		if d.Doc != "" {
-			fmt.Fprintf(&b, " (%s)", d.Doc)
+		for _, of := range []struct {
+			name   string
+			ranges map[string]string
+		}{{"plugin ", m.Plugins}, {"module ", m.Modules}} {
+			for _, n := range slices.Sorted(maps.Keys(of.ranges)) {
+				needs = append(needs, of.name+n+" "+of.ranges[n])
+			}
 		}
-		b.WriteByte('\n')
+		for _, of := range []struct {
+			name  string
+			names []string
+		}{{"tools ", m.Tools}, {"optional tools ", m.Optional}, {"installs ", m.Packages}} {
+			if len(of.names) > 0 {
+				needs = append(needs, of.name+strings.Join(of.names, " "))
+			}
+		}
+		if len(needs) > 0 {
+			fmt.Fprintf(&b, "%s needs: %s\n", m.Label, strings.Join(needs, "; "))
+		}
 	}
 	_, err = io.WriteString(Stdout, b.String())
 	return err
+}
+
+func params(b *strings.Builder, ps []engine.Param) {
+	for _, d := range ps {
+		def := "required"
+		if !d.Required {
+			def = "default " + d.Source()
+		}
+		fmt.Fprintf(b, "param %s: %s, %s", d.Name, d.Type, def)
+		if d.Doc != "" {
+			fmt.Fprintf(b, " (%s)", d.Doc)
+		}
+		b.WriteByte('\n')
+	}
 }
 
 // Test runs the tests of test files against mocked operations

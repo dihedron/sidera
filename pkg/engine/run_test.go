@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -53,11 +54,12 @@ func TestCourse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := fmt.Sprintf("%+v", c.Params), `[{Name:who Type:string Required:true Default: Doc:whom to greet} {Name:times Type:int Required:false Default:2 Doc:}]`; got != want {
-		t.Errorf("got  %s\nwant %s", got, want)
+	got, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if c.Entry != "main" || strings.Join(c.Modules, " ") != "//main.star @op//http @op//local" {
-		t.Errorf("%+v", c)
+	if want, _ := os.ReadFile("testdata/course.json"); strings.TrimSpace(strings.ReplaceAll(string(want), "\r\n", "\n")) != string(got) || c.Params[1].Source() != "2" {
+		t.Errorf("got  %s\nwant %s", got, want)
 	}
 	if _, err := p.Course(t.Context(), filepath.Join(p.Root(), "missing.star"), ""); kindOf(err) != Usage {
 		t.Errorf("a missing course: %v", err)
@@ -330,5 +332,48 @@ func TestSecretInResult(t *testing.T) {
 	}
 	if got := fmt.Sprint(r.Value); strings.Contains(got, token) || !strings.Contains(got, "you sent ") {
 		t.Errorf("the result: %s", got)
+	}
+}
+
+// memory is a logbook that is no files.
+type memory struct {
+	types  []string
+	files  map[string]string
+	closed bool
+	err    error
+}
+
+func (m *memory) Write(e Event) error {
+	m.types = append(m.types, string(e.Type))
+	return m.err
+}
+
+func (m *memory) WriteFile(name string, data []byte) error {
+	m.files[name] = string(data)
+	return nil
+}
+
+func (m *memory) Close() error { m.closed = true; return nil }
+
+func TestLogbook(t *testing.T) {
+	p := open(t)
+	m := &memory{files: map[string]string{}}
+	r := Run{File: filepath.Join(p.Root(), "main.star"), Params: map[string]string{"who": "you"}, Fleet: []string{filepath.Join(p.Root(), "fleet.json")}, Logbook: m}
+	res, err := p.Run(t.Context(), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(m.types); m.types[0] != string(event.RunStart) || m.types[n-1] != string(event.RunEnd) || !m.closed {
+		t.Errorf("%v, closed %v", m.types, m.closed)
+	}
+	if len(m.files) != 3 || !strings.Contains(m.files["fleet.json"], `"from-json"`) || !strings.Contains(m.files["params.json"], `"you"`) {
+		t.Errorf("%v", m.files)
+	}
+	if _, err := os.Stat(filepath.Join(p.Root(), ".sidera")); !errors.Is(err, os.ErrNotExist) || res.RunID == "" {
+		t.Errorf("the run left files: %v", err)
+	}
+	m.err = errors.New("the database is gone")
+	if _, err := p.Run(t.Context(), r); kindOf(err) != Failed || !strings.Contains(err.Error(), "is gone") {
+		t.Errorf("a logbook that fails: %v", err)
 	}
 }

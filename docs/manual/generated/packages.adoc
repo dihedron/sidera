@@ -14,7 +14,7 @@
 | Package config is the config object of the command line (spec §13): sidera config show, the settings in force and where each comes from.
 
 | `internal/command/course`
-| Package course is the course object of the command line (spec §13): sidera course apply \| resume \| simulate \| preflight \| test.
+| Package course is the course object of the command line (spec §13): sidera course apply \| resume \| simulate \| show \| preflight \| test.
 
 | `internal/command/fleet`
 | Package fleet is the fleet object of the command line: sidera fleet show [HOST], with the merged variables of each host and the origin of each (spec §5).

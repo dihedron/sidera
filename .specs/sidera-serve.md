@@ -57,10 +57,10 @@ The worker writes the events to the database as they come, already redacted by t
 
 If a worker dies, its child is stopped with it. Another worker sees that the request has no living owner (an advisory lock, as in `sidera-durability.md` §4.4) and resumes the run. If operations were in flight that are not safe to repeat, the run waits for a person, who sees them and decides, as `--rerun-inflight` asks today. Masked parameters are asked again.
 
-What the command line lacks for this:
+The command line has what this takes (`sidera-library.md`):
 
 - a fleet as data: `--fleet FILE.json`, hosts, groups and variables, read strictly and never evaluated;
-- `course show FILE`: the parameters of a course with their types, defaults, limits and texts, and the plugins and tools it asks for, as JSON.
+- `course show FILE -o json`: the parameters of a course with their types, defaults, values and texts, and the versions, plugins and tools that its modules ask for.
 
 ### 4.3 Projects and approval
 

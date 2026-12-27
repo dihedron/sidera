@@ -59,6 +59,12 @@ func addFleet(b *fleet.Builder, file string, maxSteps uint64) error {
 	if len(src) > MaxModuleSize {
 		return fmt.Errorf("fleet %s: larger than %d bytes", file, MaxModuleSize)
 	}
+	if strings.HasSuffix(file, ".json") {
+		if err := b.AddJSON(src); err != nil {
+			return fmt.Errorf("fleet %s: %w", file, err)
+		}
+		return nil
+	}
 	predeclared := starlark.StringDict{
 		"struct": starlark.NewBuiltin("struct", starlarkstruct.Make),
 		"secret": starlark.NewBuiltin("secret", builtinSecret),
