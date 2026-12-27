@@ -35,7 +35,7 @@ const DefaultEntry = "main"
 // ErrParams marks a parameter the command line got wrong.
 var ErrParams = errors.New("invalid parameters")
 
-// Program is a loaded entry module and the function the course applys.
+// Program is a loaded entry module and the function that a run calls.
 type Program struct {
 	Label  string
 	Entry  string

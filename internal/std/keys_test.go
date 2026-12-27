@@ -1,6 +1,7 @@
 package std_test
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -290,6 +291,17 @@ func TestCA(t *testing.T) {
 	b.want(`[True, False]`, `local.ca(dest = "old", name = "old").changed`, `local.ca(dest = "old", name = "old").changed`)
 	if n := parse(t, b.project("old.crt")); !own.PublicKey.Equal(n.PublicKey) || time.Until(n.NotAfter) < 3000*24*time.Hour || b.project("old.key") != keyPEM(t, own) {
 		t.Errorf("not renewed for the same key: %v", n.NotAfter)
+	}
+	// one that openssl made: clients find it by its name and key identifier, byte
+	// for byte, from the certificates that it signed before
+	theirs := old("", 40*24*time.Hour)
+	theirs.RawSubject = []byte("\x30\x10\x31\x0e\x30\x0c\x06\x03\x55\x04\x03\x0c\x05their")
+	theirs.SubjectKeyId = []byte("not as Go computes it")
+	b.put("theirs.key", keyPEM(t, own), 0o600)
+	b.put("theirs.crt", issue(t, theirs, nil, own.Public(), own), 0o644)
+	b.want(`[True]`, `local.ca(dest = "theirs", name = "their").changed`)
+	if n := parse(t, b.project("theirs.crt")); !bytes.Equal(n.RawSubject, theirs.RawSubject) || !bytes.Equal(n.SubjectKeyId, theirs.SubjectKeyId) {
+		t.Errorf("renewed as another CA: subject %x, key identifier %q", n.RawSubject, n.SubjectKeyId)
 	}
 	b.put("young.key", keyPEM(t, own), 0o600)
 	b.put("young.crt", issue(t, old("young", 60*24*time.Hour), nil, own.Public(), own), 0o644)

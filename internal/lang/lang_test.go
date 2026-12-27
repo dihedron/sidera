@@ -395,7 +395,7 @@ func TestRuntimeHosts(t *testing.T) {
 		wantErr(t, err, want)
 	}
 	_, _, err := course(t, runCase{files: courseFiles("X = host(\"a\")\ndef main(ctx):\n    pass\n")})
-	wantErr(t, err, "only available while the course applys")
+	wantErr(t, err, "only available while a course is applied")
 }
 
 // --- Concurrency builtins ---
@@ -479,7 +479,7 @@ func TestSerialSpawnJoin(t *testing.T) {
 	}
 	for _, name := range []string{"parallel(hostset(), len)", "serial(hostset(), len)", "spawn(len)", "join([])"} {
 		_, _, err := course(t, runCase{files: courseFiles("X = " + name + "\ndef main(ctx):\n    pass\n")})
-		wantErr(t, err, "only available while the course applys")
+		wantErr(t, err, "only available while a course is applied")
 	}
 }
 
@@ -522,7 +522,7 @@ func TestAttemptRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err := course(t, runCase{files: courseFiles("X = retry(len)\ndef main(ctx):\n    pass\n")})
-	wantErr(t, err, "only available while the course applys")
+	wantErr(t, err, "only available while a course is applied")
 	// A retry pause stops when the run does.
 	ctxSleep := func(context.Context, time.Duration) error { return context.Canceled }
 	_, _, err = course(t, runCase{files: courseFiles("def main(ctx):\n    return retry(lambda: fail(\"x\"))\n"), opts: RunOptions{Sleep: ctxSleep}})
