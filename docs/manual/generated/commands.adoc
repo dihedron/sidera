@@ -44,7 +44,7 @@ Print hosts, groups and merged variables, with the origin of each.
 | Show this host only
 
 | `-f`, `--fleet=SOURCE`
-| Fleet file, or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)
+| Fleet file (Starlark, or data if it ends in .json), or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)
 
 | `--limit=EXPR`
 | Selection to narrow the hosts to
@@ -90,7 +90,7 @@ Apply a course.
 | Entry module, and the function to run (default main)
 
 | `-f`, `--fleet=SOURCE`
-| Fleet file, or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)
+| Fleet file (Starlark, or data if it ends in .json), or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)
 
 | `--limit=EXPR`
 | Selection that narrows every selection the course makes
@@ -181,7 +181,7 @@ Show what applying a course would change, changing nothing.
 | Entry module, and the function to run (default main)
 
 | `-f`, `--fleet=SOURCE`
-| Fleet file, or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)
+| Fleet file (Starlark, or data if it ends in .json), or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)
 
 | `--limit=EXPR`
 | Selection that narrows every selection the course makes
@@ -223,6 +223,29 @@ Show what applying a course would change, changing nothing.
 | Exit 2 when the run succeeded and changed something (simulate: would change or run something)
 |===
 
+==== sidera course show
+
+Print the parameters of a course and what it needs.
+
+`sidera course show [OPTIONS] FILE[:ENTRY]`
+
+[cols="3,5"]
+|===
+| Argument or option | Meaning
+
+| `FILE[:ENTRY]`
+| Entry module, and the function to run (default main)
+
+| `--offline`
+| Fetch no module from Git: use the vendored copies and the cache only
+
+| `--max-steps=N`
+| Step budget of each module's top level (default: 10000000)
+
+| `-o`, `--output=plain\|json`
+| Rendering: plain or json (default: plain)
+|===
+
 ==== sidera course preflight
 
 Load a course and check it without running it.
@@ -257,7 +280,7 @@ Run the tests of *_test.star files against mocked operations.
 | Test files or directories (default: the project)
 
 | `-f`, `--fleet=SOURCE`
-| Fleet file, or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)
+| Fleet file (Starlark, or data if it ends in .json), or plugin:NAME for a fleet plugin; repeatable, merged in order (default: those of sidera.yaml, or fleet.star in the project root)
 
 | `--limit=EXPR`
 | Selection that narrows every selection the course makes

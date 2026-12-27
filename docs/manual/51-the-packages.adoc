@@ -23,7 +23,7 @@ sidera is one Go module, `github.com/dihedron/sidera`, built into one static bin
 | `internal/lang` (the language), `internal/sched` and `internal/durability` (running tasks), `internal/plugin` and `internal/std` (operations), `internal/remote` (hosts), `internal/fleet`, `internal/config`, `internal/module`, `internal/secret`, `internal/redact`, `internal/event`, `internal/output`, `internal/logbook`, `internal/exitcode`
 
 | Public
-| `pkg/sdk` and `pkg/sdk/sdktest` (for plugins), `pkg/plugin/v1` (the protocol), `pkg/semver`, `pkg/metadata`
+| `pkg/engine` (above), `pkg/sdk` and `pkg/sdk/sdktest` (for plugins), `pkg/plugin/v1` (the protocol), `pkg/semver`, `pkg/metadata`
 |===
 
 Two rules hold the layers apart. The engine holds no global mutable state: everything a run needs is passed in its options, so that two runs in one process, as the tests make, share nothing. And the operations of the binary are a plugin like any other: `internal/std` is written against `pkg/sdk` and served in the engine's process through the same protocol (`sdk.InProcess`), so its operations reach hosts through the same callbacks as a third-party plugin's. It is given one thing more, `std.Env`: the project's directory and the run's, for the operations that read project files or keep what they fetch.

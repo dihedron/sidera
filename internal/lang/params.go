@@ -40,17 +40,28 @@ func (p *Params) Freeze()               {}
 func (p *Params) Truth() starlark.Bool  { return true }
 func (p *Params) Hash() (uint32, error) { return 0, errors.New("params cannot be hashed") }
 
-// Describe lists the parameters: name, type, default (empty if required)
-// and doc.
-func (p *Params) Describe() [][4]string {
-	var out [][4]string
+// ParamInfo is what a parameter says of itself.
+type ParamInfo struct {
+	Name, Type, Doc string
+	Values          []string // those of an enum
+	Required        bool
+	Default         string // as Starlark writes it
+	Plain           any    // the default as plain data; of a secret, its reference
+}
+
+// Describe lists the parameters.
+func (p *Params) Describe() []ParamInfo {
+	var out []ParamInfo
 	for _, n := range p.names {
 		q := p.params[n]
-		def := ""
+		d := ParamInfo{Name: n, Type: q.typ.String(), Doc: q.doc, Values: q.typ.values, Required: q.def == nil}
 		if q.def != nil {
-			def = q.def.String()
+			d.Default, d.Plain = q.def.String(), Plain(q.def)
+			if s, ok := q.def.(*Secret); ok {
+				d.Plain = s.ref.String()
+			}
 		}
-		out = append(out, [4]string{n, q.typ.String(), def, q.doc})
+		out = append(out, d)
 	}
 	return out
 }

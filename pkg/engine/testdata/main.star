@@ -2,6 +2,7 @@ load("@op//http", "http")
 load("@op//local", "local")
 
 REQUIRES = requires(sidera = "[0.1.0,)")
+TOOLS = tools(required = ["jq"], optional = ["ss"], provides = provides(packages = ["nginx*"]))
 PARAMS = params(who = param.string(doc = "whom to greet"), times = param.int(default = 2))
 
 def main(ctx):

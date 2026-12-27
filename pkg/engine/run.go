@@ -50,12 +50,29 @@ type Run struct {
 	AcceptNewHostKeys bool
 	// NoLease does not keep other runs off the hosts.
 	NoLease bool
-	// Dir is the logbook; empty for .sidera/runs in the project.
+	// Logbook keeps the record of the run; nil for files in Dir.
+	Logbook Logbook
+	// Dir is the directory of the logbook, where a run also keeps the files
+	// it fetches from hosts; empty for .sidera/runs in the project.
 	Dir      string
 	SSHAgent string // the socket of an agent, if one is to be used
 	// Events receives each event in order, one at a time. After an error it
 	// gets no more; the run goes on, and returns the error at its end.
 	Events func(Event) error
+}
+
+// Logbook keeps the record of a run, for a program that does not want files.
+// All that it gets has its secrets masked. An error does not stop the run,
+// which returns it at its end.
+type Logbook interface {
+	// Write receives each event in order, one at a time: the first is
+	// run.start and the last run.end.
+	Write(Event) error
+	// WriteFile receives fleet.json, params.json and plugins.json, once each,
+	// before the last event.
+	WriteFile(name string, data []byte) error
+	// Close comes after the last event.
+	Close() error
 }
 
 // Result is what a run did, as far as it came.
@@ -117,11 +134,7 @@ func (p *Project) Run(ctx context.Context, spec Run) (*Result, error) {
 	if r.id, err = event.NewRunID(r.now); err != nil {
 		return nil, &Error{Kind: Failed, Err: err}
 	}
-	rec, err := logbook.Create(r.spec.Dir, r.id)
-	if err != nil {
-		return nil, &Error{Kind: Failed, Err: err}
-	}
-	return r.start(ctx, rec)
+	return r.start(ctx, logbook.Create)
 }
 
 func (r *running) defaults() {
@@ -135,7 +148,15 @@ func (r *running) defaults() {
 
 // start runs the course from its beginning, for a new run and for one that
 // goes on.
-func (r *running) start(ctx context.Context, rec *logbook.Writer) (*Result, error) {
+func (r *running) start(ctx context.Context, files func(dir, runID string) (*logbook.Writer, error)) (*Result, error) {
+	rec := r.spec.Logbook
+	if rec == nil {
+		w, err := files(r.spec.Dir, r.id)
+		if err != nil {
+			return nil, &Error{Kind: Failed, Err: err}
+		}
+		rec = w
+	}
 	tier := "none"
 	if r.database != nil {
 		tier = "postgres"
@@ -208,7 +229,7 @@ func (s sink) Write(e Event) error { return s(e) }
 func (sink) Close() error          { return nil }
 
 // run is the run between its first event and its last.
-func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor, rec *logbook.Writer) (kind Kind, result any, runErr error) {
+func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor, rec Logbook) (kind Kind, result any, runErr error) {
 	cfg, root := r.cfg, r.root
 	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
 	defer cancel()
@@ -323,7 +344,7 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 }
 
 // snapshot keeps the redacted fleet, parameters and plugins in the run record.
-func snapshot(rec *logbook.Writer, red *redact.Redactor, inv *fleet.Fleet, params map[string]string, plugins []plugin.Info) error {
+func snapshot(rec Logbook, red *redact.Redactor, inv *fleet.Fleet, params map[string]string, plugins []plugin.Info) error {
 	cleanParams := make(map[string]string, len(params))
 	for k, v := range params {
 		cleanParams[k] = red.Field(k, v)

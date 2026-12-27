@@ -26,13 +26,14 @@ The package is `pkg/engine`:
 p, err := engine.Open(dir, engine.Options{State: url}) // PostgreSQL; none for runs that cannot be resumed
 
 c, err := p.Course(ctx, file, "main") // without running it
-c.Params                              // name, type, default, text
+c.Params                              // name, type, values, default, text
+c.Modules                             // the versions, plugins and tools each asks for
 
 r, err := p.Run(ctx, engine.Run{
 	File:   file,
 	Mode:   engine.Apply, // or Simulate
 	Params: map[string]string{"release": "1.4"},
-	Fleet:  []string{"fleet.star"}, // files or plugins; empty for the project's own
+	Fleet:  []string{"fleet.json"}, // files or plugins; empty for the project's own
 	Limit:  "group:web",
 	Events: func(e engine.Event) error { … },
 })
@@ -46,7 +47,8 @@ r, err = p.Resume(ctx, engine.Resume{RunID: id, RerunInFlight: true})
 - **To cancel is to end the context.** A durable run can then be resumed. A run cancelled while it is prepared is `aborted`, not `usage`.
 - **Events** are those of the logbook, already redacted, in order. After an error of the function it gets no more of them; the run goes on, as with a full disk, and returns the error at its end.
 - **The version** of the engine, which `REQUIRES`, the plugins and `resume` compare, is that of the module in a program that is not `sidera`. A local copy (`replace`) has none, as with `go build`.
-- **The logbook** is an interface with two functions, to write an event and to store a snapshot. The files of `.sidera/runs` are one implementation, and `sidera serve` adds the database.
+- **The logbook** is an interface, `Logbook`: write an event, store a snapshot, close. The files of `.sidera/runs` are used when a program gives none.
+- **A fleet as data** is a source whose name ends in `.json`: hosts and groups with the arguments of `host()` and `group()`. It is read strictly (unknown and repeated names are errors, sizes as for a fleet file) and never evaluated. A password that is not a reference is refused, and the error does not repeat it. Among variables, `{"$secret": "REFERENCE"}` is a secret. A resumed run finds the file where it was, as with the other kinds.
 - **Errors** carry a kind (`usage`, `incompatible`, `failed`, `aborted`, `interrupted`), which the command line turns into its exit statuses.
 
 `sidera serve` reads projects and courses with the package, and still gives each run a process of its own (`sidera-serve.md` §4.2): a package cannot keep a run that uses up the memory from ending the server.
@@ -63,12 +65,13 @@ r, err = p.Resume(ctx, engine.Resume{RunID: id, RerunInFlight: true})
 
 - The tests of the command line pass unchanged on the package.
 - Two runs at once in a process, with different parameters, secrets and logbooks, under the race detector.
+- A fuzz target for the fleet as data.
 - An example program in `docs/example/engine`, built and run by the tests.
 
 ## 7. Steps
 
 1. The package, with the command line on it: no change that a user can see. Done.
-2. The logbook as an interface; the fleet as data; what a course requires (`REQUIRES`) in `Course`; the example; a part of the manual.
+2. The logbook as an interface; the fleet as data; what a course asks for, and `sidera course show`; the example; a chapter of the manual. Done.
 
 ## 8. License
 

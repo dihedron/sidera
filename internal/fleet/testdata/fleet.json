@@ -1,0 +1,14 @@
+{
+  "groups": [
+    {"name": "web", "vars": {"env": "prod", "port": 80, "ratio": 0.5}, "jump": "bastion", "become_password": "env:SUDO"}
+  ],
+  "hosts": [
+    {"name": "bastion", "address": "203.0.113.7", "user": "ops"},
+    {
+      "name": "web-01", "address": "203.0.113.11", "port": 2222, "become": "sudo", "groups": ["web"],
+      "password": "vault:kv/web#password",
+      "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE5i3JjDUaFwYb/wsfX2e/7oPtvcZMzxoQ+NyO4Y53UT",
+      "vars": {"port": 8080, "db": {"user": "app", "password": {"$secret": "env:DB"}}, "tags": ["a", null, true]}
+    }
+  ]
+}

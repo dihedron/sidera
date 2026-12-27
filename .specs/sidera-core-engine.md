@@ -939,6 +939,7 @@ Commands follow `sidera <object> <verb>`. The object that runs a program is a **
 | --- | --- |
 | `sidera course apply main.star[:entry] -p key=val --limit expr` | Apply a course |
 | `sidera course simulate main.star ...` | Predict changes, make none: check mode |
+| `sidera course show main.star` | The parameters of a course and what its modules need; `-o json` for programs |
 | `sidera course preflight main.star` | Resolve loads, validate every operation call statically where argument values are literals, check futures are joined, check that the files named by `src` exist |
 | `sidera course test lib/web_test.star` | Run Starlark tests against mocked operations (`mock.op("pkg.package", returns=...)`) |
 | `sidera course resume <run_id> [--rerun-inflight]` | Continue an interrupted run from its last checkpoint; needs a state store (section 12) |
