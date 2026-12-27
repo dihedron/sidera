@@ -10,7 +10,15 @@ The design is in [`.specs/sidera-core-engine.md`](.specs/sidera-core-engine.md).
 
 ## Status
 
-Version 0.13.1, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+Version 0.13.2, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next.
+
+New in 0.13.2:
+
+- **`pkg.package` takes a branch of an OpenBSD package**, such as `jdk%21`. It refused the `%`, and without it `pkg_add` has several versions to choose from and installs none.
+
+Before upgrading:
+
+- Nothing to change.
 
 New in 0.13.1:
 
