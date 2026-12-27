@@ -151,4 +151,4 @@ A journal of our own is two tables on the PostgreSQL driver: it would record sta
 
 1. The `dbos` implementation, sealing, and the tests of crashes: no command yet.
 2. `--state`, `course resume`, the logbook commands, the manual.
-3. Lab and overnight chaos run, then the release.
+3. Lab and chaos runs, then the release. Done on 2026-12-27 with 0.15.0: four hours, 2030 runs, 1163 cuts, none bad (`sidera-lab.md` §7).
