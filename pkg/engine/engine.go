@@ -1,0 +1,183 @@
+// Package engine runs the courses of a sidera project from a Go program, as
+// the sidera command does: it is what the command itself uses.
+//
+//	p, err := engine.Open("/srv/ops", engine.Options{})
+//	c, err := p.Course(ctx, "/srv/ops/main.star", "")        // what it asks for
+//	r, err := p.Run(ctx, engine.Run{File: "/srv/ops/main.star", Mode: engine.Simulate})
+//
+// A course runs code in this process and with its rights (the operations of
+// local, and the plugins, which it starts). A program that does not trust its
+// courses runs them in a process of their own, with fewer rights.
+//
+// Relative paths are those of the process, and so are the environment
+// variables that secret references (env:NAME) name. Several runs can go on at
+// once.
+package engine
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/dihedron/sidera/internal/config"
+	"github.com/dihedron/sidera/internal/durability/dbos"
+	"github.com/dihedron/sidera/internal/event"
+	"github.com/dihedron/sidera/internal/exitcode"
+	"github.com/dihedron/sidera/internal/lang"
+	"github.com/dihedron/sidera/internal/plugin"
+	"github.com/dihedron/sidera/internal/project"
+)
+
+// Options say how a project is used.
+type Options struct {
+	// Offline fetches no module from Git: the vendored copies and the cache only.
+	Offline bool
+	// MaxSteps is the step budget of each Starlark thread; 0 is the usual one.
+	MaxSteps uint64
+	// State is the PostgreSQL database that records runs, in place of
+	// state.url of sidera.yaml; "none" for no database.
+	State string
+}
+
+// Project is a directory with courses, and with sidera.yaml and sidera.lock.
+type Project struct {
+	root string
+	o    Options
+}
+
+// Open finds the project that dir is in, and checks its sidera.yaml.
+func Open(dir string, o Options) (*Project, error) {
+	root, err := plugin.Root(dir)
+	if err != nil {
+		return nil, usage(err)
+	}
+	if o.MaxSteps == 0 {
+		o.MaxSteps = lang.DefaultMaxSteps
+	}
+	p := &Project{root: root, o: o}
+	_, err = p.config()
+	return p, err
+}
+
+// config reads the settings: each run has its own, which it may change.
+func (p *Project) config() (*config.Config, error) {
+	cfg, err := config.Load(p.root)
+	return cfg, usage(err)
+}
+
+// Root is the directory of the project.
+func (p *Project) Root() string { return p.root }
+
+// Param is a parameter that a course declares.
+type Param struct {
+	Name, Type string
+	Required   bool
+	Default    string // as Starlark writes it; empty if it is required
+	Doc        string
+}
+
+// Course is what a course says of itself.
+type Course struct {
+	Label, Entry string
+	Modules      []string // that it loads, itself included
+	Params       []Param
+	Warnings     []string
+}
+
+// Course loads a course and checks it without running it, as sidera course
+// preflight does. An empty entry is "main". With an error, the course has its
+// warnings only.
+func (p *Project) Course(ctx context.Context, file, entry string) (*Course, error) {
+	cfg, err := p.config()
+	if err != nil {
+		return nil, err
+	}
+	git, err := project.Git(ctx, p.root, cfg, p.o.Offline)
+	if err != nil {
+		return nil, usage(err)
+	}
+	var plugins *plugin.Set
+	l, err := lang.NewLoader(lang.LoaderOptions{Root: p.root, Ops: project.Ops(&plugins), MaxSteps: p.o.MaxSteps, Git: git})
+	if err != nil {
+		return nil, usage(err)
+	}
+	defer func() { _ = l.Close() }()
+	out := &Course{}
+	plugins, err = plugin.Open(ctx, plugin.Options{
+		Root: p.root, Manifests: true, Check: project.Check(l, file), Warn: func(msg string) { out.Warnings = append(out.Warnings, msg) },
+	})
+	if err != nil {
+		return out, usage(err)
+	}
+	defer plugins.Close()
+	c, err := lang.Lint(l, file, entry, plugins.Registry)
+	if err != nil {
+		return out, usage(err)
+	}
+	out.Label, out.Entry, out.Modules, out.Warnings = c.Label, c.Entry, l.Modules(), append(out.Warnings, c.Warnings...)
+	slices.Sort(out.Modules)
+	if c.Params != nil {
+		for _, d := range c.Params.Describe() {
+			out.Params = append(out.Params, Param{Name: d[0], Type: d[1], Default: d[2], Required: d[2] == "", Doc: d[3]})
+		}
+	}
+	return out, nil
+}
+
+// Event is an entry of the stream of a run, with its secrets masked. Its
+// attributes belong to the run: do not change them.
+type Event = event.Event
+
+// Kind says what became of a run that did not succeed.
+type Kind string
+
+// The kinds of an Error.
+const (
+	Usage        Kind = "usage"        // refused before anything ran: options, settings, plugins, the course
+	Incompatible Kind = "incompatible" // refused too: a declared version does not fit
+	Failed       Kind = "failed"
+	Aborted      Kind = "aborted"     // stopped by its deadline, its step budget or its context
+	Interrupted  Kind = "interrupted" // stopped before its end: Project.Resume goes on with it
+)
+
+// ExitCode is the exit status that the sidera command gives for k.
+func (k Kind) ExitCode() int {
+	switch k {
+	case "":
+		return exitcode.OK
+	case Usage, Incompatible:
+		return exitcode.Usage
+	case Aborted, Interrupted:
+		return exitcode.Aborted
+	default:
+		return exitcode.Failed
+	}
+}
+
+// Error is an error with its kind. That of a run has its secrets masked.
+type Error struct {
+	Kind Kind
+	Err  error
+}
+
+func (e *Error) Error() string { return e.Err.Error() }
+func (e *Error) Unwrap() error { return e.Err }
+
+// InFlightError is why a run is not resumed: these operations were cut short,
+// and are not safe to repeat. Resume.RerunInFlight repeats them.
+type InFlightError = dbos.InFlightError
+
+// usage gives err its kind; nil stays nil.
+func usage(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &Error{Kind: refused(err), Err: err}
+}
+
+func refused(err error) Kind {
+	if in := (*lang.Incompatible)(nil); errors.As(err, &in) {
+		return Incompatible
+	}
+	return Usage
+}

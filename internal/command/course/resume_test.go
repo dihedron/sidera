@@ -2,7 +2,6 @@ package course
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -14,10 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/dihedron/sidera/internal/durability"
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
-	"github.com/dihedron/sidera/internal/durability/durabilitytest"
 	"github.com/dihedron/sidera/internal/exitcode"
 )
 
@@ -71,7 +68,7 @@ func stopped(t *testing.T, params ...string) (dir, runID string, w *world) {
 	f := files()
 	f["main.star"] = testFile("resume.star")
 	f["sidera.yaml"] = "state:\n  url: " + pg.URL() + "\n  key: env:SIDERA_TEST_KEY\n"
-	dir = project(t, f)
+	dir = projectOf(t, f)
 	t.Chdir(dir)
 	c := newRun(dir, "main.star", append([]string{"url=" + w.URL}, params...)...)
 	c.Fleet = []string{"fleet.star"}
@@ -169,52 +166,5 @@ func TestResumeRefuses(t *testing.T) {
 	err := resume(dir, "../x")
 	if err == nil || !strings.Contains(err.Error(), "invalid run ID") {
 		t.Error(err)
-	}
-}
-
-// the clean-up of a run comes before its end is recorded, and not at all in a
-// run that was interrupted
-func TestWhole(t *testing.T) {
-	for _, interrupt := range []bool{false, true} {
-		ctx, cancel := context.WithCancel(t.Context())
-		var did []string
-		w := whole{ended{durabilitytest.New(0), &did}, func() { did = append(did, "clean-up") }}
-		_, _ = w.Run(ctx, durability.RunSpec{}, func(context.Context) (durability.Value, error) {
-			did = append(did, "main")
-			if interrupt {
-				cancel()
-			}
-			return nil, nil
-		})
-		cancel()
-		want := "main clean-up end"
-		if interrupt {
-			want = "main end"
-		}
-		if got := strings.Join(did, " "); got != want {
-			t.Errorf("did %q, want %q", got, want)
-		}
-	}
-}
-
-// ended notes when main is over for the store.
-type ended struct {
-	*durabilitytest.Tape
-	did *[]string
-}
-
-func (e ended) Run(ctx context.Context, s durability.RunSpec, main func(context.Context) (durability.Value, error)) (durability.Value, error) {
-	return e.Tape.Run(ctx, s, func(ctx context.Context) (durability.Value, error) {
-		v, err := main(ctx)
-		*e.did = append(*e.did, "end")
-		return v, err
-	})
-}
-
-func TestChanged(t *testing.T) {
-	was := map[string]string{"a": "1", "b": "1", "gone": "1"}
-	is := map[string]string{"a": "1", "b": "2", "new": "1"}
-	if got := strings.Join(changed(was, is), " "); got != "b gone new" {
-		t.Error(got)
 	}
 }

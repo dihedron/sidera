@@ -14,7 +14,10 @@ sidera is one Go module, `github.com/dihedron/sidera`, built into one static bin
 | `cmd/sidera`: the process, its own log and profiles, then `internal/command`
 
 | The command line
-| `internal/command` and one package per object (`course`, `fleet`, `logbook`, `module`, `operation`, `plugin`, `config`, `version`): flags, then the engine's packages put together for one command
+| `internal/command` and one package per object (`course`, `fleet`, `logbook`, `module`, `operation`, `plugin`, `config`, `version`): flags, then `pkg/engine` for the runs of a course, and the engine's packages for the rest
+
+| The library
+| `pkg/engine`: the engine's packages put together to load, run and resume a course, for the command line and for other Go programs; `internal/project` and `internal/state`, what it shares with the other commands
 
 | The engine
 | `internal/lang` (the language), `internal/sched` and `internal/durability` (running tasks), `internal/plugin` and `internal/std` (operations), `internal/remote` (hosts), `internal/fleet`, `internal/config`, `internal/module`, `internal/secret`, `internal/redact`, `internal/event`, `internal/output`, `internal/logbook`, `internal/exitcode`

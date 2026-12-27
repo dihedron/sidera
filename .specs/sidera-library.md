@@ -23,31 +23,31 @@ The steps of a run are in `internal/command/course`. They take the signals of th
 The package is `pkg/engine`:
 
 ```go
-p, err := engine.Open(ctx, dir, engine.Options{Logger: log})
-defer p.Close()
+p, err := engine.Open(dir, engine.Options{State: url}) // PostgreSQL; none for runs that cannot be resumed
 
-c, err := p.Course("main.star", "main")
-c.Params()    // name, type, default, limits, text
-c.Requires()  // versions, plugins, tools
+c, err := p.Course(ctx, file, "main") // without running it
+c.Params                              // name, type, default, text
 
-run, err := c.Start(ctx, engine.Run{
+r, err := p.Run(ctx, engine.Run{
+	File:   file,
 	Mode:   engine.Apply, // or Simulate
 	Params: map[string]string{"release": "1.4"},
-	Fleet:  fleet,        // data, a file or a plugin; nil for the project's own
+	Fleet:  []string{"fleet.star"}, // files or plugins; empty for the project's own
 	Limit:  "group:web",
 	Events: func(e engine.Event) error { … },
-	State:  state,        // PostgreSQL; nil for a run that cannot be resumed
 })
-result, err := run.Wait() // the value of main, what changed, the exit status
+r.Value; r.Changed // the value of main, how many operations changed something
 
-run, err = p.Resume(ctx, runID, engine.Resume{RerunInFlight: true})
+r, err = p.Resume(ctx, engine.Resume{RunID: id, RerunInFlight: true})
 ```
 
-- **No state of the process:** no signals, standard output, working directory or environment, unless the caller passes them. Several runs can go on at once in a process.
-- **To cancel is to end the context.** A durable run can then be resumed.
-- **Events** are those of the logbook, already redacted, in order. An error from the function stops the run, as a full disk does today.
+- **A run is one call**, which returns when the run ends. A caller that does something else meanwhile puts it in a goroutine: a handle with a `Wait` would add nothing.
+- **No state of the process:** no signals and no standard output. Relative paths are those of the process, and so is the environment that `env:NAME` references read, as a secret's reference has no other place to come from. Several runs can go on at once in a process.
+- **To cancel is to end the context.** A durable run can then be resumed. A run cancelled while it is prepared is `aborted`, not `usage`.
+- **Events** are those of the logbook, already redacted, in order. After an error of the function it gets no more of them; the run goes on, as with a full disk, and returns the error at its end.
+- **The version** of the engine, which `REQUIRES`, the plugins and `resume` compare, is that of the module in a program that is not `sidera`. A local copy (`replace`) has none, as with `go build`.
 - **The logbook** is an interface with two functions, to write an event and to store a snapshot. The files of `.sidera/runs` are one implementation, and `sidera serve` adds the database.
-- **Errors** carry a kind (`usage`, `incompatible`, `failed`, `aborted`), which the command line turns into its exit statuses.
+- **Errors** carry a kind (`usage`, `incompatible`, `failed`, `aborted`, `interrupted`), which the command line turns into its exit statuses.
 
 `sidera serve` reads projects and courses with the package, and still gives each run a process of its own (`sidera-serve.md` §4.2): a package cannot keep a run that uses up the memory from ending the server.
 
@@ -57,7 +57,7 @@ run, err = p.Resume(ctx, runID, engine.Resume{RerunInFlight: true})
 | --- | --- | --- |
 | A course runs code in the caller's process and with its rights (`local.*`) | The documentation says so first; plugins are processes of their own | A program that must not trust its courses starts them in a child process with fewer rights |
 | Secrets of one run reach the events of another | Each run has its own redactor and secrets | |
-| A caller logs what it should not | Events and errors are redacted before the caller sees them. Results are values: secret ones keep their type and print masked | |
+| A caller logs what it should not | Events and errors are redacted before the caller sees them. So are results: a program cannot take a secret out of a run through them | |
 
 ## 6. Tests
 
@@ -67,8 +67,8 @@ run, err = p.Resume(ctx, runID, engine.Resume{RerunInFlight: true})
 
 ## 7. Steps
 
-1. The package, with the command line on it: no change that a user can see.
-2. The logbook as an interface; the example; a part of the manual.
+1. The package, with the command line on it: no change that a user can see. Done.
+2. The logbook as an interface; the fleet as data; what a course requires (`REQUIRES`) in `Course`; the example; a part of the manual.
 
 ## 8. License
 

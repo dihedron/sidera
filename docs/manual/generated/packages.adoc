@@ -31,9 +31,6 @@
 | `internal/command/plugin`
 | Package plugin is the plugin object of the command line (spec §9, §13): sidera plugin install \| lock \| list.
 
-| `internal/command/state`
-| Package state reads where the commands record runs: state.* of sidera.yaml and `--state` (.specs/sidera-durability.md §5).
-
 | `internal/command/version`
 | Package version is the command that prints sidera's version, in one line or in full, and with -u asks GitHub whether a newer release exists.
 
@@ -76,6 +73,9 @@
 | `internal/plugin`
 | Package plugin runs the plugins of a project (spec §9): the one embedded in the binary, over memory, and those sidera.lock pins, as child processes whose binary must match its hash.
 
+| `internal/project`
+| Package project puts together what running, checking and testing the courses of a project have in common: its modules from Git, its plugins and its fleet.
+
 | `internal/redact`
 | Package redact masks secrets before any output leaves the engine (spec §4 and §11): the values of resolved secrets, wherever they appear in text, and whole values whose name looks sensitive (passwords, tokens, keys).
 
@@ -88,8 +88,14 @@
 | `internal/secret`
 | Package secret holds secret references (spec §4): a backend and a location, such as env:DB_PASSWORD, file:keys/db.pass, vault:kv/db#password or sops:secrets.yaml#db.password.
 
+| `internal/state`
+| Package state reads where the commands record runs: state.* of sidera.yaml and `--state` (.specs/sidera-durability.md §5).
+
 | `internal/std`
 | Package std is the plugin embedded in the binary (spec §6): the operations every server needs, over the same protocol as the other plugins, but in memory.
+
+| `pkg/engine`
+| Package engine runs the courses of a sidera project from a Go program, as the sidera command does: it is what the command itself uses.
 
 | `pkg/metadata`
 | Package metadata holds the build information that the linker injects into the binary (name, version, commit, build and packaging details) and prints it for the version command.

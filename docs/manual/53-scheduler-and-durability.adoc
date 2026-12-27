@@ -57,7 +57,7 @@ type Durability interface {
 There are three implementations:
 
 * `durability.Direct` keeps no state and calls each function as it comes: a run that stops is run again from the start, and the operations' idempotence makes that safe. It is what a run without `state.url` uses.
-* `internal/durability/dbos` records runs in PostgreSQL with DBOS Transact, so that they can be resumed. `course apply` starts a run there, and `course resume` goes on with it (`internal/command/course/resume.go`).
+* `internal/durability/dbos` records runs in PostgreSQL with DBOS Transact, so that they can be resumed. `course apply` starts a run there, and `course resume` goes on with it (`pkg/engine/resume.go`).
 * `durabilitytest.Tape` records in memory, for tests.
 
 A resumed run executes the course again from its start: `Step` returns the outcomes that are recorded and calls nothing for them, and the values of tasks are computed again. For that, a replay must go the same way as the run it continues, whatever its timing. A failure policy is what could change it, as it stops tasks at a moment that depends on timing. So the end of a fan-out is recorded, host by host, and a replay that finds this record starts the same hosts, stops none, and reports each as recorded (`Task.runHosts` in `internal/sched/fanout.go`). A task that had ended does no step beyond its last one: `State` is `StepBeyond`, and the scheduler stops the task. `TestReplay` in `internal/sched` checks this with random programs that are stopped again and again.
@@ -70,4 +70,4 @@ The header of a run, sealed like the rest, holds what is needed to start it agai
 
 Each call has a key (`callKey` in `internal/lang`): the HMAC-SHA256, cut to 128 bits, of its task ID and position under a secret that the run draws when it starts and keeps in its sealed header. A call that was cut short before its result was recorded has the same key when a resumed run repeats it, so it can find what it had made.
 
-A plugin can leave a scriptlet for the end of the run, such as the removal of a temporary directory. These are recorded with the result of the call, and given back to the plugin's callbacks when the call is replayed (`lang.Deferrer`). A run that is interrupted leaves them for its next part (`Set.Leave` in `internal/plugin`). They run before the end of the run is recorded (`whole` in `internal/command/course/resume.go`), so a run that is killed among them can still be resumed.
+A plugin can leave a scriptlet for the end of the run, such as the removal of a temporary directory. These are recorded with the result of the call, and given back to the plugin's callbacks when the call is replayed (`lang.Deferrer`). A run that is interrupted leaves them for its next part (`Set.Leave` in `internal/plugin`). They run before the end of the run is recorded (`whole` in `pkg/engine/resume.go`), so a run that is killed among them can still be resumed.
