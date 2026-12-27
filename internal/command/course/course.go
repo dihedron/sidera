@@ -138,6 +138,7 @@ type Apply struct {
 
 	mode     string // apply, or check for simulate
 	now      time.Time
+	secret   []byte       // of the keys of calls
 	database *dbos.Config // nil: the run is not recorded
 	resumed  *resumed     // the earlier part, of a resumed run
 }
@@ -204,7 +205,7 @@ func (c *Apply) Execute([]string) error {
 			return usage(err)
 		}
 	}
-	c.now = time.Now()
+	c.now, c.secret = time.Now(), lang.NewSecret()
 	runID, err := event.NewRunID(c.now)
 	if err != nil {
 		return err
@@ -377,6 +378,7 @@ func (c *Apply) run(bus *event.Bus, red *redact.Redactor, rec *logbook.Writer, c
 		RunID:    runID,
 		Mode:     c.mode,
 		Now:      c.now,
+		Secret:   c.secret,
 		Params:   params,
 		Fleet:    inv,
 		Events:   bus,

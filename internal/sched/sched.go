@@ -288,7 +288,7 @@ func (t *Task) Record(ctx context.Context, c Call, fn func(context.Context) (any
 
 // spec describes a call as the task's next step.
 func (t *Task) spec(c Call) durability.StepSpec {
-	st := durability.StepSpec{Key: t.next(), Name: c.Op, Site: c.Site}
+	st := durability.StepSpec{Key: t.Next(), Name: c.Op, Site: c.Site}
 	if c.Host != nil {
 		st.Host = c.Host.Name
 	}
@@ -309,8 +309,8 @@ func (t *Task) step(ctx context.Context, c Call, st durability.StepSpec, fn func
 	return v, err
 }
 
-// next is the key of the task's next step.
-func (t *Task) next() durability.StepKey { return durability.StepKey{TaskID: t.id, Position: t.steps} }
+// Next is the key of the task's next step.
+func (t *Task) Next() durability.StepKey { return durability.StepKey{TaskID: t.id, Position: t.steps} }
 
 func (t *Task) op(ctx context.Context, c Call, fn func(context.Context) (any, error)) (any, error) {
 	s := t.s

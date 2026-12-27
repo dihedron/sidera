@@ -10,6 +10,8 @@ package lang
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -81,8 +83,11 @@ func Load(l *Loader, file, entry string) (*Program, error) {
 
 // RunOptions configure one run of a program.
 type RunOptions struct {
-	RunID    string
-	Now      time.Time
+	RunID string
+	Now   time.Time
+	// Secret makes the keys of calls: a resumed run has the one it started
+	// with. Without one, the run draws its own.
+	Secret   []byte
 	Mode     string // "apply", "check" (simulate) or TestMode
 	Params   map[string]string
 	Fleet    *fleet.Fleet
@@ -105,6 +110,13 @@ type RunOptions struct {
 	// Features looks for tools on a host, for the required TOOLS of the
 	// modules (.specs/sidera-module-tools.md §4.3); nil looks for none.
 	Features func(context.Context, *fleet.Host, []string) (map[string]string, error)
+}
+
+// NewSecret draws the secret of a run.
+func NewSecret() []byte {
+	b := make([]byte, sha256.Size)
+	_, _ = rand.Read(b) // it never fails
+	return b
 }
 
 // Run binds the parameters and runs the entry function as the main task.
@@ -133,6 +145,9 @@ func (p *Program) Run(ctx context.Context, o RunOptions) (starlark.Value, error)
 	}
 	r.features = o.Features
 	r.inv = o.Fleet
+	if r.secret = o.Secret; len(r.secret) == 0 {
+		r.secret = NewSecret()
+	}
 	r.resolve, r.protect, r.reach = o.Resolve, o.Protect, o.Reach
 	defer r.closeEndpoints(ctx)
 	so := o.Sched

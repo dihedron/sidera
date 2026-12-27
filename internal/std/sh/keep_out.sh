@@ -3,6 +3,7 @@
 # what is in it is read. GNU rm is safe by itself, the one of BusyBox is not.
 keep_out() {
 	[ "$(id -u)" = 0 ] || return 0
+	[ -e "$path" ] || [ -L "$path" ] || return 0
 	case $(rm --version 2>/dev/null) in
 	*GNU*) return 0 ;;
 	esac

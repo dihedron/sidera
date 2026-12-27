@@ -307,7 +307,7 @@ func (pr *provider) call(ctx context.Context, r *pluginv1.CallRequest, pick func
 		}
 		target = s.v
 	}
-	resp, err := pick(o)(Ctx{Context: ctx, handle: r.GetHandle(), events: events}, target, r)
+	resp, err := pick(o)(Ctx{Context: ctx, handle: r.GetHandle(), key: r.GetKey(), events: events}, target, r)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return nil, late(err)

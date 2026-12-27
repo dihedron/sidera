@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -35,11 +36,12 @@ import (
 
 // bench runs courses against this machine.
 type bench struct {
-	t    *testing.T
-	env  std.Env
-	work string // what the courses call W
-	bus  *event.Bus
-	mode string // of the runs; empty applies
+	t      *testing.T
+	env    std.Env
+	work   string // what the courses call W
+	bus    *event.Bus
+	mode   string // of the runs; empty applies
+	secret []byte // of the runs; empty draws one for each
 }
 
 func newBench(t *testing.T) *bench {
@@ -87,7 +89,7 @@ func (b *bench) course(target sdktest.Target, exprs ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	v, err := p.Run(b.t.Context(), lang.RunOptions{Mode: b.mode, Fleet: inv, Now: time.Now(), Resolve: secret.Resolver{Root: b.env.Root}.Resolve})
+	v, err := p.Run(b.t.Context(), lang.RunOptions{Mode: b.mode, Secret: b.secret, Fleet: inv, Now: time.Now(), Resolve: secret.Resolver{Root: b.env.Root}.Resolve})
 	if err != nil {
 		return "", err
 	}
@@ -405,23 +407,68 @@ func TestTempdir(t *testing.T) {
 		t.Errorf("%s: %v", dirs[3], err)
 	}
 	_ = os.Remove(dirs[3])
-	for _, bad := range []string{"/tmp/.sr.x/../../etc", "/tmp/.sr.x/sub", "/tmp/.sr.", "/etc/.sr.abc"} {
-		if _, err := b.course(fakeTempdir{path: bad}, `file.tempdir(h)`); err == nil || !strings.Contains(err.Error(), "cannot make a directory") {
-			t.Errorf("tempdir %q: got %v, want rejection", bad, err)
+}
+
+// cut loses the first answer of file_tempdir, after the host did its work, as
+// a run does that is cut short there.
+type cut struct {
+	sdktest.Shell
+	dirs []string
+}
+
+func (c *cut) Exec(ctx context.Context, h *fleet.Host, become string, q *pluginv1.ExecRequest) (*pluginv1.ExecResponse, error) {
+	r, err := c.Shell.Exec(ctx, h, become, q)
+	if q.GetName() == "file_tempdir" {
+		c.dirs = append(c.dirs, q.GetArgs()[0])
+		if len(c.dirs) == 1 && err == nil {
+			err = errors.New("the answer is lost")
 		}
 	}
+	return r, err
 }
 
-type fakeTempdir struct {
-	sdktest.Shell
-	path string
-}
-
-func (f fakeTempdir) Exec(_ context.Context, _ *fleet.Host, _ string, q *pluginv1.ExecRequest) (*pluginv1.ExecResponse, error) {
-	if q.GetName() == "file_tempdir" {
-		return &pluginv1.ExecResponse{Records: []*pluginv1.Record{{Type: "out", Key: "path", Value: []byte(f.path)}}}, nil
+func TestTempdirCutShort(t *testing.T) {
+	b := newBench(t)
+	b.secret = []byte("a secret of a run")
+	c := &cut{}
+	if _, err := b.course(c, `file.tempdir(h, keep = True)`); err == nil {
+		t.Fatal("the answer is not lost")
 	}
-	return nil, fmt.Errorf("unexpected exec %s", q.GetName())
+	dir := c.dirs[0]
+	t.Cleanup(func() { _ = os.Remove(dir) })
+	if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("%s: %v", dir, err)
+	}
+	// repeated, it finds its directory, and removes it at the end
+	if got, err := b.course(c, `file.tempdir(h).out.path`); err != nil || got != `["`+dir+`"]` {
+		t.Errorf("got %s, %v, want %s", got, err, dir)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Errorf("%s is left: %v", dir, err)
+	}
+	// a run that goes on, or ends there, leaves nothing either
+	c.dirs = nil
+	if got, err := b.course(c, `kind(file.tempdir, h)`); err != nil || got == `[None]` {
+		t.Errorf("%s, %v", got, err)
+	}
+	if _, err := os.Lstat(dir); len(c.dirs) != 1 || c.dirs[0] != dir || !os.IsNotExist(err) {
+		t.Errorf("%q is left: %v", c.dirs, err)
+	}
+	// what is not a directory of its own is not used
+	for name, plant := range map[string]func() error{
+		"link": func() error { return os.Symlink(b.work, dir) },
+		"file": func() error { return os.WriteFile(dir, nil, 0o600) },
+	} {
+		if err := plant(); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := b.course(sdktest.Shell{}, `kind(file.tempdir, h, keep = True)`); err != nil || got != `["error"]` {
+			t.Errorf("%s: %s, %v", name, got, err)
+		}
+		if err := os.Remove(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestUnpack(t *testing.T) {

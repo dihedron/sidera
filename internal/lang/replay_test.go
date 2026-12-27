@@ -22,6 +22,7 @@ import (
 type world struct {
 	mu    sync.Mutex
 	calls map[string]int
+	keys  map[string]string // of calls that were made: key -> task and operation
 }
 
 func (*world) Manifest() *pluginv1.Manifest {
@@ -53,6 +54,9 @@ func (w *world) Call(_ context.Context, sc Scope, _ bool, req *pluginv1.CallRequ
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.calls[sc.TaskID+" "+sc.Op]++
+	if w.keys != nil {
+		w.keys[req.GetKey()] = fmt.Sprintf("%s %s %d", sc.TaskID, sc.Op, w.calls[sc.TaskID+" "+sc.Op])
+	}
 	said := func(s string) *pluginv1.CallResponse {
 		return &pluginv1.CallResponse{Changed: true, Output: &pluginv1.Map{Fields: map[string]*pluginv1.Value{"text": str(s)}}}
 	}
@@ -99,7 +103,7 @@ func TestReplayedCourse(t *testing.T) {
 		}
 		var hidden []string
 		o := RunOptions{
-			Fleet: inv, Sched: sched.Options{},
+			Fleet: inv, Sched: sched.Options{}, Secret: []byte("of the run"),
 			Sleep: func(context.Context, time.Duration) error { w.mu.Lock(); w.calls["sleep"]++; w.mu.Unlock(); return nil },
 			Reach: func(_ context.Context, h *fleet.Host, _ Condition) error {
 				w.mu.Lock()
@@ -195,4 +199,32 @@ func FuzzAnswer(f *testing.F) {
 			t.Fatalf("written, and not read: %v", err)
 		}
 	})
+}
+
+// The key of a call is its own, and depends on nothing but the call and the
+// secret of the run.
+func TestCallKey(t *testing.T) {
+	play := func(secret string) map[string]string {
+		w := &world{calls: map[string]int{}, keys: map[string]string{}}
+		reg, err := NewRegistry(w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = course(t, runCase{files: courseFiles(testFile("keys.star")), loader: LoaderOptions{Ops: reg.Ops}, opts: RunOptions{Secret: []byte(secret)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w.keys
+	}
+	one, again, drawn := play("one"), play("one"), play("")
+	if len(one) != 4 || !maps.Equal(one, again) {
+		t.Errorf("the keys of the calls: %q, then %q", one, again)
+	}
+	for _, other := range []map[string]string{play("two"), drawn, play("")} {
+		for k := range other {
+			if len(k) != 32 || one[k] != "" || (drawn[k] != "" && !maps.Equal(other, drawn)) {
+				t.Errorf("the key %q is not of this run", k)
+			}
+		}
+	}
 }
