@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.starlark.net/starlark"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -749,4 +750,32 @@ func TestSettle(t *testing.T) {
 		cancel()
 	}
 	settle(context.Background(), late) // no deadline: no wait
+}
+
+// hasty is a plugin that reports the deadline before it is over here.
+type hasty struct{ pluginv1.ProviderClient }
+
+func (hasty) GetManifest(context.Context, *pluginv1.GetManifestRequest, ...grpc.CallOption) (*pluginv1.Manifest, error) {
+	return nil, status.Error(codes.DeadlineExceeded, "late")
+}
+
+func (hasty) Configure(context.Context, *pluginv1.ConfigureRequest, ...grpc.CallOption) (*pluginv1.ConfigureResponse, error) {
+	return nil, status.Error(codes.DeadlineExceeded, "late")
+}
+
+// The deadline of the run passes while a plugin starts: whoever asks ctx next
+// must hear of it, or the run ends as one that was refused.
+func TestSettleWhileStarting(t *testing.T) {
+	for name, f := range map[string]func(context.Context) error{
+		"describe": (&Plugin{client: hasty{}}).describe,
+		"configure": func(ctx context.Context) error {
+			return (&Plugin{client: hasty{}, manifest: &pluginv1.Manifest{}}).sendSettings(ctx, Options{Config: &config.Config{}})
+		},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		if err := f(ctx); err == nil || ctx.Err() == nil {
+			t.Errorf("%s: %v, and the context: %v", name, err, ctx.Err())
+		}
+		cancel()
+	}
 }
