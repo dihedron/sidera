@@ -7,6 +7,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"go.starlark.net/syntax"
 	"go/ast"
 	"go/doc"
 	"go/parser"
@@ -349,9 +350,183 @@ func TestErrorKindsNamed(t *testing.T) {
 	}
 }
 
+// codeName is a word of a text that is a name of the language: one with an
+// underscore, or an operation.
+var codeName = regexp.MustCompile(`(^|[\s(])((?:cmd|facts|file|http|json|local|pkg|service|system|user)\.[a-z_]+|[a-z_.]+\(\)|_?[a-z0-9]+_[a-z0-9_]+|_[a-z]+|[a-z_]+(?: = [A-Za-z"]+[a-z"]))([\s,.;:)]|$)`)
+
+// names is prose with the names of the language as code.
+func names(s string) string {
+	s = prose(s)
+	for range 2 { // two names side by side share the blank between them
+		s = codeName.ReplaceAllString(s, "$1`$2`$3")
+	}
+	return s
+}
+
+// checkCalls compares every call of an operation in an example with the
+// arguments that the operation takes.
+func checkCalls(t *testing.T, name, example string, set *plugin.Set) {
+	t.Helper()
+	f, err := (&syntax.FileOptions{TopLevelControl: true}).Parse(name, example, 0)
+	if err != nil {
+		t.Errorf("%s: %v", name, err)
+		return
+	}
+	syntax.Walk(f, func(n syntax.Node) bool {
+		call, ok := n.(*syntax.CallExpr)
+		if !ok {
+			return true
+		}
+		dot, ok := call.Fn.(*syntax.DotExpr)
+		if !ok {
+			return true
+		}
+		ns, ok := dot.X.(*syntax.Ident)
+		if !ok {
+			return true
+		}
+		o := set.Operation(ns.Name + "." + dot.Name.Name)
+		if o == nil {
+			return true
+		}
+		given := map[string]bool{}
+		for _, a := range call.Args {
+			if kw, ok := a.(*syntax.BinaryExpr); ok && kw.Op == syntax.EQ {
+				given[kw.X.(*syntax.Ident).Name] = true
+			}
+		}
+		for _, in := range o.Desc.GetInput().GetFields() {
+			if in.GetRequired() && !given[in.GetName()] {
+				t.Errorf("%s: the example calls %s without %s", name, o.Name(), in.GetName())
+			}
+			delete(given, in.GetName())
+		}
+		for a := range given {
+			if !strings.HasPrefix(a, "_") {
+				t.Errorf("%s: the example gives %s to %s, which has no such argument", name, a, o.Name())
+			}
+		}
+		return true
+	})
+}
+
 // operationsFile is the reference of the std operations, generated from the
 // registry of the embedded plugin.
 const operationsFile = "manual/generated/operations.adoc"
+
+// compareGenerated compares a generated chapter with its file, which -update
+// writes, and checks that the manual has it.
+func compareGenerated(t *testing.T, file, got string) {
+	t.Helper()
+	if *update {
+		if err := os.WriteFile(filepath.FromSlash(file), []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := read(t, file); got != want {
+		t.Errorf("%s is stale: run go test ./docs -update", file)
+	}
+	if !strings.Contains(read(t, "manual.adoc"), "include::"+file+"[]") {
+		t.Errorf("manual.adoc does not include %s", file)
+	}
+}
+
+// builtinsFile is the reference of the builtins and of @std, generated from
+// their documentation.
+const builtinsFile = "manual/generated/builtins.adoc"
+
+// moduleReference writes the functions and the attributes of a module under a
+// heading; prefix comes before each name, as in "re.".
+func moduleReference(t *testing.T, b *strings.Builder, title, prefix string, d *lang.ModuleDoc, set *plugin.Set) {
+	t.Helper()
+	fmt.Fprintf(b, "\n=== %s\n\n%s\n", title, codeBlocks(d.Text))
+	if len(d.Constants) > 0 {
+		b.WriteString("\n[cols=\"1,3\"]\n|===\n| Attribute | Type and meaning\n")
+		for _, c := range d.Constants {
+			fmt.Fprintf(b, "\n| `%s`\n| `%s` +\n%s\n", c.Name, cell(c.Type), prose(c.Doc))
+		}
+		b.WriteString("|===\n")
+	}
+	for _, f := range d.Functions {
+		text := f.Text
+		if i := strings.Index(text, "\n\nArgs:\n"); i >= 0 {
+			text = text[:i]
+		} else if i := strings.Index(text, "\n\nReturns:\n"); i >= 0 {
+			text = text[:i]
+		}
+		fmt.Fprintf(b, "\n==== %s%s\n\n[source,python]\n----\n%s%s\n----\n\n%s\n", prefix, f.Name, prefix, f.Signature, names(text))
+		if len(f.Args) > 0 {
+			b.WriteString("\n[cols=\"1,3\"]\n|===\n| Parameter | Type and meaning\n")
+			for _, a := range f.Args {
+				fmt.Fprintf(b, "\n| `+%s+`\n| `%s` +\n%s\n", a.Name, cell(strings.ReplaceAll(a.Type, ",", ", ")), prose(a.Doc))
+			}
+			b.WriteString("|===\n")
+		}
+		if f.Returns != nil {
+			fmt.Fprintf(b, "\n*Returns* `%s`: %s\n", f.Returns.Type, names(f.Returns.Doc))
+		}
+		if f.Fails != "" {
+			fmt.Fprintf(b, "\n*Fails:* %s\n", names(f.Fails))
+		}
+		if f.Example != "" {
+			fmt.Fprintf(b, "\n[source,python]\n----\n%s\n----\n", f.Example)
+			checkCalls(t, prefix+f.Name, f.Example, set)
+		}
+	}
+}
+
+// codeBlocks is prose in which the indented lines of a docstring are code.
+func codeBlocks(s string) string {
+	parts := strings.Split(s, "\n\n")
+	for i, p := range parts {
+		if strings.HasPrefix(p, "  ") {
+			parts[i] = "[source,python]\n----\n" + strings.ReplaceAll(strings.TrimPrefix(p, "  "), "\n  ", "\n") + "\n----"
+			continue
+		}
+		parts[i] = names(p)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// The reference of the builtins is what their documentation says today:
+// "go test ./docs -update" writes it again.
+func TestBuiltinReference(t *testing.T) {
+	set, err := plugin.Embed(context.Background(), std.Plugin(std.Env{}), plugin.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer set.Close()
+	docs, err := lang.Builtins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	b.WriteString("// Generated by \"go test ./docs -update\" from internal/lang/builtins and internal/lang/std: do not edit.\n")
+	moduleReference(t, &b, "Without a namespace", "", docs.Course, set)
+	for _, n := range slices.Sorted(maps.Keys(docs.Namespaces)) {
+		moduleReference(t, &b, "`"+n+"`", n+".", docs.Namespaces[n], set)
+	}
+	for _, n := range slices.Sorted(maps.Keys(docs.Types)) {
+		moduleReference(t, &b, "The value `"+n+"`", n+".", docs.Types[n], set)
+	}
+	moduleReference(t, &b, "Fleet files", "", docs.FleetFile, set)
+	files, err := fs.Glob(lang.StdFS(), "*.star")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		src, err := fs.ReadFile(lang.StdFS(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, _, err := lang.ReadDocs(f, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		moduleReference(t, &b, "`@std//"+f+"`", "", d, set)
+	}
+	compareGenerated(t, builtinsFile, b.String())
+}
 
 // fieldTable renders the fields of an operation; a field without a doc is
 // reported by its name.
@@ -410,23 +585,24 @@ func TestOperationReference(t *testing.T) {
 		if to := d.GetDefaultTimeout(); to != "" {
 			traits = append(traits, "timeout "+to)
 		}
-		fmt.Fprintf(&b, "\n=== %s\n\n%s.\n\n_%s._\n", o.Name(), strings.TrimSuffix(prose(d.GetDoc()), "."), strings.Join(traits, ", "))
+		doc, problems := lang.ReadOperationDoc(o.Name(), d.GetDoc())
+		for _, p := range problems {
+			t.Errorf("line %d: %s", p.Line, p.Text)
+		}
+		fmt.Fprintf(&b, "\n=== %s\n\n%s\n\n_%s._\n\n%s\n", o.Name(), names(doc.Summary), strings.Join(traits, ", "), names(doc.Text))
 		undocumented := func(name string) { t.Errorf("%s: %s has no doc", o.Name(), name) }
 		fieldTable(&b, "Arguments", o.Inputs(), undocumented)
 		fieldTable(&b, "Output", o.Outputs(), undocumented)
-	}
-	got := b.String()
-	if *update {
-		if err := os.WriteFile(filepath.FromSlash(operationsFile), []byte(got), 0o600); err != nil {
-			t.Fatal(err)
+		if doc.Fails != "" {
+			fmt.Fprintf(&b, "\n*Fails:* %s\n", names(doc.Fails))
 		}
+		fmt.Fprintf(&b, "\n[source,python]\n----\n%s\n----\n", doc.Example)
+		if !strings.Contains(doc.Example, o.Name()+"(") {
+			t.Errorf("%s: its example does not call it", o.Name())
+		}
+		checkCalls(t, o.Name(), doc.Example, set)
 	}
-	if want := read(t, operationsFile); got != want {
-		t.Errorf("%s is stale: run go test ./docs -update", operationsFile)
-	}
-	if !strings.Contains(read(t, "manual.adoc"), "include::"+operationsFile+"[]") {
-		t.Errorf("manual.adoc does not include %s", operationsFile)
-	}
+	compareGenerated(t, operationsFile, b.String())
 }
 
 // language is the text of Part III.

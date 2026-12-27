@@ -81,10 +81,10 @@ func number(p *int) (string, error) {
 // userOps are the operations on local users and groups.
 func userOps() []sdk.Operation {
 	return []sdk.Operation{
-		scripted("user", "Make, change or remove a local user", userScript, func(o *sdk.Output) (userOut, error) {
+		scripted("user", doc("user.user"), userScript, func(o *sdk.Output) (userOut, error) {
 			return userOut{UID: id(o.Get("uid")), GID: id(o.Get("gid")), Home: o.Get("home")}, nil
 		}),
-		scripted("group", "Make, change or remove a local group", func(in groupIn) (sdk.Script, error) {
+		scripted("group", doc("user.group"), func(in groupIn) (sdk.Script, error) {
 			gid, err := number(in.GID)
 			if err == nil {
 				err = account("name", in.Name)
@@ -170,7 +170,7 @@ var packagePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~@%-]*$`)
 // output version is empty for more than one, where versions has them all.
 func pkgOps() []sdk.Operation {
 	return []sdk.Operation{
-		scripted("package", "Install, change or remove packages", func(in packageIn) (sdk.Script, error) {
+		scripted("package", doc("pkg.package"), func(in packageIn) (sdk.Script, error) {
 			names := in.Names
 			if len(names) == 0 {
 				names = []string{in.Name}
@@ -246,9 +246,9 @@ func serviceName(s string) error {
 // restart and reload act each time. The scriptlets find the init system of
 // the host.
 func serviceOps() []sdk.Operation {
-	act := func(action, doc string) sdk.Operation {
+	act := func(action string) sdk.Operation {
 		return sdk.TargetOp[serviceDoIn, serviceDoOut]{
-			Name: action, Doc: doc,
+			Name: action, Doc: doc("service." + action),
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in serviceDoIn, _ sdk.Plan[serviceDoOut]) (serviceDoOut, error) {
 				if err := serviceName(in.Name); err != nil {
 					return serviceDoOut{}, err
@@ -262,7 +262,7 @@ func serviceOps() []sdk.Operation {
 		}
 	}
 	return []sdk.Operation{
-		scripted("service", "Start, stop, enable or disable a service", func(in serviceIn) (sdk.Script, error) {
+		scripted("service", doc("service.service"), func(in serviceIn) (sdk.Script, error) {
 			state, enabled, masked := in.State, "", ""
 			if state == "unchanged" {
 				state = ""
@@ -280,8 +280,8 @@ func serviceOps() []sdk.Operation {
 		}, func(o *sdk.Output) (serviceOut, error) {
 			return serviceOut{Backend: o.Get("backend"), Active: o.Get("active") == "true", Enabled: o.Get("enabled") == "true", Masked: o.Get("masked") == "true"}, nil
 		}),
-		act("restart", "Restart a service; it always counts as a change"),
-		act("reload", "Have a service read its configuration again; it always counts as a change"),
+		act("restart"),
+		act("reload"),
 	}
 }
 
@@ -298,7 +298,7 @@ type pingOut struct {
 // between the course and a host works.
 func connOps() []sdk.Operation {
 	return []sdk.Operation{
-		query("ping", "Prove that the host can be reached and runs scriptlets", func(ctx sdk.Ctx, h sdk.Host, _ none) (pingOut, error) {
+		query("ping", doc("conn.ping"), func(ctx sdk.Ctx, h sdk.Host, _ none) (pingOut, error) {
 			start := time.Now()
 			o, err := do(ctx, h, sdk.Script{Name: "ping", Text: "sr_emit out user \"$(id -un)\"\n"})
 			if err != nil {
@@ -326,14 +326,14 @@ var hostnamePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za
 // systemOps are the operations on the host as a whole.
 func systemOps() []sdk.Operation {
 	return []sdk.Operation{
-		scripted("hostname", "Set the name of the host", func(in hostnameIn) (sdk.Script, error) {
+		scripted("hostname", doc("system.hostname"), func(in hostnameIn) (sdk.Script, error) {
 			if !hostnamePattern.MatchString(in.Name) {
 				return sdk.Script{}, invalid("name %q: it is not a host name", in.Name)
 			}
 			return sdk.Script{Name: "hostname", Text: text("hostname"), Args: []string{in.Name}}, nil
 		}, func(*sdk.Output) (none, error) { return none{}, nil }),
 		sdk.TargetOp[rebootIn, rebootOut]{
-			Name: "reboot", Doc: "Restart the host and wait until it is back", RequiresBecome: true, Timeout: time.Hour, Apply: reboot,
+			Name: "reboot", Doc: doc("system.reboot"), RequiresBecome: true, Timeout: time.Hour, Apply: reboot,
 		},
 	}
 }
@@ -502,8 +502,8 @@ func ToolsOut(names []string, found map[string]string) (ToolsResult, error) {
 // factsOps are the operations that only look at the host.
 func factsOps() []sdk.Operation {
 	return []sdk.Operation{
-		query("gather", "Collect facts about the host", gather),
-		query("tools", "Look for tools on the host, as the feature tests of the engine do", func(ctx sdk.Ctx, h sdk.Host, in toolsIn) (ToolsResult, error) {
+		query("gather", doc("facts.gather"), gather),
+		query("tools", doc("facts.tools"), func(ctx sdk.Ctx, h sdk.Host, in toolsIn) (ToolsResult, error) {
 			if err := CheckToolNames(in.Names); err != nil {
 				return ToolsResult{}, err
 			}
@@ -513,7 +513,7 @@ func factsOps() []sdk.Operation {
 			}
 			return ToolsOut(in.Names, found)
 		}),
-		query("getent", "Look an entry up in a system database", func(ctx sdk.Ctx, h sdk.Host, in getentIn) (getentOut, error) {
+		query("getent", doc("facts.getent"), func(ctx sdk.Ctx, h sdk.Host, in getentIn) (getentOut, error) {
 			if in.Key == "" || strings.HasPrefix(in.Key, "-") {
 				return getentOut{}, invalid("key %q", in.Key)
 			}

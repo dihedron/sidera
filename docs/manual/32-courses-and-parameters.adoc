@@ -93,7 +93,7 @@ Each takes `default` and `doc`; a parameter with no default must be given. `side
 | The `--limit` of the run, or `""` without one.
 |===
 
-Every selection is narrowed by `--limit`. A selection is a `HostSet`: ordered, without duplicates, iterable, with `len()`. Sets combine with `|` (union), `&` (intersection) and `-` (difference), `s.filter(fn)` keeps the hosts for which `fn(h)` is true, and `s.names` lists their names.
+Every selection is narrowed by `--limit`. A selection is a `HostSet`: ordered, without duplicates, iterable, with `len()`. Sets combine with `|` (union), `&` (intersection) and `-` (difference), `s.filter(fn)` keeps the hosts for which `fn(h)` is true, and `s.names()` lists their names.
 
 A `Host` has `name`, `address`, `port`, `user`, `become`, `groups`, `vars` (frozen), `jump`, `transport`, and `runtime`, which is `True` for a host the course made.
 

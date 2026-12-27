@@ -347,17 +347,17 @@ type tempdirIn struct {
 // fileOps are the operations on files of a host, those that edit text
 // included.
 func fileOps(e Env) []sdk.Operation {
-	fetch := planned("fetch", "Copy a file of the host to the controller", e.fileFetch)
+	fetch := planned("fetch", doc("file.fetch"), e.fileFetch)
 	fetch.ChangesController = true
 	return append([]sdk.Operation{
-		planned("content", "Write text to a file", fileContent),
-		planned("copy", "Copy a file of the project to the host", e.fileCopy),
-		planned("directory", "Make a directory", fileDirectory),
-		planned("attrs", "Set the mode and the owner of a path", fileAttrs),
-		planned("link", "Make a symbolic link", fileLink),
-		planned("absent", "Remove a path", fileAbsent),
-		query("stat", "Describe a path, without following a symbolic link", fileStat),
-		query("read", "Read a file", func(ctx sdk.Ctx, h sdk.Host, in readIn) (readOut, error) {
+		planned("content", doc("file.content"), fileContent),
+		planned("copy", doc("file.copy"), e.fileCopy),
+		planned("directory", doc("file.directory"), fileDirectory),
+		planned("attrs", doc("file.attrs"), fileAttrs),
+		planned("link", doc("file.link"), fileLink),
+		planned("absent", doc("file.absent"), fileAbsent),
+		query("stat", doc("file.stat"), fileStat),
+		query("read", doc("file.read"), func(ctx sdk.Ctx, h sdk.Host, in readIn) (readOut, error) {
 			if err := absolute(in.Path); err != nil {
 				return readOut{}, err
 			}
@@ -365,12 +365,12 @@ func fileOps(e Env) []sdk.Operation {
 			return readOut{Data: b, Text: string(b), Size: len(b)}, err
 		}),
 		fetch,
-		query("find", "List the paths below a directory", fileFind),
+		query("find", doc("file.find"), fileFind),
 		sdk.TargetOp[tempdirIn, pathOut]{
-			Name: "tempdir", Doc: "Make a private directory, removed when the run ends", Apply: fileTempdir,
+			Name: "tempdir", Doc: doc("file.tempdir"), Apply: fileTempdir,
 		},
-		planned("unpack", "Unpack an archive of the project on the host", e.fileUnpack),
-		planned("download", "Download a file to the host", fileDownload),
+		planned("unpack", doc("file.unpack"), e.fileUnpack),
+		planned("download", doc("file.download"), fileDownload),
 	}, editOps()...)
 }
 

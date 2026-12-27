@@ -83,6 +83,10 @@ include::manual/38-std-operations.adoc[]
 
 include::manual/generated/operations.adoc[]
 
+include::manual/39-builtins.adoc[]
+
+include::manual/generated/builtins.adoc[]
+
 = Plugin development
 
 include::manual/41-the-model.adoc[]

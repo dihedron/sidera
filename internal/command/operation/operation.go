@@ -52,7 +52,7 @@ func (c *List) Execute([]string) error {
 	w := tabwriter.NewWriter(Stdout, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, "OPERATION\tKIND\tEFFECT\tPLUGIN\tDESCRIPTION") // Flush reports errors
 	for _, o := range s.Operations() {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", o.Name(), kind(o), effect(o), o.Plugin, line(o.Desc.GetDoc()))
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", o.Name(), kind(o), effect(o), o.Plugin, line(summary(o)))
 	}
 	return w.Flush()
 }
@@ -77,14 +77,62 @@ func (c *Show) Execute([]string) error {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s (%s, plugin %s)\n", o.Name(), kind(o), o.Plugin)
-	if d := o.Desc.GetDoc(); d != "" {
-		fmt.Fprintf(&b, "%s\n", line(d))
+	// what is wrong with the format is for the author of the plugin
+	d, _ := lang.ReadOperationDoc(o.Name(), o.Desc.GetDoc())
+	if d.Summary != "" {
+		fmt.Fprintf(&b, "%s\n", line(d.Summary))
 	}
 	b.WriteString(traits(o))
+	paragraphs(&b, "\n", d.Text)
 	fields(&b, "Arguments", o.Inputs())
 	fields(&b, "Output", o.Outputs())
+	paragraphs(&b, "\nFails:\n", d.Fails)
+	if d.Example != "" {
+		b.WriteString("\nExample:\n")
+		for l := range strings.SplitSeq(d.Example, "\n") {
+			b.WriteString("  " + line(l) + "\n")
+		}
+	}
 	_, err = io.WriteString(Stdout, b.String())
 	return err
+}
+
+// summary is the first line of the documentation of an operation.
+func summary(o *lang.Operation) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(o.Desc.GetDoc()), "\n")
+	return first
+}
+
+// width is where a paragraph is wrapped.
+const width = 80
+
+// paragraphs writes a text after a title, wrapped, with an empty line between
+// two paragraphs. Nothing when there is no text.
+func paragraphs(b *strings.Builder, title, text string) {
+	if text == "" {
+		return
+	}
+	b.WriteString(title)
+	for i, p := range strings.Split(text, "\n\n") {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		n := 0
+		for _, w := range strings.Fields(line(p)) {
+			switch {
+			case n == 0:
+			case n+1+len(w) > width:
+				b.WriteString("\n")
+				n = 0
+			default:
+				b.WriteString(" ")
+				n++
+			}
+			b.WriteString(w)
+			n += len(w)
+		}
+		b.WriteString("\n")
+	}
 }
 
 func kind(o *lang.Operation) string {

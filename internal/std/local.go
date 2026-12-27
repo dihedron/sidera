@@ -40,7 +40,7 @@ type localWriteOut struct {
 func localOps(e Env) []sdk.Operation {
 	return append(e.keyOps(),
 		sdk.LocalOp[localWriteIn, localWriteOut]{
-			Name: "write", Doc: "Write text to a file of the project on the controller; a different file there is replaced only with overwrite = True", Effect: sdk.Ensures,
+			Name: "write", Doc: doc("local.write"), Effect: sdk.Ensures,
 			Check: func(_ sdk.Ctx, in localWriteIn) (sdk.Plan[localWriteOut], error) {
 				return e.planWrite(in)
 			},
@@ -49,7 +49,7 @@ func localOps(e Env) []sdk.Operation {
 			},
 		},
 		sdk.LocalOp[localReadIn, localReadOut]{
-			Name: "read", Doc: "Read a file of the project on the controller; it changes nothing", Effect: sdk.Reads,
+			Name: "read", Doc: doc("local.read"), Effect: sdk.Reads,
 			Check: func(_ sdk.Ctx, in localReadIn) (p sdk.Plan[localReadOut], err error) {
 				b, err := readLocal(e.local(in.Src))
 				p.Out.Content = strings.ToValidUTF8(string(b), "\uFFFD")

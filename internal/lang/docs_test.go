@@ -106,12 +106,17 @@ func TestFunctionUses(t *testing.T) {
 }
 
 // FuzzReadDocs reads any source: it gives an error or documentation whose
-// problems are on lines that exist, and never panics.
+// problems are on lines that exist, and never panics. The same text is read as
+// the documentation of an operation, which a plugin sends.
 func FuzzReadDocs(f *testing.F) {
 	f.Add(testFile("docs-good.star"))
 	f.Add(testFile("docs-bad.star"))
 	f.Add("def f(a = \"\"\"x\ny\"\"\", *, b):\n    \"\"\"\n\n Args:\n\n\n\"\"\"\n")
+	f.Add("Does it.\n\nMore.\n\nFails:\n  Never.\n\nExample:\n  x.y(h)\n")
 	f.Fuzz(func(t *testing.T, src string) {
+		if d, _ := ReadOperationDoc("x.y", src); strings.Contains(d.Summary, "\n") {
+			t.Fatalf("summary %q", d.Summary)
+		}
 		_, problems, err := ReadDocs("a.star", []byte(src))
 		if err != nil {
 			return

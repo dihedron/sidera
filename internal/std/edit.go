@@ -45,13 +45,13 @@ type replaceIn struct {
 // result as it is, so that a second run changes nothing.
 func editOps() []sdk.Operation {
 	return []sdk.Operation{
-		planned("line", "Make sure a file has, or does not have, a line", func(ctx sdk.Ctx, h sdk.Host, in lineIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
+		planned("line", doc("file.line"), func(ctx sdk.Ctx, h sdk.Host, in lineIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
 			return edit(ctx, h, in.Path, in.Create, in.Mode, in.Owner, in.Group, in.Validate, func(s string) (string, error) { return editLine(s, in) })
 		}),
-		planned("block", "Make sure a file has a block of lines between two markers", func(ctx sdk.Ctx, h sdk.Host, in blockIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
+		planned("block", doc("file.block"), func(ctx sdk.Ctx, h sdk.Host, in blockIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
 			return edit(ctx, h, in.Path, in.Create, in.Mode, in.Owner, in.Group, in.Validate, func(s string) (string, error) { return editBlock(s, in) })
 		}),
-		planned("replace", "Replace what matches a regular expression in a file", func(ctx sdk.Ctx, h sdk.Host, in replaceIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
+		planned("replace", doc("file.replace"), func(ctx sdk.Ctx, h sdk.Host, in replaceIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
 			return edit(ctx, h, in.Path, false, "", "", "", in.Validate, func(s string) (string, error) { return editReplace(s, in) })
 		}),
 	}

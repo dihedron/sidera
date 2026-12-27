@@ -46,6 +46,8 @@ Each kind of operation has its type, generic in the struct of its arguments and 
 | neither
 |===
 
+`Doc` is what a course's author reads, in the format of the functions of a module (<<Documenting a module>>): a sentence that stands alone, which `sidera operation list` prints; then paragraphs on what the operation checks, what it leaves alone and what it needs on the host; then the sections `Fails`, with the error kinds, and `Example`. `sidera operation show` prints all of it. The arguments and the output have their own descriptions (<<Schemas>>), so `Args` and `Returns` have no place here. One line is enough for an operation that needs no more.
+
 They have these fields in common: `Name` and `Doc`; `Effect`, the operation's mark (below); `Timeout`, the default deadline of a call, which `_timeout` overrides (zero: the engine's, `op_timeout`); and the functions `Check` and `Apply`. `TargetOp` and `APIOp` also have `Fused`, and `Claimed`: the operation runs a script that the course gives it, so that its effect is the word of the course's author; reports mark it. `TargetOp` alone has:
 
 * `HostConcurrent`: the operation may run on a host next to another one. Without it, the engine runs one operation at a time on each host; set it only for operations that read.

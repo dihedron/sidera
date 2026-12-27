@@ -39,7 +39,7 @@ def stop_leader(lx, hosts, s):
 ```
 
 - The first sentence stands alone: lists and completion show it. A blank line, then what it does, in the order it does it, and what a reader would not expect.
-- `Args`: each parameter, with its type in parentheses, in the words of `sidera operation show` (`string`, `int`, `bool`, `list[T]`, `map[string, T]`, `path`, `secret`) and those that only a course has: `host`, `hostset`, `endpoint`, `struct`, `dict`, `tuple`, `function`, `outcome`, `perhost`, `ctx`, `any`, or a record's name. The default is in the signature and is not repeated.
+- `Args`: each parameter, with its type in parentheses, in the words of `sidera operation show` (`string`, `int`, `bool`, `list[T]`, `map[string, T]`, `path`, `secret`) and those that only a course has: `host`, `hostset`, `endpoint`, `struct`, `dict`, `tuple`, `function`, `result`, `error`, `outcome`, `perhost`, `future`, `match`, `call`, `fleet`, `ctx`, `any`, or a record's name. The default is in the signature and is not repeated.
 - `Returns`: the type, then every key of a dictionary or field of a struct. Left out when nothing is returned.
 - `Fails`: when, and what is changed by then. Left out when only a wrong argument can fail.
 - `Example`: a call, for public functions with more than two parameters.
@@ -52,7 +52,7 @@ def stop_leader(lx, hosts, s):
 
 **What a function runs is not written, but computed:** sidera follows the names, as for `course show`, and gives the operations that a function may run with their marks. It cannot go stale.
 
-**Operations.** `Doc` of an operation, today one line, takes paragraphs after its first sentence: what it checks, what it leaves alone, what it needs on the host, its error kinds, and an example. `operation list` shows the first sentence, `operation show` and the manual all of it.
+**Operations.** `Doc` of an operation takes paragraphs after its first sentence: what it checks, what it leaves alone, what it needs on the host, its error kinds, and an example. `operation list` shows the first sentence, `operation show` and the manual all of it.
 
 **Builtins** (`parallel`, `retry`, `struct`, `ctx`...) are documented in one file embedded in the binary, in the same format. The manual's reference of them is generated from it.
 
@@ -94,7 +94,7 @@ def stop_leader(lx, hosts, s):
 ## 6. Steps
 
 1. The format, its parser, `module show` with functions, and `--strict`: done, for 0.17.0.
-2. The documentation: std operations and builtins in sidera; the modules of the library, one pull request for a group of modules.
+2. The documentation: std operations, builtins and `@std` in sidera (done, for 0.17.0); the modules of the library, one pull request for a group of modules.
 3. `sidera lsp`: diagnostics, hover, completion, signature help and definitions.
 4. Semantic tokens and the VS Code extension.
 
