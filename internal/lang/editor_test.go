@@ -3,7 +3,7 @@ package lang
 import (
 	"fmt"
 	"io/fs"
-	"path/filepath"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -253,7 +253,7 @@ func TestEditorOutlineAndReferences(t *testing.T) {
 	}
 	var got []string
 	for _, r := range refs {
-		got = append(got, fmt.Sprintf("%s:%d:%d", filepath.Base(r.Label), r.Line, r.Col))
+		got = append(got, fmt.Sprintf("%s:%d:%d", path.Base(r.Label), r.Line, r.Col))
 	}
 	slices.Sort(got)
 	if s := strings.Join(slices.Compact(got), " "); s != "main.star:16:13 main.star:4:25 web.star:14:5" {
