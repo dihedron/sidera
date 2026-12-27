@@ -1,6 +1,7 @@
 package std
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -215,7 +216,7 @@ func TestFactsParsing(t *testing.T) {
 		"cpus":       "4", "memory_kb": "2097152", "fqdn": "web.example.com",
 		"addresses": "1: lo    inet 127.0.0.1/8 scope host\n2: eth0    inet 10.0.0.5/24 brd 10.0.0.255\n2: eth0: inet6 fe80::1/64\n0: en0 inet 10.1.1.1\n3: bad inet nonsense\nshort",
 		"df":        "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 40 60 40% /\n/dev/sdb1 10 4 6 40% /mnt/a b\nx y z a b c\n",
-		"mounts":    "/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 /mnt/a\\040b xfs rw 0 0\n",
+		"mounts":    "/dev/sda1 / ext4 rw,nosuid 0 0\n/dev/sdb1 /mnt/a\\040b xfs ro 0 0\n",
 		"packages":  "bash 5.2-1\nbroken\n", "services": "sshd started\ncron stopped",
 	}
 	f := facts(subsets, func(k string) string { return answers[k] })
@@ -228,8 +229,17 @@ func TestFactsParsing(t *testing.T) {
 	if a := f.Net.Addresses; len(a) != 3 || a[0] != (addressFacts{"eth0", "10.0.0.5", 24, "ipv4"}) || a[1] != (addressFacts{"eth0", "fe80::1", 64, "ipv6"}) || a[2] != (addressFacts{"en0", "10.1.1.1", 0, "ipv4"}) {
 		t.Errorf("%+v", a)
 	}
-	if m := f.Mounts; len(m) != 2 || m[0] != (mountFacts{"/", "/dev/sda1", "ext4", 100, 60}) || m[1] != (mountFacts{"/mnt/a b", "/dev/sdb1", "xfs", 10, 6}) {
+	if m := f.Mounts; fmt.Sprint(m) != "[{/ /dev/sda1 ext4 [rw nosuid] 100 60} {/mnt/a b /dev/sdb1 xfs [ro] 10 6}]" {
 		t.Errorf("%+v", m)
+	}
+	for mount, want := range map[string]string{
+		"/dev/sda1 on / (ufs, local, soft-updates)\n/dev/sdb1 on /mnt/a b (ufs, read-only, nosuid)":       "[{/ /dev/sda1 ufs [rw local soft-updates] 100 60} {/mnt/a b /dev/sdb1 ufs [ro nosuid] 10 6}]",
+		"/dev/sda1 on / type ffs (local, nodev)\n/dev/sdb1 on /mnt/a b type ffs (read-only)\nnot a mount": "[{/ /dev/sda1 ffs [rw local nodev] 100 60} {/mnt/a b /dev/sdb1 ffs [ro] 10 6}]",
+		"": "[{/ /dev/sda1  [] 100 60} {/mnt/a b /dev/sdb1  [] 10 6}]",
+	} {
+		if got := fmt.Sprint(mounts(answers["df"], "", mount)); got != want {
+			t.Errorf("%s:\ngot  %s\nwant %s", mount, got, want)
+		}
 	}
 	if len(f.Packages) != 1 || f.Packages["bash"] != "5.2-1" || f.Services["cron"] != "stopped" {
 		t.Errorf("%v, %v", f.Packages, f.Services)

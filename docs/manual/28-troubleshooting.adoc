@@ -33,6 +33,9 @@ An operation that fails says why with an error kind, in the output, in its `op.e
 | `permission`
 | The login user may not do what the operation asks. Add `_become = True`, or another user.
 
+| `unsupported`
+| The host has nothing that does what the call asks, such as `masked` on a host without systemd. Leave the argument out for that host.
+
 | `precondition`
 | The host is not in a state the operation can work from, such as a parent directory that does not exist, or a path that is a link where a file was expected. The error says what to make first.
 

@@ -139,15 +139,17 @@ func userScript(in userIn) (s sdk.Script, err error) {
 // ---- pkg ----
 
 type packageIn struct {
-	Name    string `sidera:"name,required" doc:"the package, as the package manager names it"`
-	State   string `sidera:"state,enum=present|absent|latest,default=present" doc:"present installs it; latest also upgrades it to the newest version; absent removes it"`
-	Version string `sidera:"version" doc:"the version to have; \"1.2\" accepts any build of it, such as 1.2-3"`
-	Update  bool   `sidera:"update_cache" doc:"refresh the lists of packages before a change"`
+	Name    string   `sidera:"name" doc:"the package, as the package manager names it"`
+	Names   []string `sidera:"names" doc:"several packages, installed or removed in one transaction: instead of name"`
+	State   string   `sidera:"state,enum=present|absent|latest,default=present" doc:"present installs it; latest also upgrades it to the newest version; absent removes it"`
+	Version string   `sidera:"version" doc:"with name, the version to have; \"1.2\" accepts any build of it, such as 1.2-3"`
+	Update  bool     `sidera:"update_cache" doc:"refresh the lists of packages before a change"`
 }
 
 type packageOut struct {
-	Version string `sidera:"version,known_after_apply" doc:"the version installed; empty if it is not"`
-	Manager string `sidera:"manager" doc:"the package manager: apt, dnf, yum, apk, zypper or pacman; pkg, pkg_add or pkgin on the BSDs"`
+	Version  string            `sidera:"version,known_after_apply" doc:"with name, the version installed; empty if it is not"`
+	Versions map[string]string `sidera:"versions,known_after_apply" doc:"the version of each package, by name"`
+	Manager  string            `sidera:"manager" doc:"the package manager: apt, dnf, yum, apk, zypper or pacman; pkg, pkg_add or pkgin on the BSDs"`
 }
 
 // The % is OpenBSD's, for a branch of a package: jdk%21.
@@ -155,18 +157,38 @@ var packagePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~@%-]*$`)
 
 func pkgOps() []sdk.Operation {
 	return []sdk.Operation{
-		scripted("package", "Install, change or remove a package", func(in packageIn) (sdk.Script, error) {
+		scripted("package", "Install, change or remove packages", func(in packageIn) (sdk.Script, error) {
+			names := in.Names
+			if len(names) == 0 {
+				names = []string{in.Name}
+			}
+			for _, n := range names {
+				if !packagePattern.MatchString(n) {
+					return sdk.Script{}, invalid("%q: it is not the name of a package", n)
+				}
+			}
 			switch {
-			case !packagePattern.MatchString(in.Name):
-				return sdk.Script{}, invalid("name %q: it is not the name of a package", in.Name)
+			case in.Name != "" && len(in.Names) > 0:
+				return sdk.Script{}, invalid("give either name or names")
+			case in.Version != "" && len(in.Names) > 0:
+				return sdk.Script{}, invalid("version is for one package: name")
 			case in.Version != "" && !packagePattern.MatchString(in.Version):
 				return sdk.Script{}, invalid("version %q: it is not a version", in.Version)
 			case in.Version != "" && in.State != "present":
 				return sdk.Script{}, invalid("version is for state = \"present\"")
 			}
-			return sdk.Script{Name: "package", Text: text("package"), Args: []string{in.Name, in.State, in.Version, flag(in.Update)}}, nil
+			return sdk.Script{Name: "package", Text: text("package"), Args: append([]string{in.State, in.Version, flag(in.Update)}, names...)}, nil
 		}, func(o *sdk.Output) (packageOut, error) {
-			return packageOut{Version: o.Get("version"), Manager: o.Get("manager")}, nil
+			out := packageOut{Versions: map[string]string{}, Manager: o.Get("manager")}
+			for l := range strings.Lines(o.Get("versions")) {
+				name, version, _ := strings.Cut(strings.TrimSpace(l), " ")
+				out.Versions[name] = version
+				out.Version = version
+			}
+			if len(out.Versions) != 1 {
+				out.Version = ""
+			}
+			return out, nil
 		}),
 	}
 }
@@ -177,6 +199,7 @@ type serviceIn struct {
 	Name    string `sidera:"name,required" doc:"the service"`
 	State   string `sidera:"state,enum=unchanged|started|stopped,default=unchanged" doc:"started or stopped; unchanged leaves it as it is"`
 	Enabled *bool  `sidera:"enabled" doc:"start it at boot (default: as it is)"`
+	Masked  *bool  `sidera:"masked" doc:"true: nothing can start it, whether it exists or not, and it is disabled; false: undo that (systemd only; default: as it is)"`
 	Reload  bool   `sidera:"daemon_reload" doc:"read the unit again if its file changed (systemd only)"`
 }
 
@@ -184,6 +207,7 @@ type serviceOut struct {
 	Backend string `sidera:"backend" doc:"systemd, openrc, sysv or runit"`
 	Active  bool   `sidera:"active,known_after_apply" doc:"whether it is running"`
 	Enabled bool   `sidera:"enabled,known_after_apply" doc:"whether it starts at boot"`
+	Masked  bool   `sidera:"masked,known_after_apply" doc:"whether systemd refuses to start it"`
 }
 
 type serviceDoIn struct {
@@ -221,16 +245,22 @@ func serviceOps() []sdk.Operation {
 	}
 	return []sdk.Operation{
 		scripted("service", "Start, stop, enable or disable a service", func(in serviceIn) (sdk.Script, error) {
-			state, enabled := in.State, ""
+			state, enabled, masked := in.State, "", ""
 			if state == "unchanged" {
 				state = ""
 			}
 			if in.Enabled != nil {
 				enabled = strconv.FormatBool(*in.Enabled)
 			}
-			return sdk.Script{Name: "service", Text: text("backend", "service"), Args: []string{in.Name, state, enabled, flag(in.Reload)}}, serviceName(in.Name)
+			if in.Masked != nil {
+				masked = strconv.FormatBool(*in.Masked)
+				if *in.Masked && (state == "started" || enabled == "true") {
+					return sdk.Script{}, invalid("a masked service can be neither started nor enabled")
+				}
+			}
+			return sdk.Script{Name: "service", Text: text("backend", "service"), Args: []string{in.Name, state, enabled, flag(in.Reload), masked}}, serviceName(in.Name)
 		}, func(o *sdk.Output) (serviceOut, error) {
-			return serviceOut{Backend: o.Get("backend"), Active: o.Get("active") == "true", Enabled: o.Get("enabled") == "true"}, nil
+			return serviceOut{Backend: o.Get("backend"), Active: o.Get("active") == "true", Enabled: o.Get("enabled") == "true", Masked: o.Get("masked") == "true"}, nil
 		}),
 		act("restart", "Restart a service; it always counts as a change"),
 		act("reload", "Have a service read its configuration again; it always counts as a change"),
@@ -340,7 +370,7 @@ type factsOut struct {
 	OS       *osFacts          `sidera:"os" doc:"the system: family, id, version, kernel, architecture and host name"`
 	Hardware *hardwareFacts    `sidera:"hardware" doc:"the number of CPUs and the memory"`
 	Net      *netFacts         `sidera:"net" doc:"the FQDN and the addresses"`
-	Mounts   []mountFacts      `sidera:"mounts" doc:"the mounted file systems: path, device, type, size and space available, in KiB"`
+	Mounts   []mountFacts      `sidera:"mounts" doc:"the mounted file systems: path, device, type, options (such as rw and nosuid), size and space available, in KiB"`
 	Packages map[string]string `sidera:"packages" doc:"versions, by name"`
 	Services map[string]string `sidera:"services" doc:"started or stopped, by name"`
 }
@@ -374,11 +404,12 @@ type addressFacts struct {
 }
 
 type mountFacts struct {
-	Path        string `sidera:"path"`
-	Device      string `sidera:"device"`
-	Type        string `sidera:"type"`
-	SizeKB      int64  `sidera:"size_kb"`
-	AvailableKB int64  `sidera:"available_kb"`
+	Path        string   `sidera:"path"`
+	Device      string   `sidera:"device"`
+	Type        string   `sidera:"type"`
+	Options     []string `sidera:"options"`
+	SizeKB      int64    `sidera:"size_kb"`
+	AvailableKB int64    `sidera:"available_kb"`
 }
 
 type getentIn struct {
@@ -514,7 +545,7 @@ func facts(want []string, get func(string) string) factsOut {
 		case "net":
 			out.Net = &netFacts{FQDN: get("fqdn"), Addresses: addresses(get("addresses"))}
 		case "mounts":
-			out.Mounts = mounts(get("df"), get("mounts"))
+			out.Mounts = mounts(get("df"), get("mounts"), get("mount"))
 		case "packages":
 			out.Packages = pairs(get("packages"))
 		case "services":
@@ -582,13 +613,38 @@ func addresses(s string) []addressFacts {
 	return out
 }
 
-// mounts reads "df -kP" and, for the types, /proc/mounts.
-func mounts(df, proc string) []mountFacts {
-	types := map[string]string{}
+// mountPattern is a line of the BSDs' mount: "DEVICE on PATH type TYPE (OPTION,
+// ...)", or "DEVICE on PATH (TYPE, OPTION, ...)".
+var mountPattern = regexp.MustCompile(`^.* on (/.*?)(?: type (\S+))?(?: \((.*)\))?$`)
+
+// mounts reads "df -kP" and, for the types and options, /proc/mounts or the
+// answer of mount.
+func mounts(df, proc, mount string) []mountFacts {
+	known := map[string]mountFacts{}
 	for l := range strings.SplitSeq(proc, "\n") {
-		if w := strings.Fields(l); len(w) > 2 {
-			types[strings.ReplaceAll(w[1], `\040`, " ")] = w[2]
+		if w := strings.Fields(l); len(w) > 3 {
+			known[strings.ReplaceAll(w[1], `\040`, " ")] = mountFacts{Type: w[2], Options: strings.Split(w[3], ",")}
 		}
+	}
+	for l := range strings.SplitSeq(mount, "\n") {
+		m := mountPattern.FindStringSubmatch(strings.TrimSpace(l))
+		if m == nil {
+			continue
+		}
+		f, options := mountFacts{Type: m[2], Options: []string{"rw"}}, strings.Split(m[3], ", ")
+		if f.Type == "" {
+			f.Type, options = options[0], options[1:]
+		}
+		for _, o := range options {
+			switch o {
+			case "":
+			case "read-only":
+				f.Options[0] = "ro"
+			default:
+				f.Options = append(f.Options, o)
+			}
+		}
+		known[m[1]] = f
 	}
 	out := []mountFacts{}
 	for i, l := range strings.Split(df, "\n") {
@@ -602,7 +658,7 @@ func mounts(df, proc string) []mountFacts {
 			continue
 		}
 		p := strings.Join(w[5:], " ")
-		out = append(out, mountFacts{Path: p, Device: w[0], Type: types[p], SizeKB: size, AvailableKB: free})
+		out = append(out, mountFacts{Path: p, Device: w[0], Type: known[p].Type, Options: append([]string{}, known[p].Options...), SizeKB: size, AvailableKB: free})
 	}
 	return out
 }

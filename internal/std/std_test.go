@@ -725,6 +725,8 @@ func TestRefused(t *testing.T) {
 		`user.user, h, name = "a b"`, `user.user, h, name = "-x"`, `user.user, h, name = "x", uid = -1`, `user.user, h, name = "x", group = "a:b"`,
 		`user.user, h, name = "x", groups = ["ok", ""]`, `user.user, h, name = "x", comment = "a:b"`, `user.group, h, name = ""`,
 		`pkg.package, h, name = "--root=/"`, `pkg.package, h, name = "x", version = "1 2"`, `pkg.package, h, name = "x", version = "1", state = "latest"`,
+		`pkg.package, h`, `pkg.package, h, name = "x", names = ["y"]`, `pkg.package, h, names = ["x", "y"], version = "1"`, `pkg.package, h, names = ["x", "-y"]`,
+		`service.service, h, name = "x", masked = True, state = "started"`, `service.service, h, name = "x", masked = True, enabled = True`,
 		`service.service, h, name = "../x"`, `service.restart, h, name = "a b"`, `system.hostname, h, name = "a_b"`,
 		`facts.gather, h, subsets = ["all"]`, `facts.getent, h, db = "passwd", key = "-s"`,
 	} {
@@ -736,8 +738,8 @@ func TestRefused(t *testing.T) {
 func TestPackageNames(t *testing.T) {
 	b := newBench(t)
 	for _, name := range []string{"g++", "libstdc++6:i386", "python3.12", "openldap-server--", "jdk%21", "p5-DBI--%5"} {
-		c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{"package": {"version=1 manager=pkg_add"}}}
-		if _, err := b.course(c, `pkg.package(h, name = "`+name+`").out.version`); err != nil || c.args["package"][1] != name {
+		c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{"package": {"versions=x|1 manager=pkg_add"}}}
+		if _, err := b.course(c, `pkg.package(h, name = "`+name+`").out.version`); err != nil || c.args["package"][4] != name {
 			t.Errorf("%q: %v, %v", name, c.args["package"], err)
 		}
 	}

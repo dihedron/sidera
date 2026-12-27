@@ -100,7 +100,12 @@ func TestToolsFindings(t *testing.T) {
 		{"pkg.package", map[string]starlark.Value{"name": s("httpd")}, nil, "pkg.package installs httpd, which the module does not declare"},
 		{"pkg.package", map[string]starlark.Value{"name": s("httpd"), "state": s("absent")}, nil, ""},
 		{"pkg.package", nil, map[string]bool{"name": true}, ""},
+		{"pkg.package", map[string]starlark.Value{"names": starlark.NewList([]starlark.Value{s("nginx")})}, nil, ""},
+		{"pkg.package", map[string]starlark.Value{"names": starlark.NewList([]starlark.Value{s("nginx"), s("httpd")})}, nil, "pkg.package installs httpd, which"},
+		{"pkg.package", map[string]starlark.Value{"names": starlark.NewList([]starlark.Value{s("nginx"), s("httpd")}), "state": s("absent")}, nil, ""},
+		{"pkg.package", map[string]starlark.Value{"names": starlark.Tuple{s("httpd")}}, nil, "pkg.package installs httpd, which"},
 		{"facts.tools", map[string]starlark.Value{"names": starlark.NewList([]starlark.Value{s("curl"), s("sed")})}, nil, ""},
+		{"facts.tools", map[string]starlark.Value{"names": starlark.Tuple{s("wget")}}, nil, "facts.tools looks for wget"},
 		{"facts.tools", map[string]starlark.Value{"names": starlark.NewList([]starlark.Value{s("wget"), s("git")})}, nil, "facts.tools looks for git and wget"},
 	}
 	for _, c := range cases {
@@ -191,7 +196,7 @@ func TestToolsAtRunTime(t *testing.T) {
 		}
 		return m, nil
 	}
-	for what, want := range map[string]string{"script": "undeclared", "src": "undeclared", "argv": "undeclared", "package": "undeclared", "ok": "ok"} {
+	for what, want := range map[string]string{"script": "undeclared", "src": "undeclared", "argv": "undeclared", "argv tuple": "undeclared", "package": "undeclared", "ok": "ok"} {
 		v, _, err := toolsRun(t, what, "", all)
 		if err != nil || string(v.(starlark.String)) != want {
 			t.Errorf("%s: %v, %v; want %s", what, v, err, want)
@@ -261,6 +266,7 @@ func TestToolsPreflight(t *testing.T) {
 		"main.star:10:9: cmd.sh: script is not a literal",
 		"main.star:11:9: cmd.run runs wget, which the module does not declare",
 		"main.star:13:9: pkg.package installs httpd, which the module does not declare",
+		"main.star:15:9: cmd.run runs nc, which the module does not declare",
 	}
 	for _, w := range want {
 		if err == nil || !strings.Contains(err.Error(), w) {

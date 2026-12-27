@@ -12,3 +12,4 @@ def main(ctx):
     pkg.package(h, name = "nginx")
     pkg.package(h, name = "httpd")
     pkg.package(h, name = ctx.params.s)
+    cmd.run(h, argv = ("nc", ctx.params.s))

@@ -273,7 +273,14 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 		{`pkg.package(h, name = "` + rsync + `")`, `command -v rsync >/dev/null && echo ok`},
 		{`pkg.package(h, name = "` + rsync + `", state = "absent")`, `command -v rsync >/dev/null || echo ok`},
 		{`pkg.package(h, name = "` + rsync + `", state = "latest", update_cache = True)`, `command -v rsync >/dev/null && echo ok`},
+		{`pkg.package(h, names = ["` + rsync + `", "jq"])`, `command -v rsync >/dev/null && command -v jq >/dev/null && echo ok`},
+		{`pkg.package(h, names = ["` + rsync + `", "jq"], state = "absent")`, `command -v rsync || command -v jq || echo ok`},
+		{`pkg.package(h, names = ["jq", "` + rsync + `"], state = "latest")`, `command -v rsync >/dev/null && command -v jq >/dev/null && echo ok`},
 
+		{`service.service(h, name = "veiled", masked = True, state = "stopped")`,
+			`[ "$(systemctl is-enabled veiled)" = masked ] && ! systemctl is-active -q veiled && [ ! -e /etc/systemd/system/multi-user.target.wants/veiled.service ] && echo ok`},
+		{`service.service(h, name = "veiled", masked = False, state = "started", enabled = True)`, `systemctl is-enabled -q veiled && systemctl is-active -q veiled && echo ok`},
+		{`service.service(h, name = "sr-nowhere", masked = True)`, `[ "$(readlink /etc/systemd/system/sr-nowhere.service)" = /dev/null ] && echo ok`},
 		{`service.service(h, name = "lab", state = "started", enabled = True)`, `pgrep -f 'sleep (infinity|99999[9])' >/dev/null && echo ok`},
 		{`service.service(h, name = "packaged", daemon_reload = True)`, `systemctl show -p FragmentPath packaged | grep -q =/etc/ && echo ok`},
 		{`service.service(h, name = "lab", daemon_reload = True)`, `echo ok`},
@@ -290,8 +297,19 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 				}
 				return
 			}
-			if strings.Contains(c.call, "daemon_reload") {
-				if family == "alpine" || strings.HasSuffix(family, "bsd") {
+			if other := family == "alpine" || strings.HasSuffix(family, "bsd"); strings.Contains(c.call, "masked = ") {
+				if other {
+					_, err := evaluate(t, f.std, target, f.root, `service.service(h, name = "lab", masked = True)`)
+					if err == nil || !strings.Contains(err.Error(), "masked is for systemd") {
+						t.Errorf("%v", err)
+					}
+					sdktest.Idempotent(t, f.std, target, `service.service(h, name = "lab", state = "started", masked = False)`)
+					sdktest.Idempotent(t, f.std, target, `service.service(h, name = "lab", state = "stopped")`)
+					return
+				}
+				in(testFile("veiled-unit.sh"))
+			} else if strings.Contains(c.call, "daemon_reload") {
+				if other {
 					t.Skip("for systemd")
 				}
 				// systemd has loaded a package's unit when one of the same name

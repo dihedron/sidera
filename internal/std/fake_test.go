@@ -49,7 +49,7 @@ func (c *canned) Exec(_ context.Context, _ *fleet.Host, _ string, r *pluginv1.Ex
 			resp.ExitCode = 1
 			resp.Records = append(resp.Records, &pluginv1.Record{Type: "fail", Key: v, Value: []byte("it failed")})
 		default:
-			resp.Records = append(resp.Records, &pluginv1.Record{Type: "out", Key: k, Value: []byte(v)})
+			resp.Records = append(resp.Records, &pluginv1.Record{Type: "out", Key: k, Value: []byte(strings.NewReplacer("|", " ", ";", "\n").Replace(v))})
 		}
 	}
 	return resp, nil
@@ -61,8 +61,8 @@ func TestScripted(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{
-		"user": {"changed uid=7 gid=8 home=/h", "x=1"}, "group": {"gid=9"}, "package": {"changed version=1.2-3 manager=apk"},
-		"service": {"backend=openrc active=true enabled=false"}, "service_restart": {"backend=runit"}, "service_reload": {"fail=precondition"},
+		"user": {"changed uid=7 gid=8 home=/h", "x=1"}, "group": {"gid=9"}, "package": {"changed versions=p|1.2-3 manager=apk", "versions=p|1;q| manager=apk"},
+		"service": {"backend=openrc active=true enabled=false", "backend=systemd masked=true"}, "service_restart": {"backend=runit"}, "service_reload": {"fail=precondition"},
 	}}
 	got, err := b.course(c,
 		`(lambda r: (r.changed, r.out.uid, r.out.gid, r.out.home))(user.user(h, name = "u", uid = 7, groups = ["a", "b"], password_hash = secret("file:`+b.env.Root+`/h")))`,
@@ -70,17 +70,19 @@ func TestScripted(t *testing.T) {
 		`user.group(h, name = "g", gid = 9, system = True).out.gid`,
 		`(lambda r: (r.changed, r.out.version, r.out.manager))(pkg.package(h, name = "p", version = "1.2", update_cache = True))`,
 		`(lambda r: (r.changed, r.out.backend, r.out.active, r.out.enabled))(service.service(h, name = "s", state = "started", enabled = False))`,
+		`(lambda r: (r.out.version, r.out.versions))(pkg.package(h, names = ["p", "q"], state = "latest"))`,
+		`service.service(h, name = "s", state = "stopped", masked = True).out.masked`,
 		`service.restart(h, name = "s").out.backend`,
 		`kind(service.reload, h, name = "s")`,
 		`system.hostname(h, name = "n").changed`)
-	if want := `[(True, 7, 8, "/h"), -1, 9, (True, "1.2-3", "apk"), (False, "openrc", True, False), "runit", "precondition", False]`; err != nil || got != want {
+	if want := `[(True, 7, 8, "/h"), -1, 9, (True, "1.2-3", "apk"), (False, "openrc", True, False), ("", {"p": "1", "q": ""}), True, "runit", "precondition", False]`; err != nil || got != want {
 		t.Errorf("got  %s, %v\nwant %s", got, err, want)
 	}
 	for name, want := range map[string][]string{
 		"user":    {"apply", "u", "absent", "", "", "-", "0", "", "", "", "0", "1", "0"},
 		"group":   {"apply", "g", "present", "9", "1"},
-		"package": {"apply", "p", "present", "1.2", "1"},
-		"service": {"apply", "s", "started", "false", "0"},
+		"package": {"apply", "latest", "", "0", "p", "q"},
+		"service": {"apply", "s", "stopped", "", "0", "true"},
 	} {
 		if !slices.Equal(c.args[name], want) {
 			t.Errorf("%s: got %q, want %q", name, c.args[name], want)

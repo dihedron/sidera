@@ -801,8 +801,18 @@ func (c checker) toolsOfCall(op string, call *syntax.CallExpr) []string {
 		k, e := id.Name, kw.Y
 		if k == "argv" {
 			k = "argv0"
-			if l, ok := e.(*syntax.ListExpr); ok && len(l.List) > 0 {
-				e = l.List[0]
+			if p, ok := e.(*syntax.ParenExpr); ok {
+				e = p.X
+			}
+			switch l := e.(type) {
+			case *syntax.ListExpr:
+				if len(l.List) > 0 {
+					e = l.List[0]
+				}
+			case *syntax.TupleExpr:
+				if len(l.List) > 0 {
+					e = l.List[0]
+				}
 			}
 		}
 		if v, ok := literalValue(e); ok {

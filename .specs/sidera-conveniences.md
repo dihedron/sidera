@@ -26,9 +26,9 @@ def harden(h):
 
 ## 2. Small gaps in operations (B-21)
 
-- `service.service(masked = True | False)`: systemd only. Elsewhere `masked = True` is an error of the kind `unsupported`, and `masked = False` does nothing.
-- `pkg.package(name = [...])`: a list, installed or removed in one transaction. The diff names each package, `out.versions` maps each name to its version. `version` needs a single name.
-- `facts.gather(subsets = ["mounts"])`: each mount gains `options`, a list such as `["rw", "nosuid"]`, on the BSDs too.
+- `service.service(masked = True | False)`: systemd only. A masked service is disabled too; it can be neither started nor enabled in the same call. Elsewhere `masked = True` is an error of the kind `unsupported`, and `masked = False` does nothing.
+- `pkg.package(names = [...])`, instead of `name`: a list, installed or removed in one transaction where the package manager has them. The diff names each package, `out.versions` maps each name to its version. `version` needs a single name. (An argument of its own, not a list in `name`: a field has one type, and tests of courses read `name` as text.)
+- `facts.gather(subsets = ["mounts"])`: each mount gains `options`, a list such as `["rw", "nosuid"]`, on the BSDs too: there it is what `mount` prints, with `ro` for `read-only`, and `rw` without it.
 
 ## 3. Templates (B-25)
 

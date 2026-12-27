@@ -36,8 +36,8 @@ $(uname -n)"
 		sr_emit out df "$(df -kP 2>/dev/null || :)"
 		if [ -r /proc/mounts ]; then
 			sr_emit out mounts "$(cat /proc/mounts)"
-		else # "DEVICE on PATH type TYPE (...)", or "DEVICE on PATH (TYPE, ...)"
-			sr_emit out mounts "$(mount 2>/dev/null | sed -n -e 's/^\(.*\) on \(.*\) type \([^ ]*\) *(.*$/\1 \2 \3/p' -e 's/^\(.*\) on \(.*\) (\([a-z0-9]*\)[,)].*$/\1 \2 \3/p')"
+		else
+			sr_emit out mount "$(mount 2>/dev/null || :)"
 		fi
 		;;
 	packages)
