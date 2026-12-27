@@ -1,0 +1,42 @@
+[Unit]
+Description=sidera serve: the runs
+Documentation=https://github.com/dihedron/sidera
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/sidera/worker.yaml
+
+[Service]
+User=sidera-worker
+ExecStart=/usr/bin/sidera serve --role worker --config /etc/sidera/worker.yaml
+# secrets that the configuration, or a course, names as env:NAME
+EnvironmentFile=-/etc/sidera/worker.env
+Restart=on-failure
+RestartSec=5s
+# the runs stop in order, and the next worker resumes them
+KillMode=mixed
+TimeoutStopSec=90s
+# Courses and plugins run here, and may need more: loosen it with
+# systemctl edit sidera-worker
+StateDirectory=sidera
+StateDirectoryMode=0700
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

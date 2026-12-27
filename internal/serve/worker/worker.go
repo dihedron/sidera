@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dihedron/sidera/internal/module"
+	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/serve/store"
 )
 
@@ -36,6 +37,11 @@ type Options struct {
 	Log    *slog.Logger
 	Stderr io.Writer   // of the children
 	Git    *module.Git // nil for the git of this machine
+	// Allow says which plugins may start, by the lockfile of a project; nil:
+	// all that are installed may.
+	Allow func(plugin.Pin) error
+	// Keep is how long the events of a run stay after its end; 0 for ever.
+	Keep time.Duration
 }
 
 const (
@@ -76,6 +82,7 @@ func (o Options) serve(ctx context.Context) error {
 	defer stop()
 	runs.Go(func() { o.answer(ctx, w) })
 	runs.Go(func() { o.look(ctx, w) })
+	runs.Go(func() { o.expire(ctx, w) })
 	slots := make(chan struct{}, o.AtOnce)
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
@@ -253,6 +260,9 @@ func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
 	if err := o.checkouts(ctx, j); err != nil {
 		return nil, err
 	}
+	if err := o.allowed(j.Directory); err != nil {
+		return nil, err
+	}
 	s := &spec{Job: j, Dir: o.dir(j), State: o.State, Password: o.Password, Key: o.Key}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return nil, err
@@ -324,6 +334,46 @@ func (o Options) start(ctx context.Context, s *spec, lost func(error) *end) (<-c
 	return lines, nil
 }
 
+// allowed fails if the project in dir pins a plugin that may not start. The
+// child then starts none but those that it pins, with those hashes.
+func (o Options) allowed(dir string) error {
+	if o.Allow == nil {
+		return nil
+	}
+	lock, err := plugin.ReadLock(dir)
+	if err != nil {
+		return err
+	}
+	for _, p := range lock.Plugins {
+		if err := o.Allow(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// expire deletes the events of old runs, now and every hour, until ctx ends.
+func (o Options) expire(ctx context.Context, w *store.Worker) {
+	if o.Keep == 0 {
+		return
+	}
+	for {
+		n, err := w.Expire(ctx, o.Account, time.Now().Add(-o.Keep))
+		if err != nil && ctx.Err() == nil {
+			o.Log.Error("old events are not deleted", "error", err)
+		}
+		if n > 0 {
+			o.Log.Info("deleted the events of old runs", "runs", n)
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
+}
+
 // answer describes the courses that somebody asks about, until ctx ends.
 func (o Options) answer(ctx context.Context, w *store.Worker) {
 	for ctx.Err() == nil {
@@ -351,6 +401,9 @@ func (o Options) answer(ctx context.Context, w *store.Worker) {
 // commit of its project. It gives either the course, as JSON, or a text for
 // the person that says why there is none.
 func (o Options) describe(ctx context.Context, q *store.Question) (course json.RawMessage, text string) {
+	if q.Refused != "" {
+		return nil, q.Refused
+	}
 	if q.URL != "" {
 		if q.Commit == "" {
 			return nil, "No commit of the project is approved yet."
@@ -359,6 +412,10 @@ func (o Options) describe(ctx context.Context, q *store.Question) (course json.R
 		if q.Directory, err = o.checkout(ctx, q.Project, q.URL, q.Commit); err != nil {
 			return nil, err.Error()
 		}
+	}
+	// also to be read, a course has the plugins of its project started
+	if err := o.allowed(q.Directory); err != nil {
+		return nil, err.Error()
 	}
 	ctx, cancel := context.WithTimeout(ctx, grace)
 	defer cancel()

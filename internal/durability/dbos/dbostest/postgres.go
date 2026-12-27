@@ -107,3 +107,13 @@ func Remove() {
 		shared.Remove()
 	}
 }
+
+// Refuses runs a statement as a user in a database, and gives the error.
+func (s *Server) Refuses(t testing.TB, user, database, query string) string {
+	t.Helper()
+	out, err := exec.Command("docker", "exec", s.ID, "psql", "-U", user, "-d", database, "-Atc", query).CombinedOutput() //nolint:gosec // for tests
+	if err == nil {
+		t.Errorf("%s as %s: it is not refused", query, user)
+	}
+	return string(out)
+}

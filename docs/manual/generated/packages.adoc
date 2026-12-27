@@ -100,6 +100,9 @@
 | `internal/serve/store`
 | Package store keeps what "sidera serve" knows in PostgreSQL: people, their rights and the audit log (.specs/sidera-serve.md §5).
 
+| `internal/serve/syslog`
+| Package syslog sends the audit log of "sidera serve" to the local syslog socket, from where the platform forwards it (.specs/sidera-serve.md §4.5).
+
 | `internal/serve/web`
 | Package web serves the pages of "sidera serve" (.specs/sidera-serve.md §4.4): made here with html/template, their parts changed by htmx.
 

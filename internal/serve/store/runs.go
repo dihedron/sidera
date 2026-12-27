@@ -54,9 +54,10 @@ type Run struct {
 	StartedAt           *time.Time
 	EndedAt             *time.Time
 	Changed             int
+	Expired             bool // its events are deleted
 }
 
-const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed`
+const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed, expired`
 
 // Ask asks for a run of a voyage. params are the values for this run: not
 // those that the voyage has.

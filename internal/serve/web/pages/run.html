@@ -1,6 +1,7 @@
 {{define "content"}}<h1>Run {{.ID}} of {{.Voyage}}</h1>
 {{template "state" .}}
 <h2 id="events-title">Events</h2>
+{{if .Expired}}<p class="hint">They were deleted: the server keeps the events of runs for a time only.</p>{{end}}
 <div class="card table-wrap"><ol class="events" id="events" aria-labelledby="events-title" hx-sse:connect="/runs/{{.ID}}/live" hx-sse:close="end" hx-swap="beforeend" {{hx}}></ol></div>{{end}}
 
 {{define "state"}}<section id="state" aria-live="polite" hx-get="/runs/{{.ID}}/state" hx-trigger="state from:#events" hx-swap="outerHTML" {{hx}}>

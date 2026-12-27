@@ -1,0 +1,43 @@
+[Unit]
+Description=sidera serve: the pages
+Documentation=https://github.com/dihedron/sidera
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/sidera/web.yaml
+
+[Service]
+User=sidera-web
+ExecStart=/usr/bin/sidera serve --role web --config /etc/sidera/web.yaml
+# secrets that the configuration names as env:NAME
+EnvironmentFile=-/etc/sidera/web.env
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+# it reads its configuration and speaks with the database, and nothing else
+ProtectHome=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

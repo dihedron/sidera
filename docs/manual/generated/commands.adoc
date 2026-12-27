@@ -505,17 +505,26 @@ Serve the pages from which people run courses (preview).
 |===
 | Argument or option | Meaning
 
+| `--config=FILE`
+| Configuration of the server (default: /etc/sidera/serve.yaml)
+
+| `--role=web\|worker`
+| What this process does: web serves the pages, worker does the runs; both without it
+
+| `--first-user`
+| Make the first administrator, show the password, and end
+
 | `--dev`
-| Development mode, the only one yet: one process on this machine, local users, projects that are directories and need no approval
+| Development mode, without a configuration: one process on this machine, local users, projects that are directories and need no approval
 
 | `--state=URL`
-| PostgreSQL database of the server and of its runs, as state.url of sidera.yaml; its password in SIDERA_DATABASE_PASSWORD
+| With `--dev`: PostgreSQL database of the server and of its runs, as state.url of sidera.yaml; its password in SIDERA_DATABASE_PASSWORD
 
 | `--listen=ADDRESS`
-| Address of the pages, on this machine only (default: 127.0.0.1:7433)
+| With `--dev`: address of the pages, on this machine only (default: 127.0.0.1:7433)
 
 | `--runs=N`
-| Runs that go on at once (default: 4)
+| With `--dev`: runs that go on at once (default: 4)
 |===
 
 ==== sidera version

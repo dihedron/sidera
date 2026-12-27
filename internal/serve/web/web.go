@@ -11,10 +11,12 @@ import (
 	"embed"
 	"errors"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -33,7 +35,12 @@ type Options struct {
 	Account string
 	// Development is for a server on the loopback address, over HTTP.
 	Development bool
-	Version     string
+	// Proxy is for a server behind one that ends TLS and adds the address of
+	// who asks to X-Forwarded-For.
+	Proxy bool
+	// PublicURL is the address that people type; "" in development.
+	PublicURL string
+	Version   string
 	// Source is where the source code of this version is, for AGPL-3.0 §13.
 	Source string
 	Log    *slog.Logger
@@ -51,7 +58,7 @@ func New(o Options) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	common, err := template.New("").Funcs(functions("", "")).ParseFS(files, "pages/common/*.html")
+	common, err := template.New("").Funcs(functions("", "", false)).ParseFS(files, "pages/common/*.html")
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +69,14 @@ func New(o Options) (http.Handler, error) {
 		}
 		s.pages[strings.TrimSuffix(strings.TrimPrefix(name, "pages/"), ".html")] = t
 	}
-	return s.secure(s.routes()), nil
+	guard := http.NewCrossOriginProtection()
+	if o.PublicURL != "" {
+		// a proxy may ask for the server by another name than people do
+		if err := guard.AddTrustedOrigin(o.PublicURL); err != nil {
+			return nil, err
+		}
+	}
+	return s.secure(guard.Handler(s.routes())), nil
 }
 
 // routes are the pages. All but the static files and the way in and out need
@@ -70,6 +84,7 @@ func New(o Options) (http.Handler, error) {
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	static := http.FileServerFS(files)
+	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /static/{file}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=3600")
 		static.ServeHTTP(w, r)
@@ -123,10 +138,8 @@ func (s *server) routes() http.Handler {
 
 type nonceKey struct{}
 
-// secure sets the headers of every answer, and refuses requests that another
-// site makes.
+// secure sets the headers of every answer, and limits what a request may send.
 func (s *server) secure(next http.Handler) http.Handler {
-	next = http.NewCrossOriginProtection().Handler(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		nonce := rand.Text()
 		h := w.Header()
@@ -136,6 +149,9 @@ func (s *server) secure(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
+		if !s.Development {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		// a name that somebody points at this machine is not it
 		if s.Development && !loopback(r.Host) {
 			http.Error(w, "the development mode answers on localhost only", http.StatusMisdirectedRequest)
@@ -203,7 +219,7 @@ func (s *server) in(h handler) http.HandlerFunc {
 			s.fail(w, r, nil, err)
 			return
 		}
-		by := &asker{Actor: store.Actor{ID: u.ID, Name: u.Name, Source: source(r)}, user: u, token: c.Value}
+		by := &asker{Actor: store.Actor{ID: u.ID, Name: u.Name, Source: s.source(r)}, user: u, token: c.Value}
 		if err := h(w, r, by); err != nil {
 			s.fail(w, r, by, err)
 		}
@@ -221,8 +237,29 @@ func (s *server) settled(h handler) handler {
 	}
 }
 
-// source is the address that a request comes from, without its port.
-func source(r *http.Request) string {
+// health tells a load balancer whether this server can serve: the database
+// answers. It says nothing else, as anybody may ask.
+func (s *server) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	if err := s.Store.Ping(ctx); err != nil {
+		s.Log.Error("the database does not answer", "error", err)
+		http.Error(w, "no database", http.StatusServiceUnavailable)
+		return
+	}
+	_, _ = io.WriteString(w, "ok\n")
+}
+
+// source is the address that a request comes from, without its port. Behind a
+// proxy it is the last one of X-Forwarded-For, which the proxy added: those
+// before it are what the client says of itself.
+func (s *server) source(r *http.Request) string {
+	if s.Proxy {
+		all := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if a, err := netip.ParseAddr(strings.TrimSpace(all[len(all)-1])); err == nil {
+			return a.Unmap().WithZone("").String()
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -307,7 +344,7 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, name
 		theme = c.Value
 	}
 	var b bytes.Buffer
-	if err := template.Must(s.pages[name].Clone()).Funcs(functions(nonce, theme)).ExecuteTemplate(&b, part, data); err != nil {
+	if err := template.Must(s.pages[name].Clone()).Funcs(functions(nonce, theme, s.Development)).ExecuteTemplate(&b, part, data); err != nil {
 		s.Log.ErrorContext(r.Context(), "a page is not made", "page", name, "error", err)
 		http.Error(w, "The server could not make this page. Its log says why.", http.StatusInternalServerError)
 		return
@@ -321,9 +358,10 @@ const htmxConfig = `{"extensions": "hx-csp, sse", "mode": "same-origin", "noSwap
 
 // functions are those of the templates. Each hx- attribute counts only beside
 // the nonce of its answer (hx-csp): text of a host cannot make one work.
-func functions(nonce, theme string) template.FuncMap {
+func functions(nonce, theme string, development bool) template.FuncMap {
 	return template.FuncMap{
-		"nonce": func() string { return nonce },
+		"development": func() bool { return development },
+		"nonce":       func() string { return nonce },
 		"hx": func() template.HTMLAttr {
 			return template.HTMLAttr(`hx-nonce="` + template.HTMLEscapeString(nonce) + `"`) //nolint:gosec // our own text, escaped
 		},

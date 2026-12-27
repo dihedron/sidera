@@ -5,7 +5,9 @@ package serve
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,12 +20,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/exitcode"
 	"github.com/dihedron/sidera/internal/serve/store"
+	"github.com/dihedron/sidera/internal/serve/syslog"
 	"github.com/dihedron/sidera/internal/serve/web"
 	"github.com/dihedron/sidera/internal/serve/worker"
 	"github.com/dihedron/sidera/pkg/metadata"
@@ -39,10 +43,13 @@ const repository = "https://github.com/dihedron/sidera"
 
 // Serve starts the server.
 type Serve struct {
-	Development bool   `long:"dev" description:"Development mode, the only one yet: one process on this machine, local users, projects that are directories and need no approval"`
-	State       string `long:"state" value-name:"URL" env:"SIDERA_DATABASE_URL" description:"PostgreSQL database of the server and of its runs, as state.url of sidera.yaml; its password in SIDERA_DATABASE_PASSWORD"`
-	Listen      string `long:"listen" value-name:"ADDRESS" default:"127.0.0.1:7433" description:"Address of the pages, on this machine only"`
-	Runs        int    `long:"runs" value-name:"N" default:"4" description:"Runs that go on at once"`
+	Config      string `long:"config" value-name:"FILE" description:"Configuration of the server" default:"/etc/sidera/serve.yaml"`
+	Role        string `long:"role" choice:"web" choice:"worker" description:"What this process does: web serves the pages, worker does the runs; both without it"`
+	FirstUser   bool   `long:"first-user" description:"Make the first administrator, show the password, and end"`
+	Development bool   `long:"dev" description:"Development mode, without a configuration: one process on this machine, local users, projects that are directories and need no approval"`
+	State       string `long:"state" value-name:"URL" env:"SIDERA_DATABASE_URL" description:"With --dev: PostgreSQL database of the server and of its runs, as state.url of sidera.yaml; its password in SIDERA_DATABASE_PASSWORD"`
+	Listen      string `long:"listen" value-name:"ADDRESS" default:"127.0.0.1:7433" description:"With --dev: address of the pages, on this machine only"`
+	Runs        int    `long:"runs" value-name:"N" default:"4" description:"With --dev: runs that go on at once"`
 	Child       bool   `long:"child" hidden:"yes" description:"Do the run that the standard input describes"`
 }
 
@@ -53,96 +60,212 @@ func (c *Serve) Execute(args []string) error {
 	if c.Child {
 		return worker.Child(os.Stdin, os.Stdout)
 	}
-	switch {
-	case len(args) > 0:
+	if len(args) > 0 {
 		return usage("unexpected argument " + args[0])
-	case !c.Development:
-		return usage("only the development mode is there yet: sidera serve --dev")
-	case c.State == "":
-		return usage("no database: set SIDERA_DATABASE_URL, or give --state")
-	case c.Runs < 1:
-		return usage("--runs: want at least 1")
-	}
-	host, _, err := net.SplitHostPort(c.Listen)
-	if ip := net.ParseIP(host); err != nil || host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return usage("--listen: the development mode listens on this machine only, such as 127.0.0.1:7433")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop) // the second signal ends the process at once
-	return c.serve(ctx)
-}
-
-// serve runs the web pages and the worker of the development mode in this
-// process, until ctx ends or the server fails. The order matters: the port is
-// taken before the first user is made, whose password is shown once and would
-// be lost if the port were in use. At the end, requests have five seconds to
-// finish, and the worker is waited for, so that its runs end in order.
-func (c *Serve) serve(ctx context.Context) error {
-	log := slog.New(slog.NewTextHandler(Stderr, nil))
-	dir, err := stateDir()
+	set, err := c.settings(ctx)
 	if err != nil {
 		return err
+	}
+	if c.FirstUser {
+		return firstUser(ctx, set)
+	}
+	return c.serve(ctx, set)
+}
+
+// settings are those of the flags in development mode, and else those of the
+// configuration file.
+func (c *Serve) settings(ctx context.Context) (*settings, error) {
+	if !c.Development {
+		set, err := load(ctx, c.Config, c.Role)
+		if errors.Is(err, fs.ErrNotExist) {
+			err = fmt.Errorf("%w; to try the server out without a configuration: sidera serve --dev", err)
+		}
+		if err != nil {
+			return nil, exitcode.With(exitcode.Usage, err)
+		}
+		return set, nil
+	}
+	switch {
+	case c.Role != "" || c.FirstUser:
+		return nil, usage("--role and --first-user are for a server with a configuration, not for --dev")
+	case c.State == "":
+		return nil, usage("no database: set SIDERA_DATABASE_URL, or give --state")
+	case c.Runs < 1:
+		return nil, usage("--runs: want at least 1")
+	case !loopback(c.Listen):
+		return nil, usage("--listen: the development mode listens on this machine only, such as 127.0.0.1:7433")
+	}
+	dir, err := stateDir()
+	if err != nil {
+		return nil, err
 	}
 	key, err := key(dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	password := os.Getenv("SIDERA_DATABASE_PASSWORD")
-	s, err := store.Open(ctx, c.State, password)
+	return &settings{
+		development: true, web: true, worker: true, listen: c.Listen,
+		url: c.State, password: os.Getenv("SIDERA_DATABASE_PASSWORD"), key: key, directory: filepath.Join(dir, "serve"), runs: c.Runs,
+	}, nil
+}
+
+// loopback says whether an address to listen on is of this machine only.
+func loopback(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	ip := net.ParseIP(host)
+	return err == nil && (host == "localhost" || ip != nil && ip.IsLoopback())
+}
+
+// firstUser makes the first administrator, and shows the password to whoever
+// started the command: the server itself writes to a log.
+func firstUser(ctx context.Context, set *settings) error {
+	s, err := set.open(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	source, version := repository, "dev"
-	if metadata.GitTag != "" {
-		source, version = repository+"/tree/"+metadata.GitTag, metadata.GitTag
-	}
-	pages, err := web.New(web.Options{Store: s, Account: store.DefaultAccount, Development: true, Version: version, Source: source, Log: log})
+	password, err := s.FirstUser(ctx, store.DefaultAccount, "admin")
 	if err != nil {
 		return err
 	}
-	// before the first user, whose password is shown once
-	l, err := net.Listen("tcp", c.Listen)
-	if err != nil {
-		return err
+	if password == "" {
+		return errors.New("there are users already")
 	}
-	first, err := s.FirstUser(ctx, store.DefaultAccount, "admin")
-	if err != nil {
-		return errors.Join(err, l.Close())
-	}
-	if first != "" {
-		_, _ = fmt.Fprintf(Stdout, "The first user is admin, with the password %s\nIt is not shown again, and must be changed at the first sign-in.\n", first)
-	}
-	_, _ = fmt.Fprintf(Stdout, "sidera serves http://%s\n", l.Addr())
+	return showPassword(password)
+}
 
+func showPassword(password string) error {
+	_, err := fmt.Fprintf(Stdout, "The first user is admin, with the password %s\nIt is not shown again, and must be changed at the first sign-in.\n", password)
+	return err
+}
+
+// serve runs the roles that the settings name in this process, until ctx ends
+// or the server fails. The order matters: in development mode, the port is
+// taken before the first user is made, whose password is shown once and would
+// be lost if the port were in use. At the end, requests have five seconds to
+// finish, and the worker is waited for, so that its runs end in order.
+func (c *Serve) serve(ctx context.Context, set *settings) error {
+	log := slog.New(slog.NewTextHandler(Stderr, nil))
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	var audited func(string, store.Entry)
+	if set.syslog != "" {
+		sink, err := syslog.Dial(set.syslog)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = sink.Close() }()
+		audited = toSyslog(sink, log)
+	}
+	s, err := set.open(ctx, audited)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	done := make(chan error, 1)
-	go func() {
+	work := func() {
 		done <- worker.Run(ctx, worker.Options{
-			Store: s, Account: store.DefaultAccount, Command: []string{self, "serve", "--child"}, AtOnce: c.Runs,
-			State: c.State, Password: password, Key: key, Dir: filepath.Join(dir, "serve"), Log: log, Stderr: Stderr,
+			Store: s, Account: store.DefaultAccount, Command: []string{self, "serve", "--child"}, AtOnce: set.runs,
+			State: set.url, Password: set.password, Key: set.key, Dir: set.directory, Log: log, Stderr: Stderr,
+			Allow: set.allow(), Keep: set.events,
 		})
-	}()
-	// the requests end with ctx: one that follows a run would never do so
-	server := &http.Server{Handler: pages, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, BaseContext: func(net.Listener) context.Context { return ctx },
-		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
+	}
+	if !set.web {
+		log.Info("a worker without pages starts")
+		work()
+		return <-done
+	}
+	server, l, err := set.server(ctx, s, log)
+	if err != nil {
+		return err
+	}
+	if set.development {
+		first, err := s.FirstUser(ctx, store.DefaultAccount, "admin")
+		if err == nil && first != "" {
+			err = showPassword(first)
+		}
+		if err != nil {
+			return errors.Join(err, l.Close())
+		}
+	}
+	scheme := "http"
+	if server.TLSConfig != nil {
+		scheme = "https"
+	}
+	_, _ = fmt.Fprintf(Stdout, "sidera serves %s://%s\n", scheme, l.Addr())
+	if set.worker {
+		go work()
+	} else {
+		done <- nil
+	}
 	context.AfterFunc(ctx, func() {
 		wait, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = server.Shutdown(wait)
 	})
-	err = server.Serve(l)
+	if server.TLSConfig != nil {
+		err = server.ServeTLS(l, "", "")
+	} else {
+		err = server.Serve(l)
+	}
 	stop()
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
 	return errors.Join(err, <-done)
+}
+
+// server is the web server of the pages, and the port that it listens on.
+func (set *settings) server(ctx context.Context, s *store.Store, log *slog.Logger) (*http.Server, net.Listener, error) {
+	source, version := repository, "dev"
+	if metadata.GitTag != "" {
+		source, version = repository+"/tree/"+metadata.GitTag, metadata.GitTag
+	}
+	pages, err := web.New(web.Options{Store: s, Account: store.DefaultAccount, Development: set.development, Proxy: set.proxy, PublicURL: set.publicURL, Version: version, Source: source, Log: log})
+	if err != nil {
+		return nil, nil, err
+	}
+	// the requests end with ctx: one that follows a run would never do so
+	server := &http.Server{Handler: pages, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, BaseContext: func(net.Listener) context.Context { return ctx },
+		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
+	if set.certificate != "" {
+		c := &certificate{cert: set.certificate, key: set.certificateKey, log: log}
+		if err := c.read(); err != nil {
+			return nil, nil, err
+		}
+		server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: c.get}
+	}
+	l, err := net.Listen("tcp", set.listen)
+	return server, l, err
+}
+
+// toSyslog sends the entries of the audit log to syslog, as JSON: what was
+// denied or failed as a warning. A write that fails is logged, once until one
+// works again, and changes nothing else: the entry is in the database.
+func toSyslog(sink *syslog.Sink, log *slog.Logger) func(string, store.Entry) {
+	var failing atomic.Bool
+	return func(account string, e store.Entry) {
+		b, err := json.Marshal(map[string]any{
+			"account": account, "id": e.ID, "at": e.At.UTC().Format(time.RFC3339Nano), "actor": e.Actor, "source": e.Source,
+			"action": e.Action, "object": e.Object, "result": e.Result,
+		})
+		if err == nil {
+			err = sink.Write(e.Result != "ok", b)
+		}
+		if err == nil {
+			failing.Store(false)
+		} else if !failing.Swap(true) {
+			log.Error("entries of the audit log do not reach syslog", "error", err)
+		}
+	}
 }
 
 // stateDir is where the server keeps its files.

@@ -93,8 +93,8 @@ func (o Options) revision(ctx context.Context, w *store.Worker, p *store.Project
 	return r, err
 }
 
-// problems loads the courses that voyages name, which runs nothing: neither a
-// plugin nor anything on a host.
+// problems loads the courses that voyages name. That runs nothing on a host; the
+// plugins of the project start only to describe their operations.
 func (o Options) problems(ctx context.Context, w *store.Worker, p *store.Project, commit string) (string, error) {
 	if _, err := o.checkout(ctx, p.ID, p.URL, commit); err != nil {
 		if ctx.Err() != nil {

@@ -84,7 +84,7 @@ func newSite(t *testing.T) *site {
 	w.courses = asked.URL
 	w.do(os.CopyFS(w.dir, os.DirFS("testdata")))
 	w.do(os.WriteFile(filepath.Join(w.dir, "sidera.yaml"), nil, 0o600))
-	s, err := store.Open(t.Context(), pg.URL(), "")
+	s, err := store.Open(t.Context(), pg.URL(), "", store.Options{})
 	w.do(err)
 	t.Cleanup(s.Close)
 	w.s = s

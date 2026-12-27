@@ -65,6 +65,7 @@ func (s *Store) FirstUser(ctx context.Context, account, name string) (string, er
 	if err != nil {
 		return "", err
 	}
+	var kept Entry
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		return keepAdministrator(ctx, tx, account, func() error {
 			var some bool
@@ -79,12 +80,14 @@ func (s *Store) FirstUser(ctx context.Context, account, name string) (string, er
 			if _, err := tx.Exec(ctx, `INSERT INTO grants (account, user_id, role, kind, object) VALUES ($1, $2, 'administrator', 'account', 0)`, account, id); err != nil {
 				return err
 			}
-			return audit(ctx, tx, account, Server(), "add user", name+", the first administrator", "ok")
+			kept, err = audit(ctx, tx, account, Server(), "add user", name+", the first administrator", "ok")
+			return err
 		})
 	})
 	if err != nil {
 		return "", err
 	}
+	s.audited(account, kept)
 	return password, nil
 }
 
@@ -240,7 +243,7 @@ func (s *Store) SignIn(ctx context.Context, account, name, password, source stri
 	who := Actor{Name: name, Source: source}
 	if !userName.MatchString(name) || len(password) > maxPassword {
 		who.Name = "?" // it may be a password in the wrong field
-		return nil, errors.Join(ErrSignIn, audit(ctx, s.pool, account, who, "sign in", "", "denied"))
+		return nil, errors.Join(ErrSignIn, s.audit(ctx, account, who, "sign in", "", "denied"))
 	}
 	byUser, bySource := key("user", name), key("source", source)
 	if err := s.attempt(ctx, account, bySource, freeSource, maxSource); err != nil {
@@ -271,7 +274,7 @@ func (s *Store) SignIn(ctx context.Context, account, name, password, source stri
 		return nil, err
 	}
 	if !ok || !exists || u.Disabled {
-		return nil, errors.Join(ErrSignIn, audit(ctx, s.pool, account, who, "sign in", "", "denied"))
+		return nil, errors.Join(ErrSignIn, s.audit(ctx, account, who, "sign in", "", "denied"))
 	}
 	if _, err := s.pool.Exec(ctx, `DELETE FROM attempts WHERE account = $1 AND (who = $2 OR last_at < now() - $3 * interval '1 second')`, account, byUser, forget.Seconds()); err != nil {
 		return nil, err
@@ -281,7 +284,7 @@ func (s *Store) SignIn(ctx context.Context, account, name, password, source stri
 	if _, err := s.pool.Exec(ctx, `UPDATE attempts SET failures = greatest(failures - 1, 0) WHERE account = $1 AND who = $2`, account, bySource); err != nil {
 		return nil, err
 	}
-	return &u, audit(ctx, s.pool, account, who, "sign in", "", "ok")
+	return &u, s.audit(ctx, account, who, "sign in", "", "ok")
 }
 
 // How long a session lasts, and how long without use.

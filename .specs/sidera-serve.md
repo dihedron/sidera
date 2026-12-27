@@ -66,11 +66,11 @@ The command line has what this takes (`sidera-library.md`):
 
 - An administrator registers a project once: the URL of its repository and a branch. The worker fetches the branch, with the Git credentials of its machine, as modules are fetched (`sidera-git-modules.md`), and checks it out at a full commit. The database never holds those credentials.
 - The worker looks for new commits every five minutes, unless set otherwise, and when somebody presses "check now". Webhooks may come later: they need a server that the Git host can reach.
-- A new commit is a **proposal**: the page shows what changed since the approved one and whether the courses of its voyages load, as `course preflight` checks them. That runs no plugin and nothing on a host. Somebody with the right approves it, and voyages use it from then on. It is refused if another commit has been approved since they opened the page. To go back is to approve an older commit again. That the approver be another person than the author waits for B-46: a commit names its author by e-mail address, local users have none, and an author can write any.
+- A new commit is a **proposal**: the page shows what changed since the approved one and whether the courses of its voyages load, as `course preflight` checks them. That runs nothing on a host, and starts plugins only to describe their operations. Somebody with the right approves it, and voyages use it from then on. It is refused if another commit has been approved since they opened the page. To go back is to approve an older commit again. That the approver be another person than the author waits for B-46: a commit names its author by e-mail address, local users have none, and an author can write any.
 - Approval is on unless an administrator turns it off for a project whose changes are reviewed elsewhere, such as in GitHub or GitLab. The newest commit of the branch is then approved as it is found, and the audit log says so.
 - A run uses the full hash of the commit that was approved when somebody asked for it, and records it, so a branch that is rewritten changes nothing; resumed, it uses the same. A simulation can be applied while its commit is the approved one.
 - A fleet has one home. One from Git is a file of a project, follows its commits and is read-only in the browser. One made in the browser lives in the database. To change the home of a fleet is to make a new one.
-- Only plugins that an administrator allowed, by name, version and hash, start. A `sidera.lock` that names another is refused. This comes with step 3; until then, those start that somebody installed on the machine of the worker.
+- Only plugins that an administrator allowed, by name, version and hash, start. A `sidera.lock` that names another is refused. The list is in the configuration of the worker (section 6). In development mode, those start that somebody installed on the machine.
 
 ### 4.4 The browser
 
@@ -90,7 +90,7 @@ A role is granted to a user or a group on a project, a fleet, a voyage or the wh
 | operator | Simulate, apply, cancel and resume its voyages |
 | fleet manager | Change the hosts, groups and variables of a fleet |
 | approver | Approve a commit of a project |
-| administrator | Grant roles; manage users, plugins, projects and voyages |
+| administrator | Grant roles; manage users, projects and voyages |
 
 To apply a voyage takes `operator` on the voyage, or on both its project and its fleet. Rights are checked when a request is made and again when the worker takes it. A person who loses a right does not stop a run that has started.
 
@@ -121,13 +121,13 @@ A session is a random value in a cookie (`Secure`, `HttpOnly`, `SameSite=Lax`); 
 
 In the schema `sidera_serve`, apart from the tables of runs:
 
-`users`, `groups`, `members`, `sessions`, `attempts`, `grants`, `projects`, `revisions`, `fleets`, `hosts`, `host_groups`, `voyages`, `runs`, `events`, `courses`, `plugins`, `audit`. PostgreSQL 15 or later.
+`users`, `groups`, `members`, `sessions`, `attempts`, `grants`, `projects`, `revisions`, `fleets`, `hosts`, `host_groups`, `voyages`, `runs`, `events`, `courses`, `audit`. PostgreSQL 15 or later.
 
 A run has one row, from the request to its end: queued, running, then succeeded, failed, aborted, interrupted or refused. To cancel or to resume changes that row, and the audit log says who asked. A run outlives its voyage, and then only a role on the whole account shows it. A parameter whose name marks it as a secret (`*password*`, `*token*` and so on, as for redaction) is refused unless it is a reference.
 
 Every table has `account text NOT NULL`, first in its primary key and in every foreign key, so that a row cannot refer to one of another account. There is one account, `default`, until there are more. The Go functions that read or write a table take the account as an argument, and a test checks that each query names it. Row-level security can then be added without changing a table.
 
-Events are stored by run and number, in partitions by month, and are deleted after a time that is set (90 days unless changed). Runs and the audit log stay longer.
+Events are stored by run and number, and are deleted after a time that is set (90 days unless changed). Partitions by month wait until a size asks for them. Runs and the audit log stay longer.
 
 ## 6. Command line and configuration
 
@@ -138,7 +138,33 @@ sidera serve --dev                                 # section 7
 
 `serve` is a process command, like `version`: it manages no object. The file holds the address, the certificate and key, the public URL, the database (as `state.url`, `state.password`, `state.key`), the sign-in providers, the number of runs at once, and the SSH identities of the worker. It is strict YAML, like `sidera.yaml`.
 
-Without a certificate the server listens on the loopback address only, unless `proxy: true` says that a reverse proxy ends TLS in front of it.
+```yaml
+listen: 0.0.0.0:7433                    # default 127.0.0.1:7433
+public_url: https://sidera.example.org  # what people type; needed by the web role
+tls:
+  certificate: /etc/sidera/web/tls.crt  # read again when it changes
+  key: /etc/sidera/web/tls.key
+proxy: false                            # a reverse proxy ends TLS in front, and says who asks
+state:
+  url: postgres://sidera_worker@db.example.org/sidera?sslmode=verify-full
+  password: env:SIDERA_DATABASE_PASSWORD # env: or file:, never the value
+  key: file:/etc/sidera/worker/state.key # of the workers only
+  web_user: sidera_web                  # the database user of the web role, whom the worker gives its rights
+directory: /var/lib/sidera              # files of the workers
+runs: 4
+events: 2160h                           # how long the events of runs are kept; 0s for ever
+syslog: /dev/log                        # where the audit log goes too, or none
+plugins:                                # that may start; none are allowed unless they are here
+  - {name: lxd, version: 0.7.0, sha256: 0a1b...}
+```
+
+Without a certificate the server listens on the loopback address only, unless `proxy: true` says that a reverse proxy ends TLS in front of it. The server then takes the address of who asks from the last element of `X-Forwarded-For`, which that proxy adds; without `proxy` it never reads the header.
+
+The first administrator is made with `sidera serve --config FILE --first-user`, which shows the password in the terminal and ends. The server itself never prints a password, since its output goes to a log.
+
+The allowed plugins are in the file of the worker and not in the database: whoever takes over the web process, or can write to the database, cannot add one.
+
+The worker makes and upgrades the tables. The web role does not when it runs alone: it needs no right to change them.
 
 ## 7. Development mode
 
@@ -184,7 +210,7 @@ Each is a release of its own that can be used:
 
 1. The library (`sidera-library.md`), then `course show` and fleets as data. Useful for the command line too.
 2. Development mode: projects, fleets, voyages, simulate and apply, live events, local users, all five roles, the audit log, projects from Git with approval. Done, in 0.16.0, but for the limits on events and their expiry.
-3. Production: the two roles apart, several workers, resuming after a crash, TLS, packages with systemd units.
+3. Production: the two roles apart, several workers, resuming after a crash, TLS, packages with systemd units, the audit log to syslog (B-48). Written, under review. Tried on Debian 13 with the package and its units, the database over TLS and two workers: one was killed in the middle of a run, and the other went on two seconds later and repeated nothing. Not tried yet: a replicated PostgreSQL, a load balancer, random failures over hours.
 4. B-46: OpenID Connect, then LDAP, then SAML.
 5. Tokens for programs; then, if wanted, runs at a given time and several accounts.
 

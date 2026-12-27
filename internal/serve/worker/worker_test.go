@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
+	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/serve/store"
 )
 
@@ -74,7 +75,7 @@ func newWorld(t *testing.T) *world {
 	if err := os.WriteFile(filepath.Join(w.dir, "sidera.yaml"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := store.Open(t.Context(), pg.URL(), "")
+	s, err := store.Open(t.Context(), pg.URL(), "", store.Options{})
 	w.do(err)
 	t.Cleanup(s.Close)
 	w.s, w.admin = s, store.Server()
@@ -316,4 +317,48 @@ func TestCourse(t *testing.T) {
 	if _, err := w.s.Course(ctx, w.account, store.Actor{ID: 999}, w.voyage); !errors.Is(err, store.ErrDenied) {
 		t.Errorf("a stranger: %v", err)
 	}
+}
+
+// A project that pins a plugin that is not allowed starts nothing: neither a
+// run nor the reading of its courses.
+func TestPluginsAllowed(t *testing.T) {
+	w := newWorld(t)
+	close(w.two)
+	w.do(os.WriteFile(filepath.Join(w.dir, plugin.Lockfile), []byte(`{"version": 1, "plugins": [{"name": "x", "version": "1.0.0", "sha256": {"linux_amd64": "`+strings.Repeat("a", 64)+`"}}]}`), 0o600))
+	w.o.Allow = func(p plugin.Pin) error { return fmt.Errorf("%s is not allowed", p.Name) }
+	w.work()
+	if r := w.until(w.ask(store.Apply, nil), store.Failed); !strings.Contains(r.Message, "x is not allowed") {
+		t.Errorf("%+v", r)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	_, err := w.s.Course(ctx, w.account, w.admin, w.voyage)
+	if e := (*store.CourseError)(nil); !errors.As(err, &e) || !strings.Contains(e.Text, "x is not allowed") {
+		t.Errorf("%v", err)
+	}
+	w.do(os.WriteFile(filepath.Join(w.dir, plugin.Lockfile), []byte(`{`), 0o600))
+	w.until(w.ask(store.Apply, nil), store.Failed)
+	w.do(os.Remove(filepath.Join(w.dir, plugin.Lockfile)))
+	w.until(w.ask(store.Apply, nil), store.Succeeded)
+}
+
+// A worker deletes old events as soon as it starts.
+func TestEventsExpire(t *testing.T) {
+	w := newWorld(t)
+	close(w.two)
+	stop := w.work()
+	id := w.ask(store.Apply, nil)
+	w.until(id, store.Succeeded)
+	stop()
+	w.o.Keep = time.Nanosecond
+	w.work()
+	for range 200 {
+		r, err := w.s.Run(t.Context(), w.account, w.admin, id)
+		w.do(err)
+		if r.Expired {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Error("the events are still there")
 }

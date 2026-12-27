@@ -35,11 +35,31 @@ var (
 )
 
 // Store is the database of the server. It is safe for concurrent use.
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool *pgxpool.Pool
+	o    Options
+}
+
+// Options say how a store is opened. The zero value is that of the development
+// mode.
+type Options struct {
+	// NoMigrate leaves the tables as they are: they are those of a worker,
+	// whose database user may make them.
+	NoMigrate bool
+	// WebUser is a database user that gets the rights that the web role needs,
+	// and no other; "" for none.
+	WebUser string
+	// GitOnly refuses projects that are directories of the machine, whose
+	// files nobody approves.
+	GitOnly bool
+	// Audited is told of each entry of the audit log once it is kept; nil:
+	// nobody is. An action never waits long for it and never fails with it.
+	Audited func(account string, e Entry)
+}
 
 // Open connects to the database, as state.url and state.password do, and
 // makes or upgrades the tables.
-func Open(ctx context.Context, url, password string) (*Store, error) {
+func Open(ctx context.Context, url, password string, o Options) (*Store, error) {
 	cfg, err := dbos.PoolConfig(url, password)
 	if err != nil {
 		return nil, err
@@ -49,7 +69,7 @@ func Open(ctx context.Context, url, password string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: %w", err)
 	}
-	s := &Store{pool: pool}
+	s := &Store{pool: pool, o: o}
 	if err := s.migrate(ctx); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("store: %w", err)
@@ -60,13 +80,27 @@ func Open(ctx context.Context, url, password string) (*Store, error) {
 // Close ends the connections.
 func (s *Store) Close() { s.pool.Close() }
 
-// migrate runs the migrations that the database has not had, all or none.
+// Ping fails when the database does not answer.
+func (s *Store) Ping(ctx context.Context) error { return s.pool.Ping(ctx) }
+
+// migrate runs the migrations that the database has not had, all or none. With
+// NoMigrate it only checks that the tables are those that this sidera knows.
 func (s *Store) migrate(ctx context.Context) error {
 	files, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		return err
 	}
 	slices.Sort(files)
+	if s.o.NoMigrate {
+		var have int
+		if err := s.pool.QueryRow(ctx, `SELECT coalesce(max(version), 0) FROM migrations`).Scan(&have); err != nil {
+			return fmt.Errorf("the tables cannot be read: start a worker first, which makes them and gives state.web_user its rights: %w", err)
+		}
+		if have != len(files) {
+			return fmt.Errorf("the tables have version %d and this sidera knows %d: start a worker of the same sidera first", have, len(files))
+		}
+		return nil
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// one server at a time; the lock ends with the transaction
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('sidera serve migrate', 0))`); err != nil {
@@ -97,8 +131,30 @@ func (s *Store) migrate(ctx context.Context) error {
 				return err
 			}
 		}
-		return nil
+		return s.grantWeb(ctx, tx)
 	})
+}
+
+// grantWeb gives the database user of the web role what it needs: it reads and
+// writes the tables, only adds to the audit log, and sees neither the version
+// change nor anything of the runs that is sealed, which other schemas have.
+func (s *Store) grantWeb(ctx context.Context, tx pgx.Tx) error {
+	if s.o.WebUser == "" {
+		return nil
+	}
+	user := pgx.Identifier{s.o.WebUser}.Sanitize()
+	for _, sql := range []string{
+		`REVOKE ALL ON ALL TABLES IN SCHEMA ` + schema + ` FROM ` + user,
+		`GRANT USAGE ON SCHEMA ` + schema + ` TO ` + user,
+		`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ` + schema + ` TO ` + user,
+		`REVOKE UPDATE, DELETE ON audit FROM ` + user,
+		`REVOKE INSERT, UPDATE, DELETE ON migrations FROM ` + user,
+	} {
+		if _, err := tx.Exec(ctx, sql); err != nil {
+			return fmt.Errorf("the rights of the database user %s: %w", s.o.WebUser, err)
+		}
+	}
+	return nil
 }
 
 // Actor is who asks for a change. The zero value may do nothing.
@@ -115,16 +171,19 @@ func Server() Actor { return Actor{Name: "sidera serve", Source: "local", server
 // change runs f if the actor may do action on o, in one transaction with its
 // entry in the audit log. A change that is refused or fails has an entry too.
 func (s *Store) change(ctx context.Context, account string, by Actor, action Action, o Object, what, on string, f func(pgx.Tx) error) error {
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	var kept Entry
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
 		if err := allowed(ctx, tx, account, by, action, o); err != nil {
 			return err
 		}
 		if err := f(tx); err != nil {
 			return known(err)
 		}
-		return audit(ctx, tx, account, by, what, on, "ok")
+		kept, err = audit(ctx, tx, account, by, what, on, "ok")
+		return err
 	})
 	if err == nil {
+		s.audited(account, kept)
 		return nil
 	}
 	result := "failed"
@@ -132,7 +191,7 @@ func (s *Store) change(ctx context.Context, account string, by Actor, action Act
 		result = "denied"
 	}
 	// the request may be gone; its entry is written all the same
-	return errors.Join(err, audit(context.WithoutCancel(ctx), s.pool, account, by, what, on, result))
+	return errors.Join(err, s.audit(context.WithoutCancel(ctx), account, by, what, on, result))
 }
 
 // known gives the errors of the database that a caller tells apart.

@@ -30,7 +30,9 @@ func TestMain(m *testing.M) {
 func TestRefusals(t *testing.T) {
 	const db = "postgres:///x?host=/nowhere"
 	for name, c := range map[string]Serve{
-		"production":  {State: db, Listen: "127.0.0.1:0", Runs: 1},
+		"no file":     {Config: "/nowhere/serve.yaml", State: db, Listen: "127.0.0.1:0", Runs: 1},
+		"a role":      {Development: true, Role: "web", State: db, Listen: "127.0.0.1:0", Runs: 1},
+		"first user":  {Development: true, FirstUser: true, State: db, Listen: "127.0.0.1:0", Runs: 1},
 		"no database": {Development: true, Listen: "127.0.0.1:0", Runs: 1},
 		"no runs":     {Development: true, State: db, Listen: "127.0.0.1:0"},
 		"everywhere":  {Development: true, State: db, Listen: ":7433", Runs: 1},
@@ -58,9 +60,19 @@ func TestNoStart(t *testing.T) {
 	}
 	defer func() { _ = taken.Close() }()
 	c := &Serve{Development: true, State: dbostest.Shared(t).URL(), Listen: taken.Addr().String(), Runs: 1}
-	if err := c.serve(t.Context()); err == nil || !strings.Contains(err.Error(), "in use") {
+	if err := c.run(t); err == nil || !strings.Contains(err.Error(), "in use") {
 		t.Errorf("a port in use: %v", err)
 	}
+}
+
+// run is Execute without the signals.
+func (c *Serve) run(t *testing.T) error {
+	t.Helper()
+	set, err := c.settings(t.Context())
+	if err != nil {
+		return err
+	}
+	return c.serve(t.Context(), set)
 }
 
 func state(t *testing.T) string {
@@ -139,7 +151,11 @@ func TestServe(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		before := len(out.String())
-		go func() { done <- c.serve(ctx) }()
+		set, err := c.settings(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() { done <- c.serve(ctx, set) }()
 		found := regexp.MustCompile(`serves (http://\S+)\n`)
 		for range 200 {
 			if m := found.FindStringSubmatch(out.String()[before:]); m != nil {
