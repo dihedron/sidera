@@ -148,6 +148,9 @@ func writeHost(b *strings.Builder, h inv.HostView) {
 	if h.BecomePassword != "" {
 		fmt.Fprintf(b, " become_password %s", h.BecomePassword)
 	}
+	if h.SSHKey != "" {
+		fmt.Fprintf(b, " ssh_key %s", h.SSHKey)
+	}
 	if len(h.HostKeys) > 0 {
 		fmt.Fprintf(b, " host_key %s", strings.Join(h.HostKeys, ","))
 		if h.HostKeysFrom != "" {

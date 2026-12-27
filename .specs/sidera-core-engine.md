@@ -239,7 +239,7 @@ A host's `vars` are computed once, at fleet build time:
 1. Group vars, for each group the host belongs to.
 2. Host vars, which may override any group var.
 
-If two groups of the same host define the same key with different values, fleet build **fails** and names both groups, unless the host sets that key itself, which settles it. Every conflict is reported, not only the first. The settings that say how to reach a host merge by the same rule: `jump`, `password` and `become_password` are arguments of `host()` and `group()`. There is no precedence ladder, no `group_vars/all`, no command-line override of fleet vars. Values that vary per run belong in `PARAMS`, not in the fleet. `sidera fleet show web-01` prints the resulting vars with the origin of each key.
+If two groups of the same host define the same key with different values, fleet build **fails** and names both groups, unless the host sets that key itself, which settles it. Every conflict is reported, not only the first. The settings that say how to reach a host merge by the same rule: `jump`, `password`, `become_password` and `ssh_key` are arguments of `host()` and `group()`. There is no precedence ladder, no `group_vars/all`, no command-line override of fleet vars. Values that vary per run belong in `PARAMS`, not in the fleet. `sidera fleet show web-01` prints the resulting vars with the origin of each key.
 
 ### Selection
 
@@ -633,7 +633,7 @@ The engine reaches targets over SSH and runs short POSIX `sh` programs (scriptle
 ### SSH transport
 
 - Go `golang.org/x/crypto/ssh`, no dependency on a local OpenSSH client.
-- Authentication: key files with the OpenSSH certificates next to them (`FILE-cert.pub`), then ssh-agent. A key with a passphrase goes through the agent. Passwords only as `password = secret(...)` in the fleet, never on the command line.
+- Authentication: key files with the OpenSSH certificates next to them (`FILE-cert.pub`), then ssh-agent. A key with a passphrase goes through the agent. Passwords only as `password = secret(...)` in the fleet, never on the command line. A host whose fleet names an `ssh_key = secret(...)` is offered that key and no other (`sidera-lifecycle.md` §3.1).
 - Host keys: strict checking against `known_hosts` (or a CA via `@cert-authority`). `--accept-new-hostkeys` is an explicit flag, every accepted key is recorded in the first `known_hosts` file and is a warning event; a key that differs from the known one is never accepted.
 - A host with `host_key` (section 5), given to `host()` or supplied by a fleet source, is checked against those keys only: the client offers only their algorithms, `known_hosts` is neither read nor written for it, and `--accept-new-hostkeys` does not apply to it. Any other key fails the connection with `kind = "unreachable"`, naming the host and the fingerprint it presented. A jump host is checked by its own `host_key`, or else by `known_hosts`.
 - Jump hosts: `jump = "HOST"` on a host or a group of the fleet; the jump host may have one of its own. A group's jump host is itself reached directly. No scriptlet runs on a jump host and no lease is taken there.

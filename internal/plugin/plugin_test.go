@@ -432,17 +432,18 @@ func TestFleetSource(t *testing.T) {
 
 // A source may name a jump host and secrets; the project says which secrets.
 func TestFleetSourceAccess(t *testing.T) {
-	for name, c := range map[string]struct{ allow, jump, password, become, want string }{
-		"allowed":         {`["vault:kv/hosts/", "env:SUDO"]`, "gate", "vault:kv/hosts/web#pw", "env:SUDO", ""},
-		"nothing given":   {"", "", "", "", ""},
-		"none allowed":    {"", "", "vault:kv/hosts/web#pw", "", "host web: password: not one of the secrets that sources.cloud.secrets in sidera.yaml allows (it lists 0)"},
-		"another":         {`["vault:kv/hosts/"]`, "", "", "vault:kv/admin#pw", "host web: become_password: not one of"},
-		"a way up":        {`["vault:kv/hosts/"]`, "", "vault:kv/hosts/../admin#pw", "", "password: not one of"},
-		"a value":         {`["vault:kv/hosts/"]`, "", "hunter2", "", "password: want a reference to a secret"},
-		"value, colon":    {`["vault:kv/hosts/"]`, "", "vault:hunter2", "", "password: not one of"},
-		"unknown jump":    {"", "nobody", "", "", `host web: unknown jump host "nobody"`},
-		"not a list":      {"vault:kv/", "", "", "", "sidera.yaml:3: sources.cloud.secrets: want a list"},
-		"not a reference": {"[kv/hosts]", "", "", "", `sources.cloud.secrets: "kv/hosts": want the start of a secret reference`},
+	for name, c := range map[string]struct{ allow, jump, password, become, key, want string }{
+		"allowed":         {`["vault:kv/hosts/", "env:SUDO"]`, "gate", "vault:kv/hosts/web#pw", "env:SUDO", "vault:kv/hosts/web#key", ""},
+		"nothing given":   {"", "", "", "", "", ""},
+		"none allowed":    {"", "", "vault:kv/hosts/web#pw", "", "", "host web: password: not one of the secrets that sources.cloud.secrets in sidera.yaml allows (it lists 0)"},
+		"another":         {`["vault:kv/hosts/"]`, "", "", "vault:kv/admin#pw", "", "host web: become_password: not one of"},
+		"another key":     {`["vault:kv/hosts/"]`, "", "", "", "vault:kv/admin#key", "host web: ssh_key: not one of"},
+		"a way up":        {`["vault:kv/hosts/"]`, "", "vault:kv/hosts/../admin#pw", "", "", "password: not one of"},
+		"a value":         {`["vault:kv/hosts/"]`, "", "hunter2", "", "", "password: want a reference to a secret"},
+		"value, colon":    {`["vault:kv/hosts/"]`, "", "vault:hunter2", "", "", "password: not one of"},
+		"unknown jump":    {"", "nobody", "", "", "", `host web: unknown jump host "nobody"`},
+		"not a list":      {"vault:kv/", "", "", "", "", "sidera.yaml:3: sources.cloud.secrets: want a list"},
+		"not a reference": {"[kv/hosts]", "", "", "", "", `sources.cloud.secrets: "kv/hosts": want the start of a secret reference`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -460,7 +461,7 @@ func TestFleetSourceAccess(t *testing.T) {
 				t.Fatal(err)
 			}
 			set, err := Embed(t.Context(), &sdk.Plugin{Name: "cloud", Version: "1.0.0", Sidera: "[0.1.0,)", Fleet: sdk.FleetList[none](func(context.Context, none) (*sdk.Fleet, error) {
-				return &sdk.Fleet{Hosts: []sdk.FleetHost{{Name: "web", Address: "10.0.0.1", Jump: c.jump, Password: c.password, BecomePassword: c.become}, {Name: "gate"}}}, nil
+				return &sdk.Fleet{Hosts: []sdk.FleetHost{{Name: "web", Address: "10.0.0.1", Jump: c.jump, Password: c.password, BecomePassword: c.become, SSHKey: c.key}, {Name: "gate"}}}, nil
 			})}, Options{Root: root, Config: cfg})
 			if err != nil {
 				t.Fatal(err)
@@ -476,7 +477,7 @@ func TestFleetSourceAccess(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if v := inv.Describe()[0]; v.Name != "web" || v.Jump != c.jump || v.Password != c.password || v.BecomePassword != c.become {
+			if v := inv.Describe()[0]; v.Name != "web" || v.Jump != c.jump || v.Password != c.password || v.BecomePassword != c.become || v.SSHKey != c.key {
 				t.Errorf("%+v", v)
 			}
 		})

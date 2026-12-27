@@ -29,6 +29,16 @@ sidera logs in as the `user` of the host in the fleet, else `ssh.user` of `sider
 . the key files of `ssh.identities`, with the OpenSSH certificate next to each one (`FILE-cert.pub`), if there is one; without that setting, `~/.ssh/id_ed25519`, `~/.ssh/id_ecdsa` and `~/.ssh/id_rsa`;
 . the keys of the ssh-agent of `SSH_AUTH_SOCK`. A key with a passphrase goes through the agent: sidera never asks for one.
 
+A host may have a key of its own, `+ssh_key = secret(...)+` on `host()` or its `group()`. Then sidera offers that key and no other, neither the ones above nor those of the agent:
+
+[source,python]
+----
+host("db-1", address = "192.0.2.21", user = "ubuntu",
+     ssh_key = secret("file:secrets/ssh"))
+----
+
+sidera reads it when it connects, so a course can make the key with `local.ssh_key`, then the machine, and log in to it in the same run. The key can come from any secret backend, such as Vault or SOPS. It must have no passphrase, and a certificate next to its file is not used. A jump host has its own `ssh_key`, or is reached with the keys above.
+
 A password, if the host takes no key, is `+password = secret(...)+` in the fleet, never an option of the command line. `ssh.connect_timeout` (default `15s`) bounds each connection.
 
 === Host keys

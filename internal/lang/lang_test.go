@@ -639,12 +639,13 @@ func TestFleetAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := inv.Host("web"); h.Jump != inv.Host("bastion") || h.Password.String() != "env:PW" || h.BecomePassword.String() != "env:SUDO" || len(h.HostKeys) != 1 || inv.Host("bastion").HostKeys != nil {
+	if h := inv.Host("web"); h.Jump != inv.Host("bastion") || h.Password.String() != "env:PW" || h.BecomePassword.String() != "env:SUDO" || h.SSHKey.String() != "file:secrets/id" || len(h.HostKeys) != 1 || inv.Host("bastion").HostKeys != nil {
 		t.Errorf("%+v", h)
 	}
 	for src, want := range map[string]string{
 		`host("a", password = "x")`:         "want secret",
 		`group("a", become_password = "x")`: "want secret",
+		`host("a", ssh_key = "secrets/id")`: "want secret",
 		`host("a", jump = "b")`:             "unknown jump host",
 		`host("a", host_key = 1)`:           "host a: host_key: want a string",
 		`host("a", host_key = "nope")`:      "host a: host_key line 1: not a public key",

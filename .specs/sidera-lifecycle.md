@@ -1,7 +1,7 @@
 # Courses for the whole life of a service: setup, install, upgrade, uninstall, teardown
 
-- **Status:** Approved, 2026-12-27. Requested on the same day; step 1 done
-- **Repositories:** `sidera` (four operations), `sidera-module-library` (the courses)
+- **Status:** Approved, 2026-12-27. Requested on the same day; steps 1 and 2 done
+- **Repositories:** `sidera` (four operations, and the field `ssh_key` of a host), `sidera-module-library` (the courses)
 - **Related specs:** `sidera-module-composition.md`, `sidera-lxd-nodes.md`, `sidera-core-engine.md` §3 and §15
 
 ## 1. Goal
@@ -55,6 +55,21 @@ A course sees no randomness, and must not (core engine §3): what a module canno
 
 An operation that runs any command on the controller would do as well, and is not proposed: a module from Git could then do anything with the rights of whoever runs it.
 
+### 3.1 The key to log in with
+
+`install` goes on with the machines that `setup` made in the same run, and logs in to them with the key that `setup` made. The keys of `ssh.identities` are read when a run starts, before there is such a key. So a host says which key is its own:
+
+```python
+host("db-1", address = ip, user = "ubuntu", ssh_key = secret("file:secrets/ssh"))
+```
+
+- **Where:** `ssh_key` is an argument of `host()` and `group()`, a field of the JSON fleet, and `SSHKey` of a host that a fleet plugin lists. It merges as `password` does. It takes a reference to a secret, never the key itself, so the key can also come from Vault, OpenBao or SOPS.
+- **When:** sidera reads it when it connects to the host. A key that is not there yet fails that operation only, and a later one reads it again.
+- **Only that key** is offered to the host: neither `ssh.identities` nor the agent. If the host refuses it, the login fails, and the error names the reference and the fingerprint. A `password` that the fleet names as well is still used, since some servers want both.
+- A jump host is reached with its own `ssh_key`, or as today if it has none.
+- A key with a passphrase is refused: nobody is asked for one. A certificate next to the file is not read (B-26).
+- Hosts without `ssh_key` behave as before.
+
 ## 4. In the library
 
 - Each module of a service has the functions `install()`, `upgrade()` and `uninstall()`, and the courses of the same names.
@@ -85,6 +100,10 @@ An operation that runs any command on the controller would do as well, and is no
 | The CA's key stays on the controller, and signs for anyone who reads it | A CA for each project; `uninstall -p data=true` deletes it. An organisation gives certificates of its own CA |
 | A host that was taken over asks for a certificate of another host | It gives a public key only; names and addresses come from the course and the fleet |
 | A module from Git signs a certificate with the project's CA | It can, as it can read any file of the project with `local.read`: review a module before pinning it |
+| The private key of `ssh_key` shows in a log, an event or an error | It is a secret: masked before use, never sent to the host, and no error quotes a value that is not a key |
+| A host that was taken over learns which other keys the operator has | Only the `ssh_key` is offered to it |
+| A login works with a key that nobody meant, and hides that the right one is wrong | No other key is tried |
+| A fleet plugin that was taken over names a key of the project for a host of its own | `sources.NAME.secrets` allows references by prefix, none by default. The host sees a signature, never the key |
 | `teardown` or `uninstall` on the wrong target | The confirmation; only what carries the module's mark; `simulate` first |
 | `uninstall` removes a package that something else on the host needs | Only the packages the module declares in `TOOLS`; no removal of dependencies |
 | An upgrade that breaks halfway leaves two versions | It stops at the first host that is not healthy and names it; run again, it goes on from there |
@@ -94,8 +113,9 @@ An operation that runs any command on the controller would do as well, and is no
 Each can be used without the next:
 
 1. sidera: the four operations, in 0.17.0.
-2. Library: `setup` and `teardown` in `lxd-nodes`, the new names, and all five courses for `etcd`, `patroni` and `patroni-lxd`. On the lab: each course twice; an upgrade under a client that writes; an uninstall and an install again on the same data.
-3. `kafka` and `openbao`, then `openldap`, `keycloak` and `iam`, each on the lab with every system it supports.
+2. sidera: `ssh_key`, in 0.18.0.
+3. Library: `setup` and `teardown` in `lxd-nodes`, the new names, and all five courses for `etcd`, `patroni` and `patroni-lxd`. On the lab: each course twice; an upgrade under a client that writes; an uninstall and an install again on the same data.
+4. `kafka` and `openbao`, then `openldap`, `keycloak` and `iam`, each on the lab with every system it supports.
 
 ## 7. Decisions
 
@@ -104,4 +124,5 @@ Taken on 2026-12-27:
 1. sidera gets operations that make keys, passwords and certificates, and none that runs a command on the controller. Hosts make their own private keys.
 2. `uninstall` keeps the data, the certificates and the passwords unless told otherwise.
 3. `main.star` becomes `install.star`, and `setup.star` in `lxd-nodes`, with no file left at the old name.
-4. Marks that tell operations that read, that keep a state and that act apart are B-52, and nothing here waits for them.
+4. A host names the key to log in with, as `ssh_key`, a reference to a secret.
+5. Marks that tell operations that read, that keep a state and that act apart are B-52, and nothing here waits for them.

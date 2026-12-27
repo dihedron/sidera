@@ -345,11 +345,15 @@ Before upgrading:
 - Plugins built for sidereal do not load: install sidera-lxd-plugin 0.2.0 (`sidera plugin install lxd@0.2.0 ./sidera-lxd`), and rebuild your own against `github.com/dihedron/sidera/pkg/sdk`.
 - Instance settings of the LXD fleet source are now `user.sidera.*` (`user.sidera.user`, `user.sidera.address`...).
 
-New in 0.3.1, from rebuilding ligo's lab with courses:
+### 0.3.1
+
+From rebuilding ligo's lab with courses:
 
 - **Leases**: a run that reaches one machine through two host values (the same runtime host built twice) no longer warns that the lease was not released.
 
-New in 0.3.0, the gaps found rebuilding a whole lab (veho's: an LXD VM, an LXD inside it, a PostgreSQL cluster, Garage, Keycloak, OpenLDAP, Nexus, two OCI registries and a proxy) with courses only:
+### 0.3.0
+
+The gaps found rebuilding a whole lab (veho's: an LXD VM, an LXD inside it, a PostgreSQL cluster, Garage, Keycloak, OpenLDAP, Nexus, two OCI registries and a proxy) with courses only:
 
 - **A jump through a host made at run time** (spec §5): `host(jump = h)` takes a Host value, such as a VM a course has just built, besides the name of a fleet host.
 - **Templates with secrets**: `template.render` with secrets among its data returns a secret, so a configuration file that holds passwords goes to `file.content(secret_data = ...)` and never shows in events.

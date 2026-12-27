@@ -404,8 +404,9 @@ type FleetGroup struct {
 // never dials it, and each operation on it fails as unreachable. Address
 // is empty then.
 //
-// Jump is the name of a host of the fleet, from any source. Password and
-// BecomePassword are references to secrets, such as
+// Jump is the name of a host of the fleet, from any source. Password,
+// BecomePassword and SSHKey, the private key to log in with, are references
+// to secrets, such as
 // "vault:kv/hosts/web-01#password", and never values: the project lists the
 // prefixes that it accepts from the source, and any other fails the listing.
 type FleetHost struct {
@@ -417,6 +418,7 @@ type FleetHost struct {
 	Unreachable                 string
 	Jump                        string
 	Password, BecomePassword    string
+	SSHKey                      string
 }
 
 // Error is a failure with a kind the program can tell apart, such as

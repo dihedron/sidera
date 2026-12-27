@@ -698,6 +698,64 @@ func TestAuthentication(t *testing.T) {
 	}
 }
 
+// A host whose fleet names an ssh_key is offered that key only, which is read
+// at the first connection; its jump host is reached with the operator's.
+func TestSSHKey(t *testing.T) {
+	b := newBed(t)
+	own, priv := newSigner(t)
+	host, _ := newSigner(t)
+	s := serve(t, host, "", own.PublicKey())
+	b.know(t, s)
+	dir := t.TempDir()
+	h := func(key string) *fleet.Host {
+		return &fleet.Host{Name: "own", Address: "127.0.0.1", Port: s.port, User: "u", SSHKey: secret.Ref{Backend: "file", Location: filepath.Join(dir, key)}}
+	}
+	p, _ := b.pool(t, func(o *Options) { o.NoLease, o.Secret = true, secret.Resolver{}.Resolve })
+
+	made := h("made")
+	if _, err := run(p, made, "true"); err == nil || !strings.Contains(err.Error(), "ssh_key: secret file:") {
+		t.Errorf("no key yet: %v", err)
+	}
+	text, err := os.ReadFile(keyFile(t, priv, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(name string, text []byte) {
+		if err := os.WriteFile(filepath.Join(dir, name), text, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("made", text)
+	made.Jump = b.host()
+	if _, err := run(p, made, "true"); err != nil {
+		t.Errorf("a key made after the pool, behind a jump host: %v", err)
+	}
+
+	// b's server takes the operator's key, which must not be offered
+	theirs := h("made")
+	theirs.Port = b.port
+	if _, err := run(p, theirs, "true"); err == nil || !strings.Contains(err.Error(), "is the only key offered") {
+		t.Errorf("another key was offered: %v", err)
+	}
+
+	put("odd", []byte("not-a-key-but-a-password"))
+	locked, err := os.ReadFile(keyFile(t, priv, "phrase"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	put("locked", locked)
+	for name, want := range map[string]string{"odd": "is not a private key", "locked": "has a passphrase"} {
+		_, err := run(p, h(name), "true")
+		var final *permanentError
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "but-a-password") || kindOf(err) != KindUnreachable {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !errors.As(err, &final) {
+			t.Errorf("%s: it would be tried again: %v", name, err)
+		}
+	}
+}
+
 // What is in ~/.ssh by chance does not stop a run; without a home directory
 // there is nothing to read.
 func TestDefaultFiles(t *testing.T) {
