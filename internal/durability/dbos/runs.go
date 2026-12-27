@@ -19,20 +19,23 @@ type RunInfo struct {
 	RunID   string
 	Started time.Time
 	Ended   bool   // it ended; if not, it can be resumed
-	Last    string // the last step recorded of its main task, if it did not end
+	Last    string // the last step that any of its tasks recorded, if it did not end
 }
 
 // List lists the runs in the database, oldest first.
 func List(ctx context.Context, cfg Config) ([]RunInfo, error) {
-	c, done, err := reader(ctx, cfg)
+	c, pool, err := reader(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
-	defer done()
+	defer func() { _ = sdk.Shutdown(c, time.Second); pool.Close() }()
 	ws, err := sdk.ListWorkflows(c, sdk.WithFilterName(runName), sdk.WithFilterLoadInput(false), sdk.WithFilterLoadOutput(false))
 	if err != nil {
 		return nil, fmt.Errorf("state: %w", err)
 	}
+	cfg = cfg.filled()
+	last := "SELECT o.function_name FROM " + cfg.table("operation_outputs") + " o JOIN " + cfg.table("workflow_status") + " w USING (workflow_uuid) WHERE w.application_version = $1 AND o.function_name <> $2 " +
+		"ORDER BY o.completed_at_epoch_ms DESC, o.function_id DESC LIMIT 1"
 	out := make([]RunInfo, 0, len(ws))
 	for _, w := range ws {
 		r := RunInfo{RunID: w.ID, Started: w.CreatedAt}
@@ -41,10 +44,13 @@ func List(ctx context.Context, cfg Config) ([]RunInfo, error) {
 			return nil, fmt.Errorf("state: %w", err)
 		}
 		if n := len(steps); n > 0 {
-			r.Last = strings.TrimSuffix(steps[n-1].StepName, startSuffix)
-			if r.Ended = r.Last == endStep; r.Ended {
-				r.Last = ""
+			r.Ended = steps[n-1].StepName == endStep
+		}
+		if !r.Ended {
+			if err := pool.QueryRow(ctx, last, w.ID, endStep).Scan(&r.Last); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return nil, fmt.Errorf("state: %w", err)
 			}
+			r.Last = strings.TrimSuffix(r.Last, startSuffix)
 		}
 		out = append(out, r)
 	}
@@ -52,7 +58,7 @@ func List(ctx context.Context, cfg Config) ([]RunInfo, error) {
 }
 
 // reader opens the database to look at it only.
-func reader(ctx context.Context, cfg Config) (sdk.Context, func(), error) {
+func reader(ctx context.Context, cfg Config) (sdk.Context, *pgxpool.Pool, error) {
 	pc, err := poolConfig(cfg.URL, cfg.Password)
 	if err != nil {
 		return nil, nil, err
@@ -67,7 +73,7 @@ func reader(ctx context.Context, cfg Config) (sdk.Context, func(), error) {
 		pool.Close()
 		return nil, nil, err
 	}
-	return c, func() { _ = sdk.Shutdown(c, time.Second); pool.Close() }, nil
+	return c, pool, nil
 }
 
 // Discard removes what the database holds of a run.
@@ -99,25 +105,33 @@ func (s *Store) remove(runID string) (int, error) {
 			return 0, fmt.Errorf("state: %w", err)
 		}
 	}
-	versions := pgx.Identifier{s.cfg.Schema, "application_versions"}.Sanitize()
-	if _, err := s.pool.Exec(s.root, "DELETE FROM "+versions+" WHERE version_name = $1", runID); err != nil { //nolint:gosec // the name is quoted
+	if _, err := s.pool.Exec(s.root, "DELETE FROM "+s.cfg.table("application_versions")+" WHERE version_name = $1", runID); err != nil { //nolint:gosec // the name is quoted
 		return 0, fmt.Errorf("state: %w", err)
 	}
 	return len(ids), nil
 }
 
 // purge removes the runs that ended longer than keep ago. Those that can be
-// resumed stay.
+// resumed stay. The end that sidera recorded counts: the process may have
+// stopped before DBOS marked the workflow as done.
 func (s *Store) purge(keep time.Duration) {
-	ws, err := sdk.ListWorkflows(s.root, sdk.WithFilterName(runName), sdk.WithFilterStatus(sdk.WorkflowStatusSuccess),
-		sdk.WithFilterCompletedBefore(time.Now().Add(-keep)), sdk.WithFilterLoadInput(false), sdk.WithFilterLoadOutput(false))
-	for i := 0; err == nil && i < len(ws); i++ {
-		_, err = s.remove(ws[i].ID)
+	ended := "SELECT w.workflow_uuid FROM " + s.cfg.table("workflow_status") + " w JOIN " + s.cfg.table("operation_outputs") +
+		" o USING (workflow_uuid) WHERE w.name = $1 AND o.function_name = $2 AND o.completed_at_epoch_ms <= $3"
+	rows, err := s.pool.Query(s.root, ended, runName, endStep, time.Now().Add(-keep).UnixMilli())
+	var ids []string
+	if err == nil {
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	}
+	for i := 0; err == nil && i < len(ids); i++ {
+		_, err = s.remove(ids[i])
 	}
 	if err != nil {
 		s.cfg.Log.Warn("cannot remove old runs from the database", slog.Any("err", err))
 	}
 }
+
+// table is the quoted name of a table of DBOS.
+func (c Config) table(name string) string { return pgx.Identifier{c.Schema, name}.Sanitize() }
 
 // Version is the version of DBOS in this binary: another one may recover
 // runs in another way.

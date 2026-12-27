@@ -88,7 +88,7 @@ If the database cannot be reached when an operation ends, sidera tries for one m
 ```
 sidera course apply main.star --state postgres://sidera@db.example.org/sidera?sslmode=verify-full
 sidera course resume RUN_ID [--rerun-inflight] [-p NAME=VALUE for masked parameters]
-sidera logbook list --state ...       # adds: resumable, and the last step of its main task
+sidera logbook list --state ...       # adds: resumable, and the last step it recorded
 sidera logbook discard RUN_ID         # removes what the database holds of a run
 ```
 

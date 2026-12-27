@@ -66,7 +66,7 @@ func (c *List) Execute([]string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(Stdout, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "\nCAN BE RESUMED\tSTARTED\tLAST STEP OF MAIN")
+	_, _ = fmt.Fprintln(tw, "\nCAN BE RESUMED\tSTARTED\tLAST STEP")
 	for _, r := range stopped {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", r.RunID, r.Started.UTC().Format(time.RFC3339), dash(r.Last))
 	}
