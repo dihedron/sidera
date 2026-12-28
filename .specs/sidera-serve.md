@@ -210,7 +210,7 @@ Each is a release of its own that can be used:
 
 1. The library (`sidera-library.md`), then `course show` and fleets as data. Useful for the command line too.
 2. Development mode: projects, fleets, voyages, simulate and apply, live events, local users, all five roles, the audit log, projects from Git with approval. Done, in 0.16.0, but for the limits on events and their expiry.
-3. Production: the two roles apart, several workers, resuming after a crash, TLS, packages with systemd units, the audit log to syslog (B-48). Written, under review. Tried on Debian 13 with the package and its units, the database over TLS and two workers: one was killed in the middle of a run, and the other went on two seconds later and repeated nothing. Not tried yet: a replicated PostgreSQL, a load balancer, random failures over hours.
+3. Production: the two roles apart, several workers, resuming after a crash, TLS, packages with systemd units, the audit log to syslog (B-48). Done, in 0.19.0. Tried on Debian 13 with the package and its units, the database over TLS and two workers: one was killed in the middle of a run, and the other went on two seconds later and repeated nothing. Not tried yet: a replicated PostgreSQL, a load balancer, random failures over hours.
 4. B-46: OpenID Connect, then LDAP, then SAML.
 5. Tokens for programs; then, if wanted, runs at a given time and several accounts.
 

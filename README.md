@@ -88,12 +88,12 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.18.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.19.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
 - `sidera serve` has no sign-in through LDAP, OpenID Connect or SAML, and no API (steps 4 and 5 of its [spec](.specs/sidera-serve.md), and B-46). Its production mode has not been tried with a replicated PostgreSQL or behind a load balancer yet. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
-- `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. There is no extension for VS Code yet.
+- `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
@@ -147,6 +147,22 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.19.0
+
+- **A language server** ([spec](.specs/sidera-language-server.md)): `sidera lsp` answers an editor about the modules of a project, with hover, completion, signature help, definitions, references and the findings of `course preflight`. It runs no course, fetches nothing and resolves no secret. The manual has the settings for some editors, and [sidera-vscode](https://github.com/dihedron/sidera-vscode) is an extension for VS Code.
+- **Production mode of `sidera serve`** ([spec](.specs/sidera-serve.md)): it reads a configuration, and its pages and its runs are processes apart (`--role web` and `--role worker`). The pages hold no key and no credential. Several workers share the runs, and one takes over those of another that is lost. TLS, a list of the plugins that may start, and an end to the events of old runs. The packages bring units of systemd, which do not start by themselves.
+- **The audit log of `sidera serve` goes to syslog too**, one JSON object for each entry.
+- **Fixed**: `local.ca` renews a CA with the name and the key identifier that it had. Clients no longer found a CA made by `openssl`, once renewed, from the certificates that it had signed.
+- **Fixed**: `course test` calls the answer functions of mocks one at a time. Tasks that ran at once could lose what one of them wrote to a list or a dict.
+- **Fixed**: a run whose deadline passes while a plugin starts ends with exit status 4, not 3.
+- **Fixed**: `module show` no longer panics on a source with bare carriage returns.
+- The star of the logo is turned by 14 degrees, and its S is as thin as before.
+
+Before upgrading:
+
+- Nothing to change in courses. A run that 0.18.0 started is resumed by 0.18.0 only.
+- `sidera serve` changes its tables at the first start, and 0.18.0 does not start on them afterwards.
 
 ### 0.18.0
 
