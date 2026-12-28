@@ -1,6 +1,6 @@
 # Courses for the whole life of a service: setup, install, upgrade, uninstall, teardown
 
-- **Status:** Approved, 2026-12-27. Requested on the same day; steps 1 and 2 done
+- **Status:** Approved, 2026-12-27. Requested on the same day. Done: the library has all courses since 0.12.0
 - **Repositories:** `sidera` (four operations, and the field `ssh_key` of a host), `sidera-module-library` (the courses)
 - **Related specs:** `sidera-module-composition.md`, `sidera-lxd-nodes.md`, `sidera-core-engine.md` §3 and §15
 
