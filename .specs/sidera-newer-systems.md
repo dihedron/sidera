@@ -19,7 +19,7 @@ The older releases stay: they are supported for years, and they are where a fall
 2. `make lab-vms` gets two more machines: `ubuntu26` and `rocky10`.
 3. The lab of the module library moves one machine of each cluster to the newer release, so that the clusters are tested with both: `db1` and `bao2` to Ubuntu 26.04, `el3` and `bao4` to Enterprise Linux 10. Two machines for the CIS modules are made when they are needed.
 
-LXD's image server has no virtual machine of Enterprise Linux 10. The lab takes the cloud image of the distribution itself: a fixed version, with its SHA-256 in the repository, imported into the local LXD once. These images have no LXD agent, so the machine gets its user and key from a cloud-init drive, and is reached over SSH only.
+LXD's image server has no virtual machine of Enterprise Linux 10. The lab takes the cloud image of the distribution itself: a fixed version, with its SHA-256 in the repository, imported into the local LXD once. These images have no LXD agent. A script, `test/lab/rocky10.sh`, starts the image once without a network, installs the agent from the disk LXD gives it, and publishes the result as the image `sidera-rocky10`. Machines made from it are like all the others.
 
 If something of sidera fails on the Rust tools, it is fixed in sidera, with a test. If the fault is in the tool, the manual names the version.
 
