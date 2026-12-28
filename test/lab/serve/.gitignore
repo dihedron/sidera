@@ -1,0 +1,6 @@
+.sidera/
+secrets/
+.state/
+.soak/
+fleet.star
+__pycache__/

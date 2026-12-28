@@ -1,0 +1,17 @@
+# The machines of PostgreSQL (.specs/sidera-serve-soak.md). The containers of
+# serve.sh join them in the same LXD project.
+project: sidera-serve-lab
+pool: { name: sidera-serve-lab } # serve.sh makes it
+network: { name: sr-serve, subnet: 10.242.0.0/24 }
+
+defaults:
+  image: ubuntu:24.04
+  cpus: 2
+  memory: 1536MiB
+  disk: 8GiB
+  groups: [db]
+
+nodes:
+  - { name: pg1, address: 10.242.0.11 }
+  - { name: pg2, address: 10.242.0.12 }
+  - { name: pg3, address: 10.242.0.13 }
