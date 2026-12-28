@@ -1,6 +1,6 @@
 # The `openstack` plugin
 
-Status: **approved** (2026-12-28). Backlog B-54. After the plugin `lxd` ([sidera-lxd-plugin.md](sidera-lxd-plugin.md)), whose shape it keeps; section 9 says what the plugins for other clouds (B-55 to B-59) can take from it.
+Status: **approved** (2026-12-28), steps 0 to 5 built; section 12 says what came out differently, and the sections above it are as built. Backlog B-54. After the plugin `lxd` ([sidera-lxd-plugin.md](sidera-lxd-plugin.md)), whose shape it keeps; section 9 says what the plugins for other clouds (B-55 to B-59) can take from it.
 
 ## 1. Purpose
 
@@ -42,7 +42,7 @@ os = openstack.connect(
 | `owner` | The mark of what the course owns (section 5) |
 | `timeout` | Of one request. Waiting for a server has the deadline of the operation |
 
-`connect` itself makes no request (core spec §6). At the first operation the plugin signs in, checks that the catalog has the services, and reads the project's ID, which the events show. The token stays in the memory of the plugin, is renewed when it expires, and is revoked at the end of the run. An address without TLS, in `auth_url` or in the catalog, is refused unless it is loopback: the token would travel in clear.
+`connect` itself makes no request (core spec §6). At the first operation the plugin signs in, and reads the catalog and the project's ID. A service that the catalog lacks is an error when an operation needs it. The token stays in the memory of the plugin, is renewed when it expires, and is revoked at the end of the run. An address without TLS, in `auth_url` or in the catalog, is refused unless it is loopback: the token would travel in clear.
 
 ## 4. Operations
 
@@ -70,7 +70,7 @@ web = openstack.server(os, name = "web-1", image = "debian-13", flavor = "m1.sma
     metadata = {"role": "web"}, state = "running", wait = "ssh_keys")
 ```
 
-`state` is `running`, `stopped` or `absent`. `image`, `flavor`, `networks`, `key_pair`, `user_data`, `root_volume`, `zone` and `server_group` count at creation; later `image`, `flavor` and `networks` are compared, and a difference is `precondition`. `security_groups`, `volumes` and `metadata` can change. `networks` takes names, or `{"port": ...}` for a port made before. `root_volume = {"size": 20, "type": "ssd", "keep": False}` boots from a volume.
+`state` is `running`, `stopped` or `absent`. `image`, `flavor`, `networks`, `key_pair`, `user_data`, `root_volume`, `zone` and `server_group` count at creation; later `image`, `flavor`, `networks` and `ports` are compared, and a difference is `precondition`. `security_groups`, `volumes` and `metadata` can change. `networks` takes the networks to get a new port on, and `ports` those made before. `root_volume = {"size": 20, "type": "ssd", "keep": False}` boots from a volume.
 
 `wait` says when the operation ends: `active` (default), or `ssh_keys`, once the host keys are known (section 4.4). A server that goes to `ERROR` fails the operation at once with the fault that Nova gives, and stays there to be looked at. The result has `id`, `address` (the first floating IP, else the first fixed one), `addresses` by network, and `host_keys`.
 
@@ -88,7 +88,7 @@ web = openstack.server(os, name = "web-1", image = "debian-13", flavor = "m1.sma
 
 ### 4.3 The rest of the API
 
-`openstack.object(os, service, path, name, body, create_body, state)` manages a collection that follows the common pattern of OpenStack (`GET` with `?name=`, `POST`, `PUT` and `DELETE`), and compares only the fields of `body`. `openstack.query(os, service, path)` is a `GET`. They cover DNS zones, load balancers and the like until these have an operation, without a schema.
+`openstack.object(os, service, path, name, key, body, create_body, update, state)` manages a collection that follows the common pattern of OpenStack (`GET` with `?name=`, `POST`, `PUT` or `PATCH` as `update` says, and `DELETE`; `key` is the word that the API puts around an object), and compares only the fields of `body`. `openstack.query(os, service, path)` is a `GET`. They cover DNS zones, load balancers and the like until these have an operation, without a schema.
 
 ### 4.4 Host keys
 
@@ -120,7 +120,7 @@ sources:
 | `vars` | The metadata `sidera_var_NAME`; and `openstack_id`, `openstack_zone`, `openstack_flavor` |
 | `host_keys` | Those that section 4.4 kept. A server without them is checked against `known_hosts` |
 
-The source only reads.
+The source only reads. To sign in as a user of the cloud, its settings are `os_user` and `os_password`: `user` is the login user of the hosts.
 
 ## 5. Marks
 
@@ -210,3 +210,18 @@ Steps 0 to 4 need no lab.
 2. The sign-in comes from the course only, without `clouds.yaml`.
 3. A server without published host keys fails with `wait = "ssh_keys"`, and its key is never taken on trust.
 4. A public repository `dihedron/sidera-openstack-plugin`, and a signing key of its own as the other plugins have, which a person makes and keeps.
+
+## 12. What came out differently
+
+| Planned | Built | Why |
+| --- | --- | --- |
+| `networks` of a server takes names or `{"port": ...}` | Two lists, `networks` and `ports` | An argument has one type, and a list cannot hold both |
+| `description` for every kind | Not for servers, server groups and key pairs | Nova has none in the version of its API that every cloud offers |
+| The services are checked at the sign-in | When an operation needs one | A cloud without Cinder is good for a course that uses no volume |
+| `image` is compared | By the name of the image that the server was made from; not for a server that starts from a volume | An image that is published again under its name does not make the servers wrong; Nova does not tell the image of a volume |
+| `list` leaves the filter to the cloud | The plugin compares it | Nova ignores a filter that it does not know, and reads a name as a regular expression |
+| `object` changes with `PUT` | `PUT` or `PATCH`, and `key` | Designate changes a zone with `PATCH`, and puts no word around an object |
+| | `object` with an `owner` needs the mark in `create_body` | The plugin cannot know how a service that it does not know marks an object |
+| | A floating IP that a run cut short left half made is removed by hand | Its name is its description, which holds the key of the call until it is finished |
+
+The lab found two things that the fake did not show. Nova refuses even to list the server groups when one has a policy that starts with `soft`, unless the request asks for version 2.15 of its API. And it shows a deleted server as `DELETED` for a moment, or as `SOFT_DELETED` for days, which counts as gone.
