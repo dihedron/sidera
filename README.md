@@ -88,7 +88,7 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.19.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.19.1, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
@@ -147,6 +147,14 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.19.1
+
+- **Fixed**: a run whose controller was lost, or cut off from the database, could not go on elsewhere until PostgreSQL noticed, which takes two hours by default. sidera now asks PostgreSQL to notice within a minute, and another worker of `sidera serve` takes the run over then.
+- **Fixed**: a worker of `sidera serve` that was cut off from the database could hang on its last query for up to a quarter of an hour, and took no runs meanwhile. On Linux, a connection now fails after 20 seconds without an answer.
+- **Fixed**: in an editor, the hover of an operation namespace, such as `cmd`, lists its operations. It showed only the name.
+
+Before upgrading: a connection pooler between sidera and PostgreSQL has to accept `tcp_keepalives_idle`, `tcp_keepalives_interval`, `tcp_keepalives_count` and `tcp_user_timeout` as startup parameters.
 
 ### 0.19.0
 
