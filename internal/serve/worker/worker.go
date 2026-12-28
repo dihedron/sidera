@@ -209,11 +209,16 @@ func (o Options) follow(ctx context.Context, w *store.Worker, j *store.Job) {
 // end records the end of a run, however long the database takes to answer; a
 // worker that stops waits for half a minute.
 func (o Options) end(ctx context.Context, w *store.Worker, j *store.Job, e *end, events []store.Event, log *slog.Logger) {
-	for left := 30; !o.finish(ctx, w, j, e, events, log) && left > 0; {
-		time.Sleep(poll)
-		if ctx.Err() != nil {
-			left--
+	var stopped time.Time
+	for !o.finish(ctx, w, j, e, events, log) { // which may itself wait for the database
+		switch {
+		case ctx.Err() == nil:
+		case stopped.IsZero():
+			stopped = time.Now()
+		case time.Since(stopped) > 30*time.Second:
+			return
 		}
+		time.Sleep(poll)
 	}
 }
 

@@ -83,6 +83,21 @@ func TestPoolConfig(t *testing.T) {
 	}
 }
 
+// A server that waits two hours for a controller whose machine is gone keeps
+// its locks as long, and nobody can go on with its runs.
+func TestPoolConfigKeepalives(t *testing.T) {
+	c, err := PoolConfig("postgres:///s?host=/run/postgresql&tcp_keepalives_idle=90", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.ConnConfig.RuntimeParams
+	for name, want := range map[string]string{"tcp_keepalives_idle": "90", "tcp_keepalives_interval": "10", "tcp_keepalives_count": "3", "tcp_user_timeout": "60000"} {
+		if got[name] != want {
+			t.Errorf("%s = %q, want %q", name, got[name], want)
+		}
+	}
+}
+
 func TestIgnoreEnv(t *testing.T) {
 	t.Setenv("DBOS__APPVERSION", "x")
 	t.Setenv("DBOS_DOMAIN", "x")

@@ -79,7 +79,7 @@ Every setting of `sidera.yaml`, with its type and its default. A duration is wri
 | `state.url`
 | string
 | none
-| `postgres://USER@HOST/DATABASE?sslmode=verify-full`, or a Unix socket; no password. `none` is no database. `--state` overrides it.
+| `postgres://USER@HOST/DATABASE?sslmode=verify-full`, or a Unix socket; no password. `none` is no database. `--state` overrides it. sidera has the server drop a connection whose other end is gone after a minute, with `tcp_keepalives_idle`, `tcp_keepalives_interval`, `tcp_keepalives_count` and `tcp_user_timeout`; any of them in the URL takes the place of its value. A connection pooler has to accept them.
 
 | `state.password`
 | secret
