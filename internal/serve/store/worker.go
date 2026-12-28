@@ -102,7 +102,7 @@ func (w *Worker) Take(ctx context.Context, account string) (*Job, error) {
 		if err := w.Finish(ctx, account, j.ID, end, err.Error(), 0, nil); err != nil {
 			return nil, err
 		}
-		if err := audit(ctx, w.s.pool, account, Actor{Name: j.AskedName, Source: "worker"}, "start", fmt.Sprintf("run %d of voyage %s", j.ID, j.Voyage), "denied"); err != nil {
+		if err := w.s.audit(ctx, account, Actor{Name: j.AskedName, Source: "worker"}, "start", fmt.Sprintf("run %d of voyage %s", j.ID, j.Voyage), "denied"); err != nil {
 			return nil, err
 		}
 	}
@@ -152,6 +152,9 @@ func (s *Store) prepare(ctx context.Context, account string, j *Job) (err error)
 		Scan(&j.Directory, &j.URL, &j.Fleet.ID, &j.Fleet.Name, &j.Fleet.Project, &j.Fleet.Source, &j.FleetDir, &j.FleetURL); err != nil {
 		return known(err)
 	}
+	if s.o.GitOnly && (j.Directory != "" || j.FleetDir != "") {
+		return fmt.Errorf("a project that is a directory of the machine runs in development mode only: %w", ErrDenied)
+	}
 	if j.Fleet.Project == nil {
 		j.Hosts, err = fleetJSON(ctx, s.pool, account, j.Fleet.ID)
 	}
@@ -195,6 +198,17 @@ func (w *Worker) Finish(ctx context.Context, account string, run int64, end, mes
 		}
 		return record(ctx, tx, account, run, events)
 	})
+}
+
+// Expire deletes the events of runs that ended before a time, of some runs at
+// once so that no statement takes long. It tells of how many runs it did: when
+// that is none, there is nothing left.
+func (w *Worker) Expire(ctx context.Context, account string, before time.Time) (int64, error) {
+	tag, err := w.s.pool.Exec(ctx, `WITH old AS (SELECT r.id FROM runs r WHERE r.account = $1 AND r.ended_at < $2 AND r.state <> 'interrupted'
+			AND NOT r.expired ORDER BY r.id LIMIT 100),
+		gone AS (DELETE FROM events e USING old WHERE e.account = $1 AND e.run = old.id)
+		UPDATE runs r SET expired = true FROM old WHERE r.account = $1 AND r.id = old.id`, account, before)
+	return tag.RowsAffected(), err
 }
 
 // clean replaces what a text column refuses.

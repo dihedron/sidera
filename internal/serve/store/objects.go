@@ -58,6 +58,9 @@ func (s *Store) AddProject(ctx context.Context, account string, by Actor, name, 
 	if err := checkName(name); err != nil {
 		return 0, err
 	}
+	if s.o.GitOnly {
+		return 0, errors.New("a project is a Git repository: a directory of the machine is for the development mode")
+	}
 	if !filepath.IsAbs(directory) {
 		return 0, fmt.Errorf("the directory %q: want an absolute path", directory)
 	}

@@ -14,7 +14,7 @@ func (s *server) loginPage(w http.ResponseWriter, r *http.Request) {
 // login checks the name and the password and starts a session. The page does
 // not say which of the two was wrong.
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	u, err := s.Store.SignIn(r.Context(), s.Account, r.FormValue("name"), r.FormValue("password"), source(r))
+	u, err := s.Store.SignIn(r.Context(), s.Account, r.FormValue("name"), r.FormValue("password"), s.source(r))
 	var wait *store.WaitError
 	switch {
 	case errors.Is(err, store.ErrSignIn):

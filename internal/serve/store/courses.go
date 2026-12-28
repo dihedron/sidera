@@ -78,7 +78,9 @@ type Question struct {
 	Directory, File, Entry string
 	// URL is of a project from Git, whose Commit the worker makes Directory of.
 	URL, Commit string
-	asked       time.Time
+	// Refused is why nobody may read the course, or "".
+	Refused string
+	asked   time.Time
 }
 
 // Question is the oldest course that somebody asks about, or nil. Two workers
@@ -89,6 +91,9 @@ func (w *Worker) Question(ctx context.Context, account string) (*Question, error
 		WHERE c.account = $1 AND (c.told_at IS NULL OR c.told_at < c.asked_at) ORDER BY c.asked_at LIMIT 1`, account).Scan(&q.Project, &q.Directory, &q.URL, &q.Commit, &q.File, &q.Entry, &q.asked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
+	}
+	if err == nil && w.s.o.GitOnly && q.URL == "" {
+		q.Refused = "The project is a directory of the machine, which runs in development mode only."
 	}
 	return &q, err
 }

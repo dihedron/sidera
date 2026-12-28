@@ -156,7 +156,8 @@ func (w *Worker) CoursesOf(ctx context.Context, account string, project int64) (
 // that is the approved commit. A commit of a project without approval is
 // approved at once.
 func (w *Worker) Found(ctx context.Context, account string, p *Project, r *Revision) error {
-	return pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+	var kept Entry
+	err := pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) (err error) {
 		var approval bool
 		var approved string
 		if err := tx.QueryRow(ctx, `UPDATE projects SET heard_at = $3, looked_at = clock_timestamp(), error = '' WHERE account = $1 AND id = $2 RETURNING approval, approved`, account, p.ID, p.AskedAt).Scan(&approval, &approved); err != nil {
@@ -177,8 +178,13 @@ func (w *Worker) Found(ctx context.Context, account string, p *Project, r *Revis
 		if err := approve(ctx, tx, account, by, p.ID, r.Commit, r.Base); err != nil {
 			return err
 		}
-		return audit(ctx, tx, account, by, "approve", fmt.Sprintf("commit %s of project %d, after %s", r.Commit, p.ID, cmp.Or(r.Base, "none")), "ok")
+		kept, err = audit(ctx, tx, account, by, "approve", fmt.Sprintf("commit %s of project %d, after %s", r.Commit, p.ID, cmp.Or(r.Base, "none")), "ok")
+		return err
 	})
+	if err == nil {
+		w.s.audited(account, kept)
+	}
+	return err
 }
 
 // NotFound records why a worker could not look at the commits of a project.

@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,7 +36,7 @@ var accounts atomic.Int64
 // administrator.
 func fresh(t *testing.T) (s *Store, account string, admin Actor) {
 	t.Helper()
-	s, err := Open(t.Context(), dbostest.Shared(t).URL(), "")
+	s, err := Open(t.Context(), dbostest.Shared(t).URL(), "", Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestMigrate(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			s, err := Open(t.Context(), url, "")
+			s, err := Open(t.Context(), url, "", Options{})
 			if err != nil {
 				t.Error(err)
 				return
@@ -88,8 +89,51 @@ func TestMigrate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = s.pool.Exec(context.Background(), `DELETE FROM migrations WHERE version = 999`) }()
-	if _, err := Open(t.Context(), url, ""); err == nil || !strings.Contains(err.Error(), "newer sidera") {
+	if _, err := Open(t.Context(), url, "", Options{}); err == nil || !strings.Contains(err.Error(), "newer sidera") {
 		t.Errorf("tables of a newer sidera: %v", err)
+	}
+}
+
+// The web role finds the tables of a worker, works with the rights that it
+// gives, and refuses tables of another version.
+func TestWebUser(t *testing.T) {
+	pg := dbostest.Shared(t)
+	s, account, admin := fresh(t)
+	ctx := t.Context()
+	if _, err := Open(ctx, pg.URL(), "", Options{WebUser: "nobody_there"}); err == nil || !strings.Contains(err.Error(), "nobody_there") {
+		t.Errorf("a user that does not exist: %v", err)
+	}
+	pg.SQL(t, `CREATE ROLE "web ""user" LOGIN`)
+	owner, err := Open(ctx, pg.URL(), "", Options{WebUser: `web "user`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.Close()
+	u, err := url.Parse(pg.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.User(`web "user`)
+	web, err := Open(ctx, u.String(), "", Options{NoMigrate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer web.Close()
+	if err := web.Ping(ctx); err != nil {
+		t.Error(err)
+	}
+	add(t, web, account, admin, "dora")
+	for _, sql := range []string{"DELETE FROM audit", "UPDATE audit SET result = 'ok'", "INSERT INTO migrations VALUES (999)", "DROP TABLE users"} {
+		if _, err := web.pool.Exec(ctx, sql); err == nil {
+			t.Errorf("the web role may %s", sql)
+		}
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO migrations VALUES (999)`); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = s.pool.Exec(context.Background(), `DELETE FROM migrations WHERE version = 999`) }()
+	if _, err := Open(ctx, u.String(), "", Options{NoMigrate: true}); err == nil || !strings.Contains(err.Error(), "version 999") {
+		t.Errorf("tables of another version: %v", err)
 	}
 }
 
@@ -494,5 +538,33 @@ func TestEveryQueryNamesTheAccount(t *testing.T) {
 	}
 	if rows.Err() != nil || keys < 12 {
 		t.Errorf("%d keys, %v", keys, rows.Err())
+	}
+}
+
+// Whoever is told of the audit log hears of each entry that is kept, once.
+func TestAudited(t *testing.T) {
+	s, account, admin := fresh(t)
+	ctx := t.Context()
+	var told []Entry
+	s.o.Audited = func(a string, e Entry) {
+		if a != account {
+			t.Errorf("account %s", a)
+		}
+		told = append(told, e)
+	}
+	bob := add(t, s, account, admin, "bob")
+	_, _ = s.AddUser(ctx, account, bob, "carol", password)
+	_, _ = s.AddUser(ctx, account, admin, "bob", password)
+	_, _ = s.SignIn(ctx, account, "bob", "wrong", "test")
+	_, _ = s.SignIn(ctx, account, "bob", password, "test")
+	kept, err := s.Audit(ctx, account, admin, 0, len(told))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Reverse(kept)
+	if len(told) != 5 || !slices.EqualFunc(told, kept, func(a, b Entry) bool {
+		return a.ID == b.ID && a.At.Equal(b.At) && a.Action == b.Action && a.Result == b.Result
+	}) {
+		t.Errorf("told %+v\nkept %+v", told, kept)
 	}
 }

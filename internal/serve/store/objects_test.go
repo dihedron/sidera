@@ -388,3 +388,60 @@ func TestNUL(t *testing.T) {
 		t.Errorf("%q", r.Message)
 	}
 }
+
+// Events of runs that ended long ago go; the runs, and the events of those
+// that can still go on, stay.
+func TestExpire(t *testing.T) {
+	w := newWorld(t)
+	ctx, wk := t.Context(), w.worker(t)
+	ids := map[string]int64{}
+	for _, state := range []string{Succeeded, Interrupted, ""} { // "" goes on
+		id := must[int64](t)(w.s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
+		ids[state] = id
+		_ = must[*Job](t)(wk.Take(ctx, w.account))
+		_, err := wk.Append(ctx, w.account, id, []Event{{1, 1, json.RawMessage(`{}`)}})
+		want(t, "append", err, nil)
+		if state != "" {
+			want(t, "finish", wk.Finish(ctx, w.account, id, state, "", 0, nil), nil)
+		}
+	}
+	if n := must[int64](t)(wk.Expire(ctx, w.account, time.Now().Add(-time.Hour))); n != 0 {
+		t.Errorf("%d are not old", n)
+	}
+	later := time.Now().Add(time.Hour)
+	if n := must[int64](t)(wk.Expire(ctx, w.account, later)); n != 1 {
+		t.Errorf("%d expired, want 1", n)
+	}
+	if n := must[int64](t)(wk.Expire(ctx, w.account, later)); n != 0 {
+		t.Errorf("%d again", n)
+	}
+	for state, id := range ids {
+		r := must[*Run](t)(w.s.Run(ctx, w.account, w.admin, id))
+		events := must[[]Event](t)(w.s.Events(ctx, w.account, w.admin, id, 0, 0, 9))
+		if gone := state == Succeeded; r.Expired != gone || (len(events) == 0) != gone {
+			t.Errorf("%q: expired %v, %d events", state, r.Expired, len(events))
+		}
+	}
+}
+
+// A server in production has only projects from Git, also when its database
+// comes from the development mode.
+func TestGitOnly(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	run := must[int64](t)(w.s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
+	w.s.o.GitOnly = true
+	if _, err := w.s.AddProject(ctx, w.account, w.admin, "other", t.TempDir()); err == nil {
+		t.Error("a directory is taken")
+	}
+	if j := must[*Job](t)(w.worker(t).Take(ctx, w.account)); j != nil {
+		t.Errorf("%+v", j)
+	}
+	if r := must[*Run](t)(w.s.Run(ctx, w.account, w.admin, run)); r.State != Refused || !strings.Contains(r.Message, "development mode only") {
+		t.Errorf("%+v", r)
+	}
+	_, _ = w.s.pool.Exec(ctx, `INSERT INTO courses (account, project_id, file, entry) SELECT $1, id, 'main.star', 'main' FROM projects WHERE account = $1`, w.account)
+	if q := must[*Question](t)(w.worker(t).Question(ctx, w.account)); q == nil || q.Refused == "" {
+		t.Errorf("%+v", q)
+	}
+}

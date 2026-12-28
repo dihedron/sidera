@@ -125,6 +125,22 @@ nfpms:
         dst: /usr/share/fish/vendor_completions.d/sidera.fish
         file_info:
           mode: 0644
+      - src: ./packaging/systemd/sidera-web.service
+        dst: /usr/lib/systemd/system/sidera-web.service
+        file_info:
+          mode: 0644
+      - src: ./packaging/systemd/sidera-worker.service
+        dst: /usr/lib/systemd/system/sidera-worker.service
+        file_info:
+          mode: 0644
+      - src: ./packaging/systemd/sysusers.conf
+        dst: /usr/lib/sysusers.d/sidera.conf
+        file_info:
+          mode: 0644
+      - src: ./packaging/systemd/tmpfiles.conf
+        dst: /usr/lib/tmpfiles.d/sidera.conf
+        file_info:
+          mode: 0644
     scripts:
       postinstall: ./packaging/postinstall.sh
     epoch: "1"
