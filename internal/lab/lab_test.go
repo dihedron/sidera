@@ -38,6 +38,9 @@ func docker(t *testing.T, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// families are the targets, each with what its users become root with.
+var families = map[string]string{"debian": "sudo", "ubuntu": "sudo", "alma": "sudo", "alma10": "sudo", "alpine": "doas"}
+
 type lab struct {
 	key, known string
 	names      map[string]string // container of each family
@@ -65,7 +68,7 @@ func start(t *testing.T) *lab {
 			t.Fatal(err)
 		}
 	}
-	for _, family := range []string{"debian", "alma", "alpine"} {
+	for family := range families {
 		src, err := os.ReadFile(filepath.Join("testdata", family+".Dockerfile"))
 		if err != nil {
 			t.Fatal(err)
@@ -105,7 +108,7 @@ func kind(err error) string {
 func TestLab(t *testing.T) {
 	l := start(t)
 	p := l.pool(t, "lab-1")
-	for family, become := range map[string]string{"debian": "sudo", "alma": "sudo", "alpine": "doas"} {
+	for family, become := range families {
 		t.Run(family, func(t *testing.T) {
 			h := &fleet.Host{Name: family, Address: l.ip[family], Port: 22, User: "deploy", Become: become}
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -278,7 +281,7 @@ func TestCourse(t *testing.T) {
 		out, err := c.CombinedOutput()
 		return string(out), err
 	}
-	if out, err := run("apply", "tools.star"); err != nil || !strings.Contains(out, `main=[["alma",["no-such-tool"]],["alpine",["no-such-tool"]],["debian",["no-such-tool"]]]`) {
+	if out, err := run("apply", "tools.star"); err != nil || !strings.Contains(out, `main=[["alma",["no-such-tool"]],["alma10",["no-such-tool"]],["alpine",["no-such-tool"]],["debian",["no-such-tool"]],["ubuntu",["no-such-tool"]]]`) {
 		t.Errorf("facts.tools: %v\n%s", err, out)
 	}
 	if out, err := run("apply", "missing.star"); err == nil || !strings.Contains(out, "missing.star: host alpine: needs no-such-tool, which is not installed") {

@@ -264,7 +264,7 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 	reveal := secrets.Resolve
 	hosts, err := remote.New(remote.Options{
 		RunID: r.id, User: cfg.SSH.User, Identities: cfg.SSH.Identities, KnownHosts: cfg.SSH.KnownHosts,
-		ConnectTimeout: cfg.SSH.ConnectTimeout, AcceptNew: r.spec.AcceptNewHostKeys, NoLease: r.spec.NoLease || r.spec.Mode == Simulate, NoRecord: r.spec.Mode == Simulate,
+		ConnectTimeout: cfg.SSH.ConnectTimeout, PostQuantum: cfg.SSH.PostQuantum, AcceptNew: r.spec.AcceptNewHostKeys, NoLease: r.spec.NoLease || r.spec.Mode == Simulate, NoRecord: r.spec.Mode == Simulate,
 		Agent: r.spec.SSHAgent, Secret: reveal, Events: bus,
 	})
 	if err != nil {

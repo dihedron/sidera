@@ -276,7 +276,8 @@ func TestProduction(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(cert)
 	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Jar: jar, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}}}
+	// nothing but the post-quantum exchange: the server must have it
+	client := &http.Client{Jar: jar, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}}}
 	read := func(r *http.Response, err error) (int, string) {
 		t.Helper()
 		if err != nil {

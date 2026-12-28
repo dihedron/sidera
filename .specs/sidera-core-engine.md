@@ -751,6 +751,7 @@ Each unit of concurrent work has a stable, hierarchical task ID derived from the
 | --- | --- |
 | `run.start` | run ID, program and module hashes, params, `--limit`, mode, engine and lockfile versions |
 | `fleet.built` | host count, groups, sources, runtime-created hosts (later) |
+| `host.connect` | host, key exchange, type of the host key, whether the exchange is post-quantum (`sidera-post-quantum.md`) |
 | `task.start` / `task.end` | task ID, parent, call site, host set size, failure policy, outcome counts |
 | `op.start` / `op.end` | task ID, host, `namespace.name`, redacted arguments, `changed`, `skipped`, `diff`, typed `out`, error, duration |
 | `exec` | host, plugin, scriptlet name and hash, `srlib` hash, interpreter, become user, exit code, duration, truncated stdout/stderr |
@@ -906,6 +907,7 @@ ssh:
   identities: [~/.ssh/deploy]     # default: ~/.ssh/id_ed25519, id_ecdsa, id_rsa
   known_hosts: [known_hosts]      # default: ~/.ssh/known_hosts, /etc/ssh/ssh_known_hosts
   connect_timeout: 15s
+  post_quantum: prefer            # or require (sidera-post-quantum.md)
 plugins:                          # settings each plugin declares
   openstack: {ca_file: ca.pem}
 sources:                          # settings of plugins as fleet sources

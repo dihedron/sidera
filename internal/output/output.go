@@ -20,16 +20,22 @@ import (
 // Kinds are the renderers New knows.
 var Kinds = []string{"human", "json", "plain"}
 
+// Kind is the rendering that New takes for kind: with none, human on a
+// terminal and plain elsewhere.
+func Kind(kind string, w io.Writer) string {
+	if kind != "" {
+		return kind
+	}
+	if _, ok := terminal(w); ok {
+		return "human"
+	}
+	return "plain"
+}
+
 // New returns a sink that renders events of the given kind to w; with no kind,
 // human on a terminal and plain elsewhere. Closing it does not close w.
 func New(kind string, w io.Writer) (event.Sink, error) {
-	if kind == "" {
-		kind = "plain"
-		if _, ok := terminal(w); ok {
-			kind = "human"
-		}
-	}
-	switch kind {
+	switch kind = Kind(kind, w); kind {
 	case "human":
 		return newHuman(w), nil
 	case "plain":

@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
@@ -782,7 +783,10 @@ func TestDownloadAndHTTP(t *testing.T) {
 		`kind(http.get, url = "`+srv.URL+`/big")`, `kind(http.get, url = "http://127.0.0.1:1/")`, `kind(http.get, url = "ftp://x/")`)
 
 	// a server of a private CA: trusted with ca only
-	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "private") }))
+	tlsSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "private") }))
+	// nothing but the post-quantum exchange: the client must have it
+	tlsSrv.TLS = &tls.Config{MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
+	tlsSrv.StartTLS()
 	defer tlsSrv.Close()
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tlsSrv.Certificate().Raw})
 	for name, data := range map[string][]byte{"ca.pem": ca, "none.pem": []byte("no")} {

@@ -56,6 +56,11 @@ Every setting of `sidera.yaml`, with its type and its default. A duration is wri
 | `15s`
 | Deadline of each connection and login.
 
+| `ssh.post_quantum`
+| `prefer` or `require`
+| `prefer`
+| `require` refuses a host whose SSH server has no post-quantum key exchange.
+
 | `modules`
 | record
 |

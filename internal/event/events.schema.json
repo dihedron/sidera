@@ -32,7 +32,7 @@
     },
     "type": {
       "description": "The kind of event.",
-      "enum": ["run.start", "fleet.built", "task.start", "task.end", "op.start", "op.end", "exec", "log", "warn", "run.end"]
+      "enum": ["run.start", "fleet.built", "host.connect", "task.start", "task.end", "op.start", "op.end", "exec", "log", "warn", "run.end"]
     },
     "attrs": {
       "description": "Fields of the event type, already redacted.",

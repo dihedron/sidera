@@ -56,6 +56,24 @@ key = lxd.file_get(lx, instance = "web-03",
 new = host("web-03", address = ip, user = "deploy", host_key = key)
 ----
 
+=== Key exchange and quantum computers
+
+Who records the traffic of today can read it once a large quantum computer exists, unless its keys were agreed on with a method that stands up to one. sidera offers such an exchange first, `mlkem768x25519-sha256`, which joins the new ML-KEM with the proven X25519. A host with OpenSSH 9.9 or newer takes it, such as Debian 13, Ubuntu 26.04, AlmaLinux and Rocky Linux 10, and Alpine. With an older one, as in Debian 12 or Ubuntu 24.04, sidera uses a classical exchange. So it does with AlmaLinux and Rocky Linux 9, whose OpenSSH is new enough but whose system-wide policy leaves the method out: `update-crypto-policies --set DEFAULT:PQ` on the host, and a restart of `sshd`, turn it on. Exchanges with SHA-1 are never used.
+
+Each connection adds an event `host.connect` to the run: the exchange, the type of the host key, and whether the exchange is post-quantum. `sidera logbook show` ends with the hosts that got a classical one.
+
+To insist on a post-quantum exchange, for every host and jump host of a project:
+
+[source,yaml]
+----
+ssh:
+  post_quantum: require     # default: prefer
+----
+
+A host without one is then refused before the login: it gets no password, and sidera does not try again.
+
+Host keys and login keys are a matter of their own: nobody can forge a signature of today with a computer of tomorrow. For hosts that take them (OpenSSH 10.6 does), `local.ssh_key` with `type = "mldsa44-ed25519"` makes a login key that signs with ML-DSA and with Ed25519, and `host_key` and `known_hosts` may hold host keys of that kind.
+
 === Jump hosts
 
 `jump = "bastion"` on a host or a group makes sidera reach it through the host `bastion` of the fleet, which may have a jump host of its own; the jump host of a group's member is reached directly. sidera runs nothing on a jump host and takes no lease there. Each jump host is checked by its own keys, as any host is.
