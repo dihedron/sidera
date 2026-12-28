@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"net/url"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,6 +32,23 @@ var keepalives = map[string]string{
 	"tcp_keepalives_interval": "10",
 	"tcp_keepalives_count":    "3",
 	"tcp_user_timeout":        "60000", // milliseconds; for when an answer of the server is under way
+}
+
+// silence is how long a server may give no sign of life, not even of its
+// kernel, before a connection to it fails, and whoever waits for it with it.
+const silence = 20 * time.Second
+
+// dialer connects to the database. Unlike that of pgx, its connections find
+// out when the server's machine is gone or cut off. On a Unix socket the
+// options do not exist, nor does the need.
+var dialer = &net.Dialer{
+	KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: silence / 2, Interval: silence / 4, Count: 2},
+	Control: func(network, _ string, c syscall.RawConn) error {
+		if !strings.HasPrefix(network, "tcp") {
+			return nil
+		}
+		return userTimeout(c, silence)
+	},
 }
 
 // PoolConfig reads state.url. The password comes from state.password only,
@@ -64,6 +83,7 @@ func PoolConfig(raw, password string) (*pgxpool.Config, error) {
 	if password != "" {
 		cc.Password = password
 	}
+	cc.DialFunc = dialer.DialContext
 	for name, value := range keepalives {
 		if _, has := cc.RuntimeParams[name]; !has {
 			cc.RuntimeParams[name] = value
