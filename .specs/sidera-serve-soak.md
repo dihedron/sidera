@@ -1,6 +1,6 @@
 # sidera: the soak of the server
 
-Status: **draft** (2026-12-28), for approval. It completes step 3 of `sidera-serve.md`: production mode has been tried with one PostgreSQL and one killed worker, and not with a replicated database, a load balancer or random failures over hours.
+Status: **approved** (2026-12-28). It completes step 3 of `sidera-serve.md`: production mode has been tried with one PostgreSQL and one killed worker, and not with a replicated database, a load balancer or random failures over hours.
 
 ## 1. Purpose
 
