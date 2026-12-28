@@ -228,7 +228,7 @@ The lab found two things that the fake did not show. Nova refuses even to list t
 
 ## 13. Power, pause and shelving
 
-Proposed on 2026-12-28, before version 0.1.0; not approved yet. It applies to `openstack.server`, to `lxd.instance` (version 0.8.0 of its plugin) and to the modules `openstack-nodes` and `lxd-nodes`.
+Approved on 2026-12-28, before version 0.1.0. It applies to `openstack.server`, to `lxd.instance` (version 0.8.0 of its plugin) and to the modules `openstack-nodes` and `lxd-nodes`.
 
 A shutdown and a cut of the power are two states to ask for, and OpenStack gets two more:
 

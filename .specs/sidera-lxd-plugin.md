@@ -59,7 +59,7 @@ Each takes the endpoint first, and `state = "present" | "absent"` (default `pres
 
 What can only be set at creation (an instance's type or image, a pool's driver) is never changed in place: a different value fails with `precondition`, naming the argument. A course that wants a new instance deletes the old one first, in sight.
 
-`lxd.instance` with `state = "absent"` stops the instance first. Proposed: `state = "off"` cuts the power, while `stopped` is a shutdown (`sidera-openstack-plugin.md` §13). `wait_agent = True` waits until `lxd-agent` answers inside a virtual machine, so that `exec` and `file` work; an instance that stops meanwhile, and stays so for about 30 seconds, is started again once, and a second stop fails with `lxd`. A running instance returns `ipv4`, its first global IPv4 address, and `addresses`, its global addresses by interface as the instance names them (`enp5s0` in a virtual machine); both are empty until it has an address, which a fixed `ipv4.address` on its `nic` device gives at once.
+`lxd.instance` with `state = "absent"` stops the instance first. From 0.8.0, `state = "off"` cuts the power, while `stopped` is a shutdown (`sidera-openstack-plugin.md` §13). `wait_agent = True` waits until `lxd-agent` answers inside a virtual machine, so that `exec` and `file` work; an instance that stops meanwhile, and stays so for about 30 seconds, is started again once, and a second stop fails with `lxd`. A running instance returns `ipv4`, its first global IPv4 address, and `addresses`, its global addresses by interface as the instance names them (`enp5s0` in a virtual machine); both are empty until it has an address, which a fixed `ipv4.address` on its `nic` device gives at once.
 
 ### 4.2 Inside instances, and snapshots
 
