@@ -1,6 +1,6 @@
 # The `openstack` plugin
 
-Status: for review. Backlog B-54. After the plugin `lxd` ([sidera-lxd-plugin.md](sidera-lxd-plugin.md)), whose shape it keeps; section 9 says what the plugins for other clouds (B-55 to B-59) can take from it.
+Status: **approved** (2026-12-28). Backlog B-54. After the plugin `lxd` ([sidera-lxd-plugin.md](sidera-lxd-plugin.md)), whose shape it keeps; section 9 says what the plugins for other clouds (B-55 to B-59) can take from it.
 
 ## 1. Purpose
 
@@ -170,7 +170,7 @@ A cancelled run stops waiting. The server that is being made goes on in the clou
 - **Unit**, against a fake of the APIs with `httptest`: every operation twice, through the harness of `pkg/sdk/sdktest`; two objects of one name; a creation whose answer is lost, and one cut between its two requests; quota, 409, 429; a catalog with an address without TLS; a server that ends in `ERROR`.
 - **Fuzz**: the host keys in the console's log, metadata into a host, the rules of security groups.
 - **Fleet source**: goldens, as for `lxd`.
-- **Lab** (`make lab-openstack`): DevStack in one virtual machine, with Keystone, Nova, Neutron, Glance and Cinder, from the scripts that veho and openstack-spiffe have. A course makes a network, a router, a security group and a server, logs in over SSH with the key read from the console, and takes everything away; then nothing with the mark is left. Every operation runs twice. It needs 16 GiB of memory, so it does not run beside the soak or another large lab.
+- **Lab** (`make lab`): DevStack in one virtual machine, with Keystone, Nova, Neutron, Glance and Cinder, made by the modules `lxd-nodes` and `devstack` of the library. A course makes a network, a router, a security group and a server, logs in over SSH with the key read from the console, and takes everything away; then nothing with the mark is left. Every operation runs twice. It needs 16 GiB of memory, so it does not run beside the soak or another large lab.
 - **A real cloud**, once before 1.0.0, by hand and with the user's consent, as it costs money: OVHcloud's, which also proves that B-59 needs no servers of its own.
 
 Coverage is 80% or more, as everywhere.
@@ -204,7 +204,7 @@ Each is a pull request with its tests and its part of the manual.
 
 Steps 0 to 4 need no lab.
 
-## 11. To approve
+## 11. Decided with the approval
 
 1. The operations of section 4.1 are the first version; load balancers, DNS and images come later, through `object` until then.
 2. The sign-in comes from the course only, without `clouds.yaml`.
