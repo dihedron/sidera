@@ -80,12 +80,13 @@ type Symbol struct {
 	Kind, Name string
 	// Def is where it is defined; its Label is empty when no source has it.
 	Def     Place
-	End     int        // the last line of a function
-	Builtin bool       // sidera has it, without a load
-	Func    *FuncDoc   // of a function
-	Op      *Operation // of an operation
-	Value   *ValueDoc  // of what has a value: its type and its text
-	Module  *ModuleDoc // of a module or of a namespace of builtins
+	End     int          // the last line of a function
+	Builtin bool         // sidera has it, without a load
+	Func    *FuncDoc     // of a function
+	Op      *Operation   // of an operation
+	Ops     []*Operation // of an operation namespace, by name
+	Value   *ValueDoc    // of what has a value: its type and its text
+	Module  *ModuleDoc   // of a module or of a namespace of builtins
 
 	typ   docType
 	first *syntax.Ident // its first binding in the module Def.Label
@@ -323,7 +324,11 @@ func (e *Editor) space(ns string) *Symbol {
 	if e.Reg == nil || e.Reg.namespaces[ns] == nil {
 		return nil
 	}
-	return &Symbol{Kind: SymbolNamespace, Name: ns, typ: docType{space: ns}}
+	s := &Symbol{Kind: SymbolNamespace, Name: ns, typ: docType{space: ns}}
+	for _, name := range slices.Sorted(maps.Keys(e.Reg.namespaces[ns])) {
+		s.Ops = append(s.Ops, e.Reg.namespaces[ns][name])
+	}
+	return s
 }
 
 // offered describes a name of another module, through the values that it gives
