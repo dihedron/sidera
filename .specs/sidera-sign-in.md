@@ -1,6 +1,6 @@
 # Signing in to `sidera serve` with LDAP, OpenID Connect and SAML
 
-Status: for review. Backlog B-46. Completes section 4.6 of [sidera-serve.md](sidera-serve.md).
+Status: **approved** (2026-12-28). Backlog B-46. Completes section 4.6 of [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 
@@ -135,9 +135,9 @@ SAML signs XML, and nearly every library for it has had a fault that let somebod
 | 3 | OpenID Connect, back-channel logout |
 | 4 | The lab, the manual, SAML through a broker |
 
-## 10. To approve
+## 10. Decided with the approval
 
-1. SAML through a broker for now (section 6), or in sidera from the start.
+1. SAML goes through a broker for now (section 6), and not in sidera.
 2. Providers in the file and not in the pages.
 3. `allow` is required, and a new person has no role until somebody grants one.
 4. The emergency user replaces "local users can be turned off, but for one account": `local: no` exists too, for who prefers no back door.
