@@ -225,3 +225,45 @@ Steps 0 to 4 need no lab.
 | | A floating IP that a run cut short left half made is removed by hand | Its name is its description, which holds the key of the call until it is finished |
 
 The lab found two things that the fake did not show. Nova refuses even to list the server groups when one has a policy that starts with `soft`, unless the request asks for version 2.15 of its API. And it shows a deleted server as `DELETED` for a moment, or as `SOFT_DELETED` for days, which counts as gone.
+
+## 13. Power, pause and shelving
+
+Proposed on 2026-12-28, before version 0.1.0; not approved yet. It applies to `openstack.server`, to `lxd.instance` (version 0.8.0 of its plugin) and to the modules `openstack-nodes` and `lxd-nodes`.
+
+A shutdown and a cut of the power are two states to ask for, and OpenStack gets two more:
+
+| `state` | OpenStack | LXD | Data |
+| --- | --- | --- | --- |
+| `running` | `os-start`, `unpause` or `unshelve`, as the state there needs | start | |
+| `stopped` | `os-stop`: Nova asks the system to shut down, and cuts the power after `shutdown_timeout`, 60 s by default | stop with a timeout of 60 s; an error if the system is not down by then | All is written, unless Nova's timeout ended |
+| `off` | a hard reboot, then `os-stop` | stop with `force` | What was only in memory is lost, as intended |
+| `paused` | `pause`: the server stays in the memory of its host, and does not run | not offered | Kept, while the host is up |
+| `shelved` | `shelve`: a shutdown and an image of the root disk, and the server leaves its host | not offered | The disks are kept, the memory and any ephemeral or swap disk are not |
+
+Rules:
+
+1. A second run changes nothing. `stopped` and `off` are both satisfied by a server that is down, `paused` by `PAUSED`, and `shelved` by `SHELVED` and `SHELVED_OFFLOADED`.
+2. The way out of `paused` and `shelved` is `running`. `stopped`, `off` and `shelved` on a paused server resume it first: Nova refuses to stop it, and shelving it as it is would skip the shutdown. `stopped` and `off` on a shelved server unshelve it first.
+3. `paused` on a server that is down or shelved is `precondition`: to start a server only to pause it is not what anybody means.
+4. The diff names each step. A server in any other state, such as `SUSPENDED` or `RESCUE`, is `precondition` as today.
+5. `absent` works from every state, and cuts the power as today.
+
+Nova has no call for users that cuts the power and leaves the server down: `os-stop` takes no option. Measured on DevStack with a small image:
+
+| Step | Seconds |
+| --- | --- |
+| Hard reboot, until the next call is accepted; the power is cut at its start | 2.7 |
+| `os-stop` after it: the system is booting, and does not hear the request to shut down | 34, and up to `shutdown_timeout` |
+| Pause; shelve with a 21 MB image; unshelve | 0.5; 4; 15 |
+
+So after `off` the services of an OpenStack server may run again for up to a minute before it is down. In a cluster, the member may join again in that time. The manual says so. The server keeps its addresses, its image and its volumes through shelving.
+
+In the library:
+
+- `power.star` of `openstack-nodes` takes `running`, `stopped`, `off`, `restarted`, `paused` and `shelved`, and that of `lxd-nodes` the first four. `restarted` is a shutdown and a start.
+- `down.star` of `lxd-nodes` shuts a machine down before it deletes it, when its disks stay, as `openstack-nodes` does.
+- The manual of `lxd-nodes` says that a stop cuts the power, while the plugin asks LXD for a shutdown. A test on a real machine, with a file written just before, settles which is true, and the manual follows.
+
+Threats: none new. The mark is checked before every action, as for `stopped`. Shelving stores the root disk as an image of the project, which whoever reads the images of the project can read; the manual says so.
+
+Tests: each pair of states against the fakes, twice; the fake of Nova refuses what Nova refuses (`os-stop` on a paused server or during a reboot, `os-start` on a shelved one). On the lab: a file written just before survives `stopped` and `shelved`, and one written without a sync does not have to survive `off`; the host key and the address are the same after `shelved`.
