@@ -291,6 +291,7 @@ func TestHover(t *testing.T) {
 	}{
 		{"deploy(", 1, []string{"def deploy(h, site, port = PORT, key = None)", "Puts a site on a host.", `\<script\>`, `\[here\](command:x)`, "**h** (host): where to put it.", "**Returns** bool: whether", "**Fails** When there is no such site.", "**Example**", "**Operations** ensures on hosts (file.content)"}},
 		{"query", 1, []string{"cmd.query", "reads on hosts", "**script**", "**Output**"}},
+		{"@op//cmd", 1, []string{"cmd", "**Operations**", "- **query** (only reads on hosts; ", ": Runs a shell script that only looks.", "- **sh** (acts on hosts): Runs a shell script."}},
 		{"PORT", 1, []string{"PORT = 443", "The port of https."}},
 		{"publish(", 1, []string{"Tells the world."}},
 		{"//lib/site", 1, []string{"Serves sites."}},

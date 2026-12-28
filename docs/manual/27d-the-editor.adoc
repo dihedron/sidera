@@ -7,7 +7,7 @@
 | Feature | What it shows
 
 | Hover
-| What a function, an operation, a parameter or a constant is: its arguments, its result, when it fails, and which operations it may run on what
+| What a function, an operation, a parameter or a constant is: its arguments, its result, when it fails, and which operations it may run on what; and the operations of a namespace, such as `cmd`, with what each is for
 
 | Completion
 | The operations of a namespace, the arguments of a call that are not there yet, the values that an argument allows, the names in scope, the modules that `load` may name and the names that they offer
