@@ -1,0 +1,100 @@
+"""The checks of the soak (.specs/sidera-serve-soak.md, section 5), without the
+lab: they take what was read, and return the breaks that they find."""
+
+import re
+
+
+def ledger(lines, steps, again, parts, whole):
+    """The lines "STEP WORKER TIME" that a run wrote on one target.
+
+    again: the steps that a person had done again, and may be there twice.
+    parts: how many times the run was started. whole: it succeeded.
+    """
+    out, seen, writers, last = [], [], [], -1
+    for line in lines:
+        m = re.fullmatch(r"(\d+) (\S+) (\d+)", line)
+        if not m:
+            out.append(f"a line that no step wrote: {line!r}")
+            continue
+        step, worker = int(m[1]), m[2]
+        if not writers or writers[-1] != worker:
+            writers.append(worker)
+        if step in seen:
+            if step not in again or seen.count(step) > again.count(step):
+                out.append(f"step {step} done twice")
+        elif step < last:
+            out.append(f"step {step} after step {last}")
+        elif step > last + 1:
+            out.append(f"steps {last + 1} to {step - 1} lost")
+        seen.append(step)
+        last = max(last, step)
+    if whole and last != steps - 1:
+        out.append(f"succeeded, and its last step is {last} of {steps - 1}")
+    if len(writers) > max(parts, 1):
+        out.append(f"{len(writers)} turns of workers in {parts} parts: two had it at once")
+    return out
+
+
+def ensured(names, steps, whole):
+    """The files that a run of "state" made on one target."""
+    missing = sorted(set(range(steps)) - {int(n) for n in names})
+    return [f"succeeded without steps {missing}"] if whole and missing else []
+
+
+def events(rows):
+    """Rows (part, seq, time) of one run: each part begins after the last one ended."""
+    out, spans = [], {}
+    for part, _, at in rows:
+        low, high = spans.get(part, (at, at))
+        spans[part] = (min(low, at), max(high, at))
+    order = sorted(spans)
+    for a, b in zip(order, order[1:]):
+        if spans[a][1] > spans[b][0]:
+            out.append(f"part {a} goes on until {spans[a][1]}, after part {b} began at {spans[b][0]}")
+    return out
+
+
+def audit(entries, runs, accepted, unsure, denied, unsure_denied):
+    """entries: how many (result) of requests for runs the audit log has.
+    runs: the IDs in the database. accepted: those that the driver was given.
+    unsure: requests without an answer, which may have been taken or not."""
+    out = []
+    lost = sorted(set(accepted) - set(runs))
+    if lost:
+        out.append(f"accepted runs that are gone: {lost}")
+    if entries.get("ok", 0) != len(runs):
+        out.append(f"{len(runs)} runs, and {entries.get('ok', 0)} entries of the audit log")
+    if not len(accepted) <= len(runs) <= len(accepted) + unsure:
+        out.append(f"{len(runs)} runs, of {len(accepted)} accepted and {unsure} without an answer")
+    if not denied <= entries.get("denied", 0) <= denied + unsure_denied:
+        out.append(f"{denied} refused requests, and {entries.get('denied', 0)} entries")
+    return out
+
+
+def stuck(runs, now, limit=600):
+    """runs: (id, state, time of the last progress) of those that go on."""
+    return [f"run {i} is {s} without progress for {int(now - at)} s" for i, s, at in runs if now - at > limit]
+
+
+def answers(failures, windows, slack=120):
+    """failures: (time, what) of requests that failed. windows: (start, end) of
+    the faults that may cause them; an end of None is a fault that goes on."""
+    return [f"{what} at {at:.0f}" for at, what in failures
+            if not any(a <= at and (b is None or at <= b + slack) for a, b in windows)]
+
+
+def secrets(text, values):
+    """The names of the values that are in a text."""
+    return [f"the value of {name} is in the text" for name, value in values.items() if value and value in text]
+
+
+def leak(samples, warm=3600, limit=0.2, floor=0):
+    """samples: (time, value) of one process. The mean of the last quarter is
+    compared with that of the quarter after the warm-up."""
+    if not samples or samples[-1][0] - samples[0][0] < 2 * warm:
+        return []
+    start = samples[0][0] + warm
+    rest = [v for t, v in samples if t >= start]
+    n = max(len(rest) // 4, 1)
+    a, b = sum(rest[:n]) / n, sum(rest[-n:]) / n
+    return [f"grew from {a:.0f} to {b:.0f}"] if b > a * (1 + limit) and b - a > floor else []

@@ -1,0 +1,39 @@
+"""The courses of the soak of the server (.specs/sidera-serve-soak.md, 3)."""
+
+load("@op//cmd", "cmd")
+
+REQUIRES = requires(sidera = "[0.18.0,)")
+TOOLS = tools(optional = ["sleep"])
+REVISION = 0
+
+PARAMS = params(
+    name = param.string(doc = "the name of the run, and of its files on the targets"),
+    first = param.int(default = 0, doc = "the first of the two targets that follow each other"),
+    steps = param.int(default = 30),
+    pace = param.int(default = 1, doc = "seconds of a step"),
+)
+
+def pair(ctx):
+    hosts = sorted(ctx.fleet.all(), key = lambda h: h.name)
+    n = ctx.params.first
+    return hostset([hosts[n % len(hosts)], hosts[(n + 1) % len(hosts)]])
+
+def ledger(ctx):
+    """Appends the number of each step to a file: the proof of what was done, and by whom."""
+    p = ctx.params
+    parallel(pair(ctx), lambda h: [append(h, p, i) for i in range(p.steps)])
+
+def append(h, p, i):
+    cmd.sh(h, src = "append.sh", args = [p.name, str(i), str(p.pace)])
+
+def state(ctx):
+    """Ensures a file for each step, so that no person is needed after a crash."""
+    p = ctx.params
+    parallel(pair(ctx), lambda h: [ensure(h, p, i) for i in range(p.steps)])
+
+def ensure(h, p, i):
+    cmd.ensure(h, src = "ensure.sh", args = [p.name, str(i), str(p.pace)])
+
+def broken(ctx):
+    """Fails, as it must."""
+    cmd.sh(list(pair(ctx))[0], script = "echo this course fails on purpose >&2; exit 7")

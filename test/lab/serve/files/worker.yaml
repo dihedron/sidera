@@ -1,0 +1,6 @@
+state:
+  url: postgres://sidera@10.242.0.11,10.242.0.12,10.242.0.13/sidera?sslmode=verify-full&sslrootcert=/etc/sidera/pg-ca.crt&target_session_attrs=read-write&connect_timeout=5
+  password: file:/etc/sidera/worker/password
+  key: file:/etc/sidera/worker/state.key
+  web_user: sidera_web
+runs: 4

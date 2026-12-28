@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "name": "lxd",
+      "version": "0.7.0",
+      "sha256": {
+        "linux_amd64": "a0257fa2d3b5f6efeea63b2d1cf8d331ce692c4b2fd0a276c1d7e78005026729"
+      }
+    }
+  ],
+  "modules": [
+    {
+      "repo": "github.com/dihedron/sidera-module-library",
+      "ref": "v0.12.0",
+      "commit": "932939824435fbd35a4c4af513d9dc1f92d9f903",
+      "sha256": "0374a0879b4f4be681eec55ed2e0bbd2ca51453160ad4a0bb0747d442cc68f04"
+    }
+  ]
+}

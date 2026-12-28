@@ -1,0 +1,68 @@
+"""Each check passes what is right, and catches a failure that is planted."""
+
+import unittest
+
+import checks
+
+A, B = "10.242.0.31", "10.242.0.32"
+
+
+def lines(*steps):
+    return [f"{s} {w} {i}" for i, (s, w) in enumerate(steps)]
+
+
+class Checks(unittest.TestCase):
+    def bad(self, found, text):
+        self.assertTrue(any(text in f for f in found), found)
+
+    def test_ledger(self):
+        good = lines((0, A), (1, A), (2, B))
+        self.assertEqual(checks.ledger(good, 3, [], 2, True), [])
+        self.bad(checks.ledger(good, 4, [], 2, True), "last step is 2 of 3")
+        self.assertEqual(checks.ledger(good, 4, [], 2, False), [])
+        self.bad(checks.ledger(good, 3, [], 1, True), "two had it at once")
+        self.bad(checks.ledger(lines((0, A), (1, A), (1, B), (2, B)), 3, [], 2, True), "step 1 done twice")
+        self.assertEqual(checks.ledger(lines((0, A), (1, A), (1, B), (2, B)), 3, [1], 2, True), [])
+        self.bad(checks.ledger(lines((0, A), (1, A), (1, B), (1, B)), 3, [1], 2, False), "step 1 done twice")
+        self.bad(checks.ledger(lines((0, A), (2, A)), 3, [], 1, True), "steps 1 to 1 lost")
+        self.bad(checks.ledger(lines((0, A), (1, B), (2, A)), 3, [], 2, True), "two had it at once")
+        self.bad(checks.ledger(["x"], 3, [], 2, False), "no step wrote")
+
+    def test_ensured(self):
+        self.assertEqual(checks.ensured(["0", "1"], 2, True), [])
+        self.bad(checks.ensured(["0"], 2, True), "[1]")
+
+    def test_events(self):
+        self.assertEqual(checks.events([(1, 1, 10), (1, 2, 20), (2, 1, 21)]), [])
+        self.bad(checks.events([(1, 1, 10), (1, 2, 25), (2, 1, 21)]), "part 1 goes on")
+
+    def test_audit(self):
+        self.assertEqual(checks.audit({"ok": 3, "denied": 1}, [1, 2, 3], [1, 2], 1, 1, 0), [])
+        self.bad(checks.audit({"ok": 2}, [1, 2], [1, 3], 1, 0, 0), "gone: [3]")
+        self.bad(checks.audit({"ok": 1}, [1, 2], [1, 2], 0, 0, 0), "1 entries of the audit log")
+        self.bad(checks.audit({"ok": 3}, [1, 2, 3], [1], 1, 0, 0), "1 without an answer")
+        self.bad(checks.audit({"ok": 1}, [1], [1], 0, 1, 0), "1 refused")
+
+    def test_stuck(self):
+        self.assertEqual(checks.stuck([(1, "queued", 500)], 1000), [])
+        self.bad(checks.stuck([(1, "queued", 300)], 1000), "run 1 is queued")
+
+    def test_answers(self):
+        self.assertEqual(checks.answers([(100, "500")], [(50, 60)]), [])
+        self.assertEqual(checks.answers([(100, "500")], [(50, None)]), [])
+        self.bad(checks.answers([(100, "500")], [(110, 120)]), "500")
+        self.bad(checks.answers([(200, "500")], [(50, 60)]), "500")
+
+    def test_secrets(self):
+        self.assertEqual(checks.secrets("nothing", {"key": "hunter2", "none": ""}), [])
+        self.bad(checks.secrets("a hunter2 b", {"key": "hunter2"}), "value of key")
+
+    def test_leak(self):
+        flat = [(t, 100) for t in range(0, 14400, 60)]
+        self.assertEqual(checks.leak(flat), [])
+        self.assertEqual(checks.leak([(t, t) for t in range(0, 3000, 60)]), [])
+        self.bad(checks.leak([(t, 100 + t / 60) for t in range(0, 14400, 60)]), "grew")
+
+
+if __name__ == "__main__":
+    unittest.main()
