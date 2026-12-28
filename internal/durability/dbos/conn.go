@@ -20,8 +20,21 @@ import (
 // errURL never quotes the URL: it may hold a password.
 var errURL = errors.New("state.url: want postgres://USER@HOST/DATABASE?sslmode=verify-full, or a Unix socket: postgres:///DATABASE?host=/DIRECTORY")
 
+// keepalives have the server find out within a minute that a controller's
+// machine is gone or cut off; by itself it takes two hours. Until then the
+// controller's locks stay, and nobody can take over its runs. It is not less
+// than a minute because a controller that is cut off needs up to 46 seconds to
+// notice and to stop its run, and two must not have the run at once.
+var keepalives = map[string]string{
+	"tcp_keepalives_idle":     "30",
+	"tcp_keepalives_interval": "10",
+	"tcp_keepalives_count":    "3",
+	"tcp_user_timeout":        "60000", // milliseconds; for when an answer of the server is under way
+}
+
 // PoolConfig reads state.url. The password comes from state.password only,
-// and a connection over the network is verified in full.
+// and a connection over the network is verified in full. The settings of
+// keepalives apply unless the URL has its own.
 func PoolConfig(raw, password string) (*pgxpool.Config, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" {
@@ -50,6 +63,11 @@ func PoolConfig(raw, password string) (*pgxpool.Config, error) {
 	}
 	if password != "" {
 		cc.Password = password
+	}
+	for name, value := range keepalives {
+		if _, has := cc.RuntimeParams[name]; !has {
+			cc.RuntimeParams[name] = value
+		}
 	}
 	return cfg, nil
 }
