@@ -1,0 +1,89 @@
+# sidera: the soak of the server
+
+Status: **approved** (2026-12-28). It completes step 3 of `sidera-serve.md`: production mode has been tried with one PostgreSQL and one killed worker, and not with a replicated database, a load balancer or random failures over hours.
+
+## 1. Purpose
+
+Eight hours of runs while parts of the installation are killed, cut off and restarted at random. It looks for:
+
+- a step that is done twice, or lost, when a worker or the leader of the database goes;
+- a run that stays queued or running for ever;
+- audit entries that are lost, or a person who is signed out or refused without a reason;
+- leaks in the processes of the two roles.
+
+## 2. The installation
+
+Everything is in an LXD project of its own, `sidera-serve-lab`, on a network of its own. It needs about 9 GiB of memory; the host has 17 GiB free with the other labs up.
+
+| Machines | What | Memory |
+| --- | --- | --- |
+| `pg1` to `pg3`, virtual machines | PostgreSQL with Patroni and etcd, from `patroni-lxd` 0.12.0; replication is synchronous | 1.5 GiB each |
+| `lb`, container | HAProxy: ends TLS for the pages, adds `X-Forwarded-For`, checks `/healthz` | 128 MiB |
+| `web1`, `web2`, containers | the package of the release, `--role web`, `proxy: true` | 256 MiB each |
+| `wk1` to `wk3`, containers | the package of the release, `--role worker`, `runs: 4` | 768 MiB each |
+| `git`, container | the repository of the project, over SSH | 128 MiB |
+| `t1` to `t6`, containers | the targets, Debian and Alpine | 128 MiB each |
+
+The two roles name the three hosts of PostgreSQL in `state.url`, with `target_session_attrs=read-write` and `sslmode=verify-full`.
+
+## 3. The load
+
+A driver on the host uses the pages through `lb`, as people do: it has six users, signs in, asks for runs, follows some of them live, cancels some, and resumes those that wait for a person. Two to eight runs are under way at any time. The voyages:
+
+- **ledger**: 30 steps on two targets. Each step appends its number to a file with the name of the run, with an operation that *acts*. The file is the proof of what was done.
+- **state**: 30 steps that *ensure* a state, so that a run goes on without a person after a crash.
+- **long**: steps of 20 seconds, so that a fault meets an operation in flight.
+- **broken**: a course that fails on purpose, and must be reported as failed.
+
+Every half hour the driver pushes a commit, has it approved, and goes on with it.
+
+## 4. The faults
+
+One every 2 to 6 minutes, at random from a seed that is logged. In half of the cases the next one does not wait for the recovery from the one before.
+
+| Fault | What must happen |
+| --- | --- |
+| A worker killed (`SIGKILL`), or its container | another worker takes its runs within a minute |
+| A worker stopped in order | its runs are interrupted and go on elsewhere |
+| A worker cut off from the database for 10 s to 3 min, while it still reaches the targets | it stops its runs by itself; no step of theirs that is recorded is done again |
+| The leader of PostgreSQL killed, or stopped through `patroni/stop.star` | the pages answer again within 2 minutes, and runs go on |
+| A standby, or a member of etcd, killed | nothing that a person would see |
+| A web process killed, or both | sessions survive; the live view connects again |
+| `lb` restarted; its certificate renewed | the same |
+| A target restarted | its run fails and names the host, or goes on |
+| 300 ms of latency and 5% loss at the database, for 2 minutes | slower, and nothing else |
+| `rsyslog` stopped on a web machine | the pages answer as before |
+
+## 5. What is checked
+
+After every fault, and all of it again at the end:
+
+1. **No step twice.** In the ledger, a step has one line. The only exception is a step in flight when its run was cut short, which a person had done again on purpose, and the page of the run named it.
+2. **No step lost.** A run that succeeded has every line, in order.
+3. **Every run ends**, or waits for a person and says why. No run is queued or running for more than 10 minutes without progress. A run whose workers were lost five times stops, as documented, and counts as a wait.
+4. **One worker at a time** for a run: the parts of its events do not overlap.
+5. **The audit log is whole**: it has every request that the driver saw accepted, and every one that was refused.
+6. **The driver gets no 500** outside the 2 minutes after a fault of the database or of the web processes.
+7. **No secret** in a log, an event or syslog: the values of the lab are searched for in all of them.
+8. **No leak**: after the first hour, the memory, the file descriptors and the connections to the database of each process grow by less than 20%.
+
+A break of 1, 2, 4, 5 or 7 stops the run at once, and leaves everything standing. The others are counted and reported.
+
+## 6. Schedule
+
+- **By day:** the lab and the driver, with tests for the checks of section 5, each of which must catch a fault that is planted. Then a rehearsal of 30 minutes with every kind of fault once.
+- **At 22:00:** the run, 8 hours, under `systemd-run --user`, so that it outlives the session. It starts only if the rehearsal passed, and 10 GiB of memory and 30 GiB of disk are free.
+- **Every hour:** one line with the runs, the faults, the breaks, the memory and the disk.
+- **In the morning:** the report. The lab is removed if nothing broke.
+
+A failure of the product is written up with its seed and fixed in a pull request with a test. The run starts again on the fixed code if at least 3 hours are left before 07:00.
+
+## 7. Threats
+
+- The faults act by name, and only in the project `sidera-serve-lab`; the driver refuses to start if its project is another. Traffic is cut inside the containers, never on the host.
+- All keys, passwords and certificates are made for the lab, kept in a directory that Git ignores, and removed with it.
+- The pages listen on the network of the lab only.
+
+## 8. What it does not cover
+
+Sign-in through LDAP, OpenID Connect or SAML (B-46), an upgrade from one release to the next under load, more than three workers, and the BSDs.
