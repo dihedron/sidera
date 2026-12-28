@@ -95,7 +95,7 @@ def stop_leader(lx, hosts, s):
 
 1. The format, its parser, `module show` with functions, and `--strict`: done, for 0.17.0.
 2. The documentation: std operations, builtins and `@std` in sidera (done, for 0.17.0); the modules of the library, one pull request for a group of modules.
-3. `sidera lsp`: diagnostics, hover, completion, signature help, definitions, references, symbols and semantic tokens: done, after 0.18.0.
+3. `sidera lsp`: diagnostics, hover, completion, signature help, definitions, references, symbols and semantic tokens: done, in 0.19.0.
 4. The VS Code extension.
 
 The comments of sidera's own Go code do not wait for this: every function that is not trivial gets one, private ones too, and `AGENTS.md` of both repositories gets the rule.
