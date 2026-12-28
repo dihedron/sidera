@@ -60,6 +60,14 @@ func describe(s *lang.Symbol, runs, source string) string {
 		if d.Example != "" {
 			add("**Example**\n\n" + code(d.Example))
 		}
+	case s.Ops != nil: // a namespace has no text of its own: its operations tell what it is for
+		add(code(s.Name))
+		var ops []lang.Field
+		for _, o := range s.Ops {
+			d, _ := lang.ReadOperationDoc(o.Name(), o.Desc.GetDoc())
+			ops = append(ops, lang.Field{Name: o.Desc.GetName(), Type: lang.Summary([]lang.Use{o.Use()}, false), Doc: d.Summary})
+		}
+		add(fields("Operations", ops))
 	case s.Func != nil:
 		f := s.Func
 		add(code("def " + f.Signature))
