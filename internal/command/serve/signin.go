@@ -81,8 +81,9 @@ func (c *signIn) settings(set *settings, dir string, read func(name, ref string)
 		if len(p.Allow) == 0 || slices.ContainsFunc(p.Allow, func(g string) bool { return strings.TrimSpace(g) == "" }) {
 			return fmt.Errorf("%s: allow: want the groups whose members may use sidera: a directory has everybody in it", at)
 		}
+		// both are missing, or both are there: a provider is of one kind
 		if (p.LDAP == nil) == (p.OIDC == nil) {
-			return fmt.Errorf("%s: want ldap or oidc", at)
+			return fmt.Errorf("%s: want either ldap or oidc, and not both", at)
 		}
 		title := cmp.Or(p.Title, p.Name)
 		// what a provider of either kind reads from elsewhere

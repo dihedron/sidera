@@ -69,7 +69,10 @@ func TestSignInSettings(t *testing.T) {
 		t.Errorf("the same provider twice: %v", err)
 	}
 	i := strings.Index(signInYAML, "      oidc:")
-	if _, err := with("web", signInYAML[i:strings.LastIndex(signInYAML, "      allow")], ""); err == nil || !strings.Contains(err.Error(), "want ldap or oidc") {
-		t.Errorf("a provider of no kind: %v", err)
+	oidc, allow := signInYAML[i:strings.LastIndex(signInYAML, "      allow")], "      allow: [sidera-users]\n"
+	for what, change := range map[string][2]string{"no kind": {oidc, ""}, "both kinds": {allow, oidc + allow}} {
+		if _, err := with("web", change[0], change[1]); err == nil || !strings.Contains(err.Error(), "want either ldap or oidc") {
+			t.Errorf("a provider of %s: %v", what, err)
+		}
 	}
 }
