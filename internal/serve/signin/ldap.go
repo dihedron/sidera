@@ -97,6 +97,9 @@ func filter(f, username string) string {
 // connect gives a connection that is bound as the service account, and ends
 // with ctx.
 func (d *directory) connect(ctx context.Context) (*ldap.Conn, func(), error) {
+	if err := ctx.Err(); err != nil { // AfterFunc below may come too late for it
+		return nil, nil, err
+	}
 	c, err := ldap.DialURL(d.URL, ldap.DialWithTLSConfig(d.tls), ldap.DialWithDialer(&net.Dialer{Timeout: ldapTimeout}))
 	if err != nil {
 		return nil, nil, fmt.Errorf("ldap %s: %w", d.LDAP.Name, err)
