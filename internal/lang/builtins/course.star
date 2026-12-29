@@ -470,9 +470,12 @@ def wait_for(host, condition = "ssh", timeout = "5m", port = 0, path = "", regex
 
     Args:
       host (host): the host.
-      condition (enum{ssh,port,path,regex}): what to wait for. ssh: it can be
-        logged in to, and runs a script. port: something on it listens on port.
-        path: path exists. regex: the file path has a match for regex.
+      condition (enum{ssh,login,port,path,regex}): what to wait for. ssh: it can be
+        logged in to, and runs a script; a connection that is open will do. login:
+        a new connection can log in, beside the one that is open; use it after a
+        change of the firewall or of sshd, which an open one survives. port:
+        something on it listens on port. path: path exists. regex: the file path
+        has a match for regex.
       timeout (duration): how long to wait at most.
       port (int): for the condition port.
       path (path): for the conditions path and regex.

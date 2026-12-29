@@ -393,7 +393,7 @@ func builtinRetry(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tuple
 
 // Condition is what wait_for waits for on a host, beyond an SSH login.
 type Condition struct {
-	Kind  string // ssh, port, path or regex
+	Kind  string // ssh, login, port, path or regex
 	Port  int
 	Path  string
 	Regex *regexp.Regexp // in the last 1 MiB of the file Path
@@ -402,10 +402,10 @@ type Condition struct {
 // condition checks the arguments of wait_for.
 func condition(kind string, port int, path, regex string) (Condition, error) {
 	c := Condition{Kind: kind, Port: port, Path: path}
-	wants := map[string][3]bool{"ssh": {}, "port": {true}, "path": {false, true}, "regex": {false, true, true}}
+	wants := map[string][3]bool{"ssh": {}, "login": {}, "port": {true}, "path": {false, true}, "regex": {false, true, true}}
 	want, ok := wants[kind]
 	if !ok {
-		return c, fmt.Errorf("unknown condition %q (ssh, port, path, regex)", kind)
+		return c, fmt.Errorf("unknown condition %q (ssh, login, port, path, regex)", kind)
 	}
 	if want != [3]bool{port != 0, path != "", regex != ""} {
 		return c, fmt.Errorf("condition %q: want port = for port, path = for path, path = and regex = for regex, and nothing else", kind)

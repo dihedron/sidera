@@ -81,7 +81,7 @@ Anything failing (1) or (3) is a first-party plugin with its own release cycle. 
 | `meta` | `fail`, early `return`, `serial()` | Its actions (end play, flush handlers, clear host errors) are control flow |
 | `pause` | `serial(..., pause=)`; interactive pause dropped | Unattended runs; prompts break determinism |
 | `async_status` | `spawn` / `join` | Concurrency is on the controller |
-| `wait_for_connection` | `wait_for(h, condition="ssh")` | Engine knows the connection state |
+| `wait_for_connection` | `wait_for(h, condition="ssh" \| "login")`: `login` makes a new connection beside the open one | Engine knows the connection state |
 | `template` | `template.render()` + `file.content` | Rendering is a pure function |
 | `assemble` | `"".join(...)` + `file.content` | String concatenation |
 

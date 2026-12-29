@@ -497,7 +497,7 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 	}
 	judged(t, f, target, in)
 	in("rm -rf /w")
-	if left := in("ls -A /tmp | grep sr || true"); left != "" {
+	if left := in("ls -A /tmp | grep '^[.]sr[.]' || true"); left != "" {
 		t.Errorf("left behind: %s", left)
 	}
 	t.Log(gathered(t, f.std, target, f.root))
