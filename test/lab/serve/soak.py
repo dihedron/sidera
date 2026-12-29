@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The soak of "sidera serve" (.specs/sidera-serve-soak.md): people who ask for
-runs through the pages, faults at random, and the checks of section 5.
+runs through the pages, programs that do over the API, faults at random, and the
+checks of section 5.
 
 It acts on the machines of the LXD project sidera-serve-lab only, by name. What
 it sees goes to .soak/RUN/: log, faults.jsonl, status.json (each minute) and
@@ -34,7 +35,7 @@ PGS = {"pg1": "10.242.0.11", "pg2": "10.242.0.12", "pg3": "10.242.0.13"}
 WEBS = ["web1", "web2"]
 WORKERS = ["wk1", "wk2", "wk3"]
 TARGETS = {f"t{i}": f"10.242.0.{50 + i}" for i in range(1, 17)}
-HARD = {"ledger", "ensured", "events", "audit", "secrets"}
+HARD = {"ledger", "ensured", "events", "audit", "secrets", "once"}
 STEPS = {"ledger": (30, 1), "state": (30, 1), "long": (6, 20), "broken": (1, 1)}
 OVER = ("succeeded", "failed", "aborted", "refused")
 
@@ -123,6 +124,53 @@ class Person:
         return True
 
 
+class Program:
+    """A program that calls the API with a token."""
+
+    def __init__(self, soak, name, token):
+        self.soak, self.name, self.token = soak, name, token
+        self.context = ssl.create_default_context(cafile=f"{HERE}/.state/pki/ca.crt")
+
+    def open(self, path, body=None, timeout=20, **headers):
+        """The answer as it comes; as urllib raises it if there is none."""
+        headers = {k.replace("_", "-"): v for k, v in headers.items()} | {"Authorization": f"Bearer {self.token}"}
+        data = json.dumps(body).encode() if body is not None else None
+        if data:
+            headers["Content-Type"] = "application/json"
+        return urllib.request.urlopen(urllib.request.Request(BASE + "/api/v1" + path, data=data, headers=headers), timeout=timeout, context=self.context)
+
+    def ask(self, path, body=None, **more):
+        """The status and what the answer holds. A status of 0 is no answer."""
+        try:
+            with self.open(path, body, **more) as a:
+                return a.status, json.load(a)
+        except urllib.error.HTTPError as e:
+            status, text = e.code, e.reason
+            with contextlib.suppress(Exception):
+                text = e.read().decode(errors="replace")
+        except Exception as e:  # whatever cuts it
+            status, text = 0, repr(e)
+        if status == 0 or status >= 500:
+            self.soak.failure(f"API {path}: {status} {text[:80]!r}")
+        return status, text
+
+    def start(self, voyage, mode, params, key):
+        """Asks for a run until there is an answer, as a program should: with
+        the same key. The number of the run, or None if the soak ends first."""
+        body = {"mode": mode, "params": params}
+        for _ in range(200):
+            status, out = self.ask(f"/voyages/{voyage}/runs", body, Idempotency_Key=key)
+            if status in (200, 201):
+                return out["id"]
+            if status not in (0, 429) and status < 500:
+                self.soak.broken("request", f"the API did not accept a run: {status} {out[-200:]}")
+                return None
+            if self.soak.halt.wait(3):
+                return None
+        self.soak.broken("request", f"the API gave no answer to {key} in 200 tries")
+        return None
+
+
 # The process of a unit: its number, then what checks.FLOORS names, in its order.
 MEASURE = (
     'p=$(systemctl show -p MainPID --value %s); echo "$p $(awk "/VmRSS/{print \\$2}" /proc/$p/status) $(ls /proc/$p/fd | wc -l)'
@@ -148,6 +196,8 @@ class Soak:
         self.samples = {}
         self.ledgers = self.clashes = 0
         self.follows = {"ended": 0, "again": 0}
+        self.asked = {}  # name of a run that a program asked for -> the numbers that it was given
+        self.asking = []  # the threads that ask over the API
         self.values = {}
         self.log_file = open(f"{self.dir}/log", "a", buffering=1)
 
@@ -204,6 +254,8 @@ class Soak:
                 entry = "ledger" if name == "long" else name
                 self.must(admin.ask("/voyages", {"name": name, "project": "1", "file": "main.star", "entry": entry, "fleet": "1", "limit": "",
                                                  "params": f"steps={steps}\npace={pace}"}))
+            with open(os.open(f"{HERE}/.state/programs.json", os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as f:
+                json.dump({n: self.program(admin, n, on) for n in ("build", "portal")}, f)
             # last: a setup that stopped half way needs a new lab, not a second try on it
             with open(os.open(state, os.O_CREAT | os.O_WRONLY, 0o600), "w") as f:
                 json.dump(people, f)
@@ -211,6 +263,7 @@ class Soak:
         self.admin, self.viewer = Person(self, "admin", people["admin"]), Person(self, "viewer", people["viewer"])
         for p in [*self.people, self.admin, self.viewer]:
             p.sign_in()
+        self.programs = [Program(self, n, t) for n, t in json.load(open(f"{HERE}/.state/programs.json")).items()]
         self.approve(self.admin)
         self.voyages = {v["name"]: v["id"] for v in query("SELECT id, name FROM voyages")}
         # what a run before this one left is not counted
@@ -220,9 +273,19 @@ class Soak:
         }
         read = lambda f: open(f"{HERE}/{f}").read().strip()
         self.values = {f"the password of {n}": p for n, p in people.items()}
+        self.values |= {f"the token of {p.name}": p.token for p in self.programs}
         self.values |= {"the first password": first, "the password of the database": read("secrets/sidera.password"),
                         "the password of the web role": read("secrets/sidera_web.password"), "the key of the state": read(".state/pki/state.key"),
                         "the SSH key": read(".state/pki/ssh").split("\n")[2]}
+
+    def program(self, admin, name, on):
+        """Adds a program that may run everything, and gives its token."""
+        self.must(admin.ask("/programs", {"name": name}))
+        number = query(f"SELECT id FROM users WHERE name = '{name}'")[0]["id"]
+        self.must(admin.ask("/grants/add", {"who": f"user {number}", "role": "operator", "on": on}))
+        answer = admin.ask(f"/programs/{number}/tokens", {"name": "soak", "days": 30, "networks": ""})
+        self.must(answer)
+        return re.search(r"sidera_\w+", answer[2])[0]
 
     def must(self, answer):
         status, url, body = answer
@@ -273,6 +336,13 @@ class Soak:
         if first is None:
             return
         mode = "simulate" if self.dice.random() < 0.1 else "apply"
+        if self.dice.random() < 0.4:
+            program, twice, how = self.dice.choice(self.programs), self.dice.random() < 0.3, self.dice.choice([None, "wait", "stream"])
+            self.taken[first] = time.time() + 600  # until it has an answer
+            t = threading.Thread(target=self.guard, args=(lambda: self.over_api(program, voyage, mode, name, first, twice, how),), daemon=True)
+            self.asking.append(t)
+            t.start()
+            return
         status, url, body = who.ask(f"/voyages/{self.voyages[voyage]}/runs", {"mode": mode, "p.name": name, "p.first": first})
         m = re.fullmatch(re.escape(BASE) + r"/runs/(\d+)", url)
         if m:  # accepted, also if the page after the redirect did not come
@@ -287,6 +357,71 @@ class Soak:
             self.taken[first] = time.time()
         else:
             self.broken("request", f"a run was not accepted: {status} {re.sub('<[^>]+>', ' ', body)[-200:]}")
+
+    def over_api(self, program, voyage, mode, name, first, twice, how):
+        """A program asks for a run, now and then twice at once with one key, as
+        after an answer that it did not wait for, and may follow it."""
+        given = []
+        ask = lambda: given.append(program.start(self.voyages[voyage], mode, {"name": name, "first": first}, name))
+        both = [threading.Thread(target=ask) for _ in range(2 if twice else 1)]
+        for t in both:
+            t.start()
+        for t in both:
+            t.join()
+        self.taken[first] = time.time()
+        given = [g for g in given if g is not None]
+        if not given:
+            self.unsure += 1
+            return
+        with self.lock:
+            self.asked[name] = given
+            self.accepted.append(given[0])
+        if how:
+            # not in the threads that the end waits for: a run may take long
+            threading.Thread(target=self.guard, args=(lambda: self.follow_api(program, given[0], how),), daemon=True).start()
+
+    def follow_api(self, program, run, how):
+        """Waits for the end of a run, or reads its events as they come. Both go
+        on after a break, and in the end nothing may be missing."""
+        seen, deadline = [], time.time() + 1800
+        while time.time() < deadline and not self.halt.is_set():
+            if how == "wait":
+                status, out = program.ask(f"/runs/{run}?wait=50", timeout=70)
+                if status == 200 and out["state"] in OVER:
+                    self.follows["ended"] += 1
+                    return
+                if status == 404:
+                    self.broken("once", f"run {run} is gone")
+                    return
+            else:
+                with contextlib.suppress(Exception):  # whatever cuts it, a program connects again
+                    with program.open(f"/runs/{run}/events", timeout=60, Accept="text/event-stream", **({"Last_Event_ID": seen[-1]} if seen else {})) as a:
+                        end, new = False, None
+                        for line in a:
+                            if line.startswith(b"id: "):
+                                new = line[4:].decode().strip()
+                            elif line == b"\n" and new:  # only a whole event counts
+                                seen.append(new)
+                                new = None
+                            end = end or line.startswith(b"event: end")
+                            if end and line.startswith(b"data: "):
+                                if json.loads(line[6:])["state"] in OVER:
+                                    self.streamed(run, seen)
+                                    return
+                                break  # interrupted: somebody will resume it
+            self.follows["again"] += 1
+            time.sleep(3)
+
+    def streamed(self, run, seen):
+        """A stream that ended had every event, once and in order."""
+        for _ in range(60):
+            with contextlib.suppress(Away):
+                rows = query(f"SELECT part, seq FROM events WHERE run = {run} ORDER BY part, seq")
+                for text in checks.streamed(seen, [f"{r['part']}.{r['seq']}" for r in rows]):
+                    self.broken("live", f"run {run} over the API: {text}")
+                self.follows["ended"] += 1
+                return
+            time.sleep(5)
 
     def free(self):
         """The first of two targets that no run has, or now and then of any two:
@@ -413,7 +548,8 @@ class Soak:
             self.broken("events", f"run {run['id']}: {text}")
         if whole == (run["voyage"] == "broken" and applied) and not run.get("cancelled"):
             hit = any(w["kind"] == "target" and w["machine"] in self.hosts(run) and w["start"] <= run["at"] + 60 for w in self.faults)
-            if whole or not (hit or self.leased(run)):
+            # refused says that the request was wrong, and the driver makes none that are
+            if whole or run["state"] == "refused" or not (hit or self.leased(run)):
                 self.broken("result", f"run {run['id']} of {run['voyage']} {run['state']}: {run['message'][-300:]}")
         run["checked"] = True
         self.ledgers += 1
@@ -687,6 +823,11 @@ class Soak:
     def judge_audit(self):
         rows = query(f"SELECT result, count(*) AS n FROM audit WHERE id > {self.before['audit']} AND action IN ('apply', 'simulate') AND source <> 'worker' GROUP BY 1")
         ids = [r["id"] for r in query(f"SELECT id FROM runs WHERE id > {self.before['run']}")]
+        with self.lock:
+            asked = dict(self.asked)
+        names = query(f"SELECT id, params->>'name' AS name FROM runs WHERE id > {self.before['run']}")
+        for text in checks.once([(r["id"], r["name"]) for r in names], asked):
+            self.broken("once", text)
         for text in checks.audit({r["result"]: r["n"] for r in rows}, ids, self.accepted, self.unsure, self.denied, self.unsure_denied):
             self.broken("audit", text)
 
@@ -703,7 +844,7 @@ class Soak:
                 "seed": self.seed, "minutes": round((time.time() - self.start) / 60, 1), "of": self.minutes, "runs": states, "checked": self.ledgers,
                 "resumed_by_a_person": sum(r.get("resumed", 0) for r in self.runs.values()), "taken_over_or_resumed": sum(p > 1 for p in parts), "most_parts": max(parts, default=0),
                 "steps_done_again_on_purpose": sum(len(v) for r in self.reruns.values() for v in r.values()),
-                "faults": hit, "requests_failed": len(self.failures), "refused": self.denied, "leased_by_another": self.clashes, "followed": self.follows, "breaks": self.breaks,
+                "faults": hit, "requests_failed": len(self.failures), "refused": self.denied, "leased_by_another": self.clashes, "followed": self.follows, "over_the_api": len(self.asked), "asked_twice": sum(len(g) > 1 for g in self.asked.values()), "breaks": self.breaks,
                 "last": {k: v[-1][1] for k, v in self.samples.items() if time.time() - v[-1][0] < 150},
             }
         with open(f"{self.dir}/{name}.new", "w") as f:
@@ -737,6 +878,8 @@ class Soak:
         if threads[1].is_alive() and not self.halt.is_set():
             left = {i: r["state"] for i, r in self.runs.items() if not r.get("checked")}
             self.broken("stuck", f"runs that did not end after the load: {left}")
+        for t in self.asking:
+            t.join(max(deadline - time.time(), 1))
         self.scan()
         self.judge()
         for _ in range(20):

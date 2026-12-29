@@ -1,0 +1,22 @@
+# .github/workflows/deploy.yml
+name: Deploy
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the voyage
+        env:
+          SIDERA_URL: https://sidera.example.org
+          SIDERA_TOKEN: ${{ secrets.SIDERA_TOKEN }}
+          SIDERA_KEY: github-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          params=$(jq -n --arg v "$GITHUB_REF_NAME" '{version: $v}')
+          ./voyage.sh 12 "$params"

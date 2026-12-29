@@ -194,6 +194,38 @@ A program may ask 20 times in a second and follow 10 runs at once, of each web p
 
 A token begins with `sidera_`, so that scanners of secrets can find one that leaked. sidera masks whatever has the form of one in the output of its runs.
 
+==== From a pipeline
+
+This script starts a voyage from a job of GitHub Actions or GitLab CI, waits for its run, and fails if the run does. Put it into your repository; it needs `curl` 7.82 or newer and `jq`.
+
+.voyage.sh
+[source,sh]
+----
+include::../example/pipeline/voyage.sh[]
+----
+
+The job asks again when the server restarts or an answer is lost, and no second run starts, because the key stays the same within the job. A person who runs the job again gets a new key, and so a new run.
+
+On GitHub, where `SIDERA_TOKEN` is a secret of the environment `production`:
+
+[source,yaml]
+----
+include::../example/pipeline/github.yml[]
+----
+
+On GitLab, where `SIDERA_TOKEN` is a variable of the project, masked and protected:
+
+[source,yaml]
+----
+include::../example/pipeline/gitlab.yml[]
+----
+
+* Make a program for each repository, with the role of operator on the voyages that it starts and nothing else, and a token for each pipeline. If the runners have fixed addresses, let the token count from those only.
+* The runner must reach the server. For a server inside your network, that means runners of your own.
+* Who can change the pipeline can use the token. Protect the environment or the variable, so that only protected branches and tags get it.
+* Cancelling the job does not cancel the run: use the page of the run for that.
+* An `interrupted` run fails the job, and waits for a person on its page.
+
 === Signing in with an account of the organisation
 
 People can sign in with the account that their organisation gives them: at a provider of OpenID Connect, such as Keycloak, or with a password that an LDAP directory checks, such as OpenLDAP or Active Directory. Prefer the first where there is one: sidera then never sees a password. The section `sign_in` in the configuration of the web role says so:
