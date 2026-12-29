@@ -813,6 +813,31 @@ func TestJump(t *testing.T) {
 	}
 }
 
+// TestWaitLogin: the condition login makes a connection of its own, and fails
+// when none can log in any more, while the open one goes on.
+func TestWaitLogin(t *testing.T) {
+	b := newBed(t)
+	p, _ := b.pool(t, nil)
+	h := b.host()
+	for range 2 {
+		if err := p.Wait(t.Context(), h, lang.Condition{Kind: "login"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if conns, _ := b.count(); conns != 3 {
+		t.Errorf("%d connections, want the open one and two more", conns)
+	}
+	b.only("diffie-hellman-group1-sha1") // the pool does not speak it
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	if err := p.Wait(ctx, h, lang.Condition{Kind: "login"}); kindOf(err) != KindUnreachable || !strings.Contains(err.Error(), "a new connection") {
+		t.Errorf("%v", err)
+	}
+	if err := p.Wait(t.Context(), h, lang.Condition{Kind: "ssh"}); err != nil {
+		t.Errorf("the open connection: %v", err)
+	}
+}
+
 func TestWait(t *testing.T) {
 	b := newBed(t)
 	p, _ := b.pool(t, nil)

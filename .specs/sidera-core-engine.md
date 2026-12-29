@@ -102,7 +102,7 @@ Termination is structural, then enforced by budget:
 | Per-operation deadline (default 10 min, overridable per call) | Hung remote commands |
 | Run deadline (`--timeout`, default 4 h) | A run that never finishes |
 
-Anything that looks like it needs an unbounded loop ("wait until the VM answers SSH") is a bounded builtin: `retry(fn, attempts=, delay=, backoff=)` and `wait_for(host, condition=, timeout=)`, whose conditions are `ssh` (the host answers and runs a scriptlet), `port` (`port=` accepts connections on the host itself), `path` (`path=` exists) and `regex` (`regex=` matches the content of `path=`). The bound is always visible at the call site, and no flag re-enables while loops: termination stays structural.
+Anything that looks like it needs an unbounded loop ("wait until the VM answers SSH") is a bounded builtin: `retry(fn, attempts=, delay=, backoff=)` and `wait_for(host, condition=, timeout=)`, whose conditions are `ssh` (the host answers and runs a scriptlet), `login` (a new connection can log in, beside the open one, as after a change of the firewall), `port` (`port=` accepts connections on the host itself), `path` (`path=` exists) and `regex` (`regex=` matches the content of `path=`). The bound is always visible at the call site, and no flag re-enables while loops: termination stays structural.
 
 ### Determinism
 

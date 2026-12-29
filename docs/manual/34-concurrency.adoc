@@ -75,7 +75,9 @@ An exhausted step budget, or a run that is stopping, still raises.
 
 `retry(fn, attempts = 3, delay = "1s", backoff = 1.0)` calls `fn()` until it succeeds, at most `attempts` times (up to 100), waiting `delay` between tries, multiplied by `backoff` (1 to 10) each time.
 
-`wait_for(host, condition = "ssh", timeout = "5m")` returns once the host can be reached: `"ssh"` (it logs in and runs a script), `"port"` (`port = N` accepts connections on the host), `"path"` (`path` exists), or `"regex"` (`regex` matches the content of the file `path`). It is not an operation: it takes no lease and changes nothing.
+`wait_for(host, condition = "ssh", timeout = "5m")` returns once the host can be reached: `"ssh"` (it logs in and runs a script), `"login"` (a new connection logs in, beside the one that is open), `"port"` (`port = N` accepts connections on the host), `"path"` (`path` exists), or `"regex"` (`regex` matches the content of the file `path`). It is not an operation: it takes no lease and changes nothing.
+
+Use `"login"` after a change of the firewall or of `sshd`. The connection that sidera has survives a rule that lets nobody in any more, so all that follows in the course would seem well.
 
 === Waiting for a person
 
