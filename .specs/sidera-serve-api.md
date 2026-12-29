@@ -1,6 +1,6 @@
 # An API for programs in `sidera serve`
 
-Status: **proposed** on 2026-12-29. Backlog B-62. Step 5 of [sidera-serve.md](sidera-serve.md), whose sections 4.4 and 4.5 it completes.
+Status: **approved** on 2026-12-29, with the four points of section 10. Backlog B-62. Step 5 of [sidera-serve.md](sidera-serve.md), whose sections 4.4 and 4.5 it completes.
 
 ## 1. Purpose
 
@@ -112,7 +112,7 @@ Steps 1 and 2 are a release that can be used.
 - Webhooks when a run ends.
 - `sidera voyage run` on the command line, as a client of the server.
 
-## 10. To decide with the approval
+## 10. Decided with the approval
 
 1. REST only, no gRPC.
 2. Programs with their own roles, and no tokens for people for now.
