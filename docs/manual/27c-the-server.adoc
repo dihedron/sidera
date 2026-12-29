@@ -186,7 +186,9 @@ call -N -H "Accept: text/event-stream" "$api/runs/$run/events"
 
 Without that header the answer is a list, whose `next` is there as long as something may follow: ask for `?after=` it, after a pause. The events are those of the events file (<<Output and the logbook>>).
 
-The server describes all of it at `/api/v1/openapi.yaml`, in OpenAPI 3.1, from which clients can be generated. What the program may not see is `404`. A list has up to 50 entries, or `?limit=` up to 200, and `next`, which is `?after=` for those that follow.
+The server describes all of it at `/api/v1/openapi.yaml`, in OpenAPI 3.1, from which clients can be generated. People who have signed in find the same under *API* in the menu, as a page to read it and to try it: open a request, fill in its fields and press *Send*. Your own session does not count there. Paste the token of a program into the field at the top: the requests have the rights of that program, and the audit log names the program and not you. For trying things out, make a program with the role of viewer. The page forgets the token when you leave it.
+
+What the program may not see is `404`. A list has up to 50 entries, or `?limit=` up to 200, and `next`, which is `?after=` for those that follow.
 
 A program may ask 20 times in a second and follow 10 runs at once, of each web process, and have 50 runs waiting. Beyond that the answer is `429`, with `Retry-After`. The API does not give what a course returned.
 

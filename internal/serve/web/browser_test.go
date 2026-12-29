@@ -164,6 +164,14 @@ func TestBrowser(t *testing.T) {
 	step("a program", chromedp.SendKeys(chromedp.CSS(`form[action="/programs"] input[name=name]`), "ci-shop"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`#tokens input[name=networks]`)))
 	step("its token", chromedp.SendKeys(chromedp.CSS(`#tokens input[name=name]`), "build"+kb.Enter), has("not shown again"), has("sidera_"), chromedp.WaitVisible(chromedp.CSS(`#tokens form[action$="/remove"] button`)))
 	shot("program")
+	// the page of the API, with that token, under the policy of the pages
+	made, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[document.querySelector("main").innerText.match(/sidera_[A-Za-z0-9]+/)[0], location.href]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	step("the API", chromedp.Navigate(w.url+"/api-ui/#getMe"), chromedp.SendKeys(chromedp.CSS(`[data-variable=TOKEN]`), made[0]), chromedp.Click(chromedp.CSS(`#getMe button[type=submit]`)), has("200 OK, "), has(`"name": "ci-shop"`))
+	shot("api")
+	step("back to the program", chromedp.Navigate(made[1]), chromedp.WaitVisible(chromedp.CSS(`#tokens form[action$="/remove"] button`)))
 	step("take it away", chromedp.Click(chromedp.CSS(`#tokens form[action$="/remove"] button`)), has("None yet"))
 	step("dark", chromedp.Click(chromedp.CSS(`.user-menu summary`)), chromedp.Click(chromedp.CSS(`[data-theme-choice=dark]`)), chromedp.Navigate(w.url+"/audit"), chromedp.WaitVisible(chromedp.CSS(`html[data-theme=dark]`)))
 	shot("audit")

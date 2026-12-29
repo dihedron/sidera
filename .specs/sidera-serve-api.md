@@ -18,6 +18,7 @@ Not here: managing users, roles and projects from a program; approving commits; 
 | Tokens of people | Not now | A person's rights depend on their provider, which is asked again with the state of a browser session. A token has none, so it would outlive the person's leaving |
 | What a program may do | What its roles say, but never administer or approve | Approval is there so that a person reads what changed |
 | Description | OpenAPI 3.1, a file in the binary, at `/api/v1/openapi.yaml` | Clients can be generated. A test holds it against the routes and the answers |
+| A page to try it | `/api-ui/`, for people who have signed in, made from the description by [openapi-ui](https://github.com/dihedron/openapi-ui) with `go generate` | A person pastes the token of a program; their session does not count, because `/api/` reads no cookies. A test holds the page against the description |
 
 ## 3. Tokens
 

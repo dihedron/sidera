@@ -239,6 +239,23 @@ func TestStatic(t *testing.T) {
 	}
 }
 
+// the page of the API is for people who have signed in, and their session does
+// not open the API itself
+func TestAPIPage(t *testing.T) {
+	w := newSite(t)
+	for _, path := range []string{"/api-ui/", "/api-ui/openapi-ui.js"} {
+		if _, body := w.visitor().get(path); !strings.Contains(body, `name="password"`) {
+			t.Errorf("%s without signing in:\n%s", path, body)
+		}
+	}
+	v := w.signIn("admin", w.first)
+	v.want("the menu", 200, `<a href="/api-ui/">API</a>`)(v.get("/"))
+	v.want("the page", 200, `id="startRun"`)(v.get("/api-ui/"))
+	v.want("its script", 200, "fetch(")(v.get("/api-ui/openapi-ui.js"))
+	v.want("its style", 200, "color-scheme")(v.get("/api-ui/openapi-ui.css"))
+	v.want("the API with a session", 401, "no_token")(v.get("/api/v1/me"))
+}
+
 func TestHeaders(t *testing.T) {
 	w := newSite(t)
 	r, err := http.Get(w.url + "/login")
