@@ -306,19 +306,19 @@ Run the tests of *_test.star files against mocked operations.
 
 ==== sidera plugin install
 
-Install a plugin from its binary and pin it in sidera.lock.
+Install a plugin from its package or its binary and pin it in sidera.lock.
 
-`sidera plugin install NAME@VERSION FILE`
+`sidera plugin install NAME[@VERSION] [FILE]`
 
 [cols="3,5"]
 |===
 | Argument or option | Meaning
 
-| `NAME@VERSION`
-| The plugin and its version
+| `NAME[@VERSION]`
+| The plugin and its version, which FILE needs (default: the version of its package)
 
 | `FILE`
-| Its binary for this platform; it is run to check it
+| Its binary for this platform; it is run to check it (default: that of its package, in /usr/lib/sidera/plugins)
 |===
 
 ==== sidera plugin lock
