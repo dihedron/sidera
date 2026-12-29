@@ -88,6 +88,11 @@ def secrets(text, values):
     return [f"the value of {name} is in the text" for name, value in values.items() if value and value in text]
 
 
+# What is measured of a process, and the growth that is never a leak: kB of
+# memory, open files, connections to the database.
+FLOORS = {"memory": 20000, "files": 20, "connections": 5}
+
+
 def leak(samples, warm=3600, limit=0.2, floor=0):
     """samples: (time, value) of one process. The mean of the last quarter is
     compared with that of the quarter after the warm-up."""

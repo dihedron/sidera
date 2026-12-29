@@ -218,7 +218,7 @@ An unknown setting is an error, and so is a missing one that the role needs. Bot
 
 ==== More than one
 
-Start as many web processes as wanted behind a load balancer: sessions are in the database, so that any of them can answer. `/healthz` answers 200 while the database can be reached.
+Start as many web processes as wanted behind a load balancer: sessions are in the database, so that any of them can answer. `/healthz` answers 200 while the database can be reached. It waits up to three seconds for the database, so give the check of the balancer more than that, such as `timeout check 5s` in HAProxy: with less, a slow network takes every web process out of service at once.
 
 Several workers share the runs. When one stops, or its machine is lost, another goes on with its runs, from the last operation that was recorded: within seconds when a worker stops, and about a minute later when its machine is lost or cut off from the database. An operation that was cut short and is not safe to repeat waits for a person, as in <<Runs>>.
 

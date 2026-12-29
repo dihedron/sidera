@@ -1,6 +1,6 @@
 # sidera: the soak of the server
 
-Status: **approved** (2026-12-28). It completes step 3 of `sidera-serve.md`: production mode has been tried with one PostgreSQL and one killed worker, and not with a replicated database, a load balancer or random failures over hours.
+Status: **run**, without a break (approved 2026-12-28; section 9). It completes step 3 of `sidera-serve.md`: production mode has been tried with one PostgreSQL and one killed worker, and not with a replicated database, a load balancer or random failures over hours.
 
 ## 1. Purpose
 
@@ -87,3 +87,20 @@ A failure of the product is written up with its seed and fixed in a pull request
 ## 8. What it does not cover
 
 Sign-in through LDAP, OpenID Connect or SAML (B-46), an upgrade from one release to the next under load, more than three workers, and the BSDs.
+
+## 9. Result
+
+Run on 2026-12-28 from 18:46, for 8 hours, with sidera 0.19.1 and the LXD plugin 0.8.0; seed 1798480002.
+
+| | |
+| --- | --- |
+| Runs | 2,972 ended and were checked: 2,785 succeeded, 187 failed for a reason that the course or the fault explains |
+| Cut short and gone on | 189 runs, one of them in five parts; 177 of those waited for a person, as they should |
+| Faults | 108, of all 16 kinds. The longest were a worker cut off (171 s) and the leader of PostgreSQL killed (117 s) |
+| Requests that failed | 99, all within two minutes of a fault of the database, the web processes or the network |
+| Breaks of section 5 | **none** |
+| Memory of a process | 20 to 30 MB from the first hour to the last |
+
+What it does not prove: no leak of connections. The checks of this run noted only the connections of each machine, which follow the load, and judged none. A sampler beside the run counted those of each process for the last three and a half hours, and found none that grew; few processes live for two hours among so many faults. The next run judges them itself.
+
+Found, and changed in the lab during the run: HAProxy gave `/healthz` one second, while the server gives the database three. A slow network took both web servers out of service at once. The check has 5 seconds since 22:28, and the manual says so.
