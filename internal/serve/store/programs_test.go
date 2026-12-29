@@ -226,3 +226,16 @@ func FuzzNetworks(f *testing.F) {
 		}
 	})
 }
+
+// What a client says to be the place of an event is one, or an error.
+func FuzzPlace(f *testing.F) {
+	for _, x := range []string{"1.42", "0.0", "1", "-1.2", "999999999.999999999999999999", "1.2\n"} {
+		f.Add(x)
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		p, err := ParsePlace(text)
+		if again, e := ParsePlace(p.String()); err == nil && (e != nil || again != p || p.Part < 0 || p.Seq < 0) {
+			t.Errorf("%q: %+v, %+v", text, p, again)
+		}
+	})
+}

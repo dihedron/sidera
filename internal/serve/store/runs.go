@@ -7,7 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"strings"
+	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -250,9 +251,6 @@ func queue(ctx context.Context, tx pgx.Tx, account string, program int64) error 
 func checkParams(params map[string]string) error {
 	names := redact.New()
 	for name, value := range params {
-		if strings.ContainsRune(name+value, 0) {
-			return errors.New("a parameter is no text: it has a NUL")
-		}
 		if _, err := secret.Parse(value); err != nil && names.Sensitive(name) {
 			return fmt.Errorf("the parameter %s: %w", name, ErrPlainSecret)
 		}
@@ -410,4 +408,68 @@ func (s *Store) Events(ctx context.Context, account string, by Actor, run int64,
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Event])
+}
+
+// Place is where a reader of the events of a run is: at the last one that it
+// had. The zero value is before all of them.
+type Place struct {
+	Part int
+	Seq  int64
+}
+
+// String is the place as a client keeps it.
+func (p Place) String() string { return fmt.Sprintf("%d.%d", p.Part, p.Seq) }
+
+var place = regexp.MustCompile(`^(\d{1,9})\.(\d{1,18})$`)
+
+// ParsePlace reads what String gave.
+func ParsePlace(text string) (p Place, err error) {
+	m := place.FindStringSubmatch(text)
+	if m == nil {
+		return p, errors.New("want the id of an event, such as 1.42")
+	}
+	// they fit: the pattern counts the digits
+	p.Part, _ = strconv.Atoi(m[1])
+	p.Seq, _ = strconv.ParseInt(m[2], 10, 64)
+	return p, nil
+}
+
+// How often Follow looks for something new, and how much it takes at once.
+const (
+	followEvery = 500 * time.Millisecond
+	followMost  = 500
+)
+
+// Follow gives f the events of a run after a place as they come, with the run
+// as it is then: at once, and then twice a second also when there is nothing
+// new, so that f can see to its reader. over says that nothing follows, and
+// Follow ends with it, or with an error of f. The rights of the actor count
+// each time.
+func (s *Store) Follow(ctx context.Context, account string, by Actor, run int64, from Place, f func(r *Run, events []Event, over bool) error) error {
+	for {
+		// the state first: the events of a run that is over are all there
+		r, err := s.Run(ctx, account, by, run)
+		if err != nil {
+			return err
+		}
+		events, err := s.Events(ctx, account, by, run, from.Part, from.Seq, followMost)
+		if err != nil {
+			return err
+		}
+		if n := len(events); n > 0 {
+			from = Place{events[n-1].Part, events[n-1].Seq}
+		}
+		over := len(events) == 0 && r.Over()
+		if err := f(r, events, over); err != nil || over {
+			return err
+		}
+		if len(events) > 0 {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(followEvery):
+		}
+	}
 }

@@ -29,11 +29,12 @@ type site struct {
 	program int64
 	token   string
 	source  string
+	log     *slog.Logger
 }
 
 func newSite(t *testing.T) *site {
 	t.Helper()
-	w := &site{t: t, source: "192.0.2.1"}
+	w := &site{t: t, source: "192.0.2.1", log: slog.New(slog.NewTextHandler(t.Output(), nil))}
 	var err error
 	do := func() {
 		t.Helper()
@@ -45,11 +46,13 @@ func newSite(t *testing.T) *site {
 	do()
 	t.Cleanup(w.s.Close)
 	w.admin = store.Server()
+	_, err = w.s.FirstUser(t.Context(), t.Name(), "admin") // without whom no right is taken back
+	do()
 	w.program, err = w.s.AddProgram(t.Context(), t.Name(), w.admin, "ci-shop")
 	do()
 	w.token, err = w.s.AddToken(t.Context(), t.Name(), w.admin, w.program, "build-server", 90, nil)
 	do()
-	w.h = New(Options{Store: w.s, Account: t.Name(), Source: func(*http.Request) string { return w.source }, Log: slog.New(slog.NewTextHandler(t.Output(), nil))})
+	w.h = New(Options{Store: w.s, Account: t.Name(), Source: func(*http.Request) string { return w.source }, Log: w.log})
 	return w
 }
 

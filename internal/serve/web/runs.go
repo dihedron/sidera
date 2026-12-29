@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -369,11 +368,8 @@ func show(raw []byte) (h happening, ok bool, err error) {
 	return h, true, nil
 }
 
-// how often live looks for events, and how long it is silent at most.
-const (
-	look  = 500 * time.Millisecond
-	alive = 15 * time.Second
-)
+// alive is how long live is silent at most.
+const alive = 15 * time.Second
 
 // live sends the events of a run as they come, and "state" when that changes.
 // It ends with the run. A browser that comes back says what it had last.
@@ -382,13 +378,10 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 	if err != nil {
 		return err
 	}
-	var (
-		part int
-		seq  int64
-	)
+	var from store.Place
 	if last := r.Header.Get("Last-Event-ID"); last != "" {
-		if _, err := fmt.Sscanf(last, "%d.%d", &part, &seq); err != nil {
-			return errors.New("invalid Last-Event-ID")
+		if from, err = store.ParsePlace(last); err != nil {
+			return err
 		}
 	}
 	ctx := r.Context()
@@ -400,26 +393,18 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 	out := http.NewResponseController(w)
 	page := template.Must(s.pages["run"].Clone()) // which nothing may execute
 	state, sent := run.State, time.Now()
-	for {
-		if err = s.still(ctx, by.user, by.token); err != nil {
-			break
-		}
-		// the state first: the events of a run that ended are all there
-		if run, err = s.Store.Run(ctx, s.Account, by.Actor, n); err != nil {
-			break
-		}
-		var events []store.Event
-		if events, err = s.Store.Events(ctx, s.Account, by.Actor, n, part, seq, 500); err != nil {
-			break
+	gone := errors.New("nobody is there")
+	err = s.Store.Follow(ctx, s.Account, by.Actor, n, from, func(run *store.Run, events []store.Event, over bool) error {
+		if err := s.still(ctx, by.user, by.token); err != nil {
+			return err
 		}
 		var b bytes.Buffer
 		if len(events) > 0 {
 			var lines bytes.Buffer
 			for _, e := range events {
-				part, seq = e.Part, e.Seq
 				h, ok, err := show(e.Event)
 				if err != nil {
-					s.Log.ErrorContext(ctx, "an event is not shown", "run", n, "part", part, "seq", seq, "error", err)
+					s.Log.ErrorContext(ctx, "an event is not shown", "run", n, "part", e.Part, "seq", e.Seq, "error", err)
 				}
 				if ok {
 					if err := page.ExecuteTemplate(&lines, "event", h); err != nil {
@@ -427,7 +412,8 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 					}
 				}
 			}
-			fmt.Fprintf(&b, "id: %d.%d\n", part, seq)
+			last := events[len(events)-1]
+			fmt.Fprintf(&b, "id: %s\n", store.Place{Part: last.Part, Seq: last.Seq})
 			for line := range bytes.Lines(lines.Bytes()) {
 				fmt.Fprintf(&b, "data: %s\n", bytes.TrimRight(line, "\r\n"))
 			}
@@ -437,7 +423,6 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 			state = run.State
 			b.WriteString("event: state\ndata: -\n\n")
 		}
-		over := len(events) == 0 && !slices.Contains([]string{store.Queued, store.Running}, state)
 		if over {
 			b.WriteString("event: end\ndata: -\n\n")
 		} else if b.Len() == 0 && time.Since(sent) >= alive {
@@ -445,23 +430,13 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 		}
 		if b.Len() > 0 {
 			if _, err := w.Write(b.Bytes()); err != nil || out.Flush() != nil {
-				return nil // nobody is there
+				return gone
 			}
 			sent = time.Now()
 		}
-		if over {
-			return nil
-		}
-		if len(events) > 0 {
-			continue
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(look):
-		}
-	}
-	if ctx.Err() == nil {
+		return nil
+	})
+	if err != nil && !errors.Is(err, gone) && ctx.Err() == nil {
 		// the headers are gone: the browser comes back, and hears it then
 		s.Log.ErrorContext(ctx, "the events of a run stop", "run", n, "error", err)
 	}

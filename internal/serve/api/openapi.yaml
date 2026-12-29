@@ -200,6 +200,114 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Run"}
         default: {$ref: "#/components/responses/Problem"}
+  /api/v1/runs/{id}/events:
+    parameters:
+      - {$ref: "#/components/parameters/id"}
+    get:
+      operationId: listEvents
+      summary: The events of a run, the oldest first
+      description: |
+        As a list, or as they come with "Accept: text/event-stream". The stream
+        sends each event with its id; "state", with the run, when the state
+        changes; and "end", with the run, when nothing follows. A client that
+        lost it goes on where it was with Last-Event-ID.
+
+        The events of old runs are deleted after a time that the server sets.
+      parameters:
+        - {$ref: "#/components/parameters/limit"}
+        - name: after
+          in: query
+          description: The id of the last event that the program has
+          schema: {type: string}
+        - name: Last-Event-ID
+          in: header
+          description: The same, for a stream
+          schema: {type: string}
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Event"}
+                  next:
+                    type: string
+                    description: >-
+                      For the parameter after. It is there as long as something
+                      may follow, also when nothing has come yet.
+            text/event-stream:
+              schema: {type: string}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/v1/fleets:
+    get:
+      operationId: listFleets
+      summary: The fleets that the program may see, by name
+      parameters:
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/after"}
+      responses:
+        "200":
+          description: Fleets, without their hosts
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Fleet"}
+                  next: {$ref: "#/components/schemas/Next"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/v1/fleets/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/id"}
+    get:
+      operationId: getFleet
+      summary: A fleet, with its hosts and groups unless they are in a project
+      responses:
+        "200":
+          description: The fleet
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Fleet"}
+        default: {$ref: "#/components/responses/Problem"}
+  /api/v1/fleets/{id}/hosts/{name}:
+    parameters:
+      - {$ref: "#/components/parameters/id"}
+      - name: name
+        in: path
+        required: true
+        schema: {type: string}
+    put:
+      operationId: putHost
+      summary: Add a host to a fleet, or replace the one of that name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Member"}
+      responses:
+        "200":
+          description: The host
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Member"}
+        default: {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: removeHost
+      summary: Take a host out of a fleet
+      responses:
+        "204":
+          description: It is out
+        default: {$ref: "#/components/responses/Problem"}
 components:
   securitySchemes:
     token:
@@ -381,6 +489,37 @@ components:
         started_at: {type: string, format: date-time}
         ended_at: {type: string, format: date-time}
         url: {type: string, description: Its page}
+    Event:
+      type: object
+      additionalProperties: false
+      required: [id, event]
+      properties:
+        id: {type: string}
+        event:
+          type: object
+          description: As in the events file of the command line
+          additionalProperties: true
+    Fleet:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        project_id: {type: integer, description: The project that lists the hosts; none if they are here}
+        source: {type: string, description: "The file or the plugin of the project, as plugin:lxd"}
+        hosts:
+          type: array
+          items: {$ref: "#/components/schemas/Member"}
+        groups:
+          type: array
+          items: {$ref: "#/components/schemas/Member"}
+    Member:
+      type: object
+      description: >-
+        A host or a group with its settings, as in a fleet file in JSON. A
+        password in it is a reference, such as {"$secret": "vault:kv/web#password"}.
+      additionalProperties: true
     Problem:
       type: object
       additionalProperties: false
@@ -394,6 +533,7 @@ components:
           enum:
             - commit_changed
             - course_does_not_load
+            - fleet_of_project
             - invalid
             - invalid_body
             - invalid_key

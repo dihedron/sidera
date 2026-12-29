@@ -161,12 +161,30 @@ done
 | `GET /runs`, `/runs/{id}`
 | Runs, the newest first; with `?voyage=` and `?state=` some of them
 
+| `GET /runs/{id}/events`
+| Its events: a list, or as they come
+
 | `POST /runs/{id}/apply`
 | Applies what a simulation showed, if neither the voyage nor the commit has changed since
 
 | `POST /runs/{id}/cancel`, `/resume`
 | As the buttons do
+
+| `GET /fleets`, `/fleets/{id}`
+| Fleets, with their hosts
+
+| `PUT`, `DELETE /fleets/{id}/hosts/{name}`
+| Adds or replaces a host of a fleet that is edited in the pages, or takes it out. Needs the role of fleet manager
 |===
+
+To follow a run live, ask for its events as a stream. It sends each event as it comes, `state` when the state changes, and `end`, with the run, at the end:
+
+[source,sh]
+----
+call -N -H "Accept: text/event-stream" "$api/runs/$run/events"
+----
+
+Without that header the answer is a list, whose `next` is there as long as something may follow: ask for `?after=` it, after a pause. The events are those of the events file (<<Output and the logbook>>).
 
 The server describes all of it at `/api/v1/openapi.yaml`, in OpenAPI 3.1, from which clients can be generated. What the program may not see is `404`. A list has up to 50 entries, or `?limit=` up to 200, and `next`, which is `?after=` for those that follow.
 
