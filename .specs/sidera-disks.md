@@ -1,6 +1,6 @@
 # Disks: partitions, volumes and file systems
 
-Status: **draft**, waits for approval (section 9). Backlog B-72. Operations of the core; [sidera-ansible-gaps.md](sidera-ansible-gaps.md) §3.4 (`system.mount`) is the step after them.
+Status: **approved** on 2026-12-29, with the points of section 9. Backlog B-72. Operations of the core; [sidera-ansible-gaps.md](sidera-ansible-gaps.md) §3.4 (`system.mount`) is the step after them.
 
 ## 1. Purpose
 
@@ -119,7 +119,7 @@ None of this runs on the controller or in a container with the disks of the cont
 
 Each is a pull request; one release of sidera has all of them.
 
-## 9. To approve
+## 9. Approved
 
 1. Operations of the core, in the namespace `disk`, and not a module of the library.
 2. No operation erases, shrinks or removes, and there is no `force`.

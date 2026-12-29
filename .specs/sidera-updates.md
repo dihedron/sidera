@@ -1,6 +1,6 @@
 # Updates of the operating system
 
-Status: **draft**, waits for approval (section 9). Backlog B-71. A module of the library; it follows [sidera-ansible-gaps.md](sidera-ansible-gaps.md), sections 2 and 4.
+Status: **approved** on 2026-12-29, with the points of section 9. Backlog B-71. A module of the library; it follows [sidera-ansible-gaps.md](sidera-ansible-gaps.md), sections 2 and 4.
 
 ## 1. Purpose
 
@@ -103,7 +103,7 @@ A service is stale if one of its processes still has a file open, as a program o
 
 All in one release of the library. The engine needs no change.
 
-## 9. To approve
+## 9. Approved
 
 1. A module of the library, with functions and one course, and no new operation in the core.
 2. Nothing is removed unless the course names it.
