@@ -131,7 +131,8 @@ func TestBrowser(t *testing.T) {
 	if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.same = true`)); err != nil {
 		t.Fatal(err)
 	}
-	step("cancel", chromedp.Click(chromedp.CSS(`button[hx-post$="/cancel"]`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/resume"]`)))
+	// once it has started, as the button moves down with that
+	step("cancel", has("Started"), chromedp.Click(chromedp.CSS(`button[hx-post$="/cancel"]`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/resume"]`)))
 	shot("interrupted")
 	close(w.answer)
 	if same, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.same === true`)); !same || err != nil {
@@ -160,6 +161,10 @@ func TestBrowser(t *testing.T) {
 	shot("approved")
 	step("people", chromedp.Navigate(w.url+"/people"), has("everything"))
 	shot("people")
+	step("a program", chromedp.SendKeys(chromedp.CSS(`form[action="/programs"] input[name=name]`), "ci-shop"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`#tokens input[name=networks]`)))
+	step("its token", chromedp.SendKeys(chromedp.CSS(`#tokens input[name=name]`), "build"+kb.Enter), has("not shown again"), has("sidera_"), chromedp.WaitVisible(chromedp.CSS(`#tokens form[action$="/remove"] button`)))
+	shot("program")
+	step("take it away", chromedp.Click(chromedp.CSS(`#tokens form[action$="/remove"] button`)), has("None yet"))
 	step("dark", chromedp.Click(chromedp.CSS(`.user-menu summary`)), chromedp.Click(chromedp.CSS(`[data-theme-choice=dark]`)), chromedp.Navigate(w.url+"/audit"), chromedp.WaitVisible(chromedp.CSS(`html[data-theme=dark]`)))
 	shot("audit")
 	if len(complaints) > 0 {

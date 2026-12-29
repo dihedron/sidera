@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/dihedron/sidera/internal/serve/api"
 	"github.com/dihedron/sidera/internal/serve/signin"
 	"github.com/dihedron/sidera/internal/serve/store"
 )
@@ -106,6 +107,8 @@ func (s *server) routes() http.Handler {
 		}
 		static.ServeHTTP(w, r)
 	})
+	// programs have tokens and no session: nothing below is for them
+	mux.Handle("/api/", api.New(api.Options{Store: s.Store, Account: s.Account, Source: s.source, Log: s.Log}))
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("GET /login/{provider}", s.begin)
@@ -115,41 +118,45 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /password", s.in(s.passwordPage))
 	mux.HandleFunc("POST /password", s.in(s.password))
 	for route, h := range map[string]handler{
-		"GET /{$}":                     s.voyages,
-		"GET /voyages/new":             s.newVoyage,
-		"POST /voyages":                s.addVoyage,
-		"GET /voyages/{id}":            s.voyage,
-		"GET /voyages/{id}/form":       s.voyageForm,
-		"POST /voyages/{id}/runs":      s.ask,
-		"POST /voyages/{id}/remove":    s.removeVoyage,
-		"GET /runs":                    s.runs,
-		"GET /runs/{id}":               s.run,
-		"GET /runs/{id}/state":         s.runState,
-		"GET /runs/{id}/live":          s.live,
-		"POST /runs/{id}/cancel":       s.cancel,
-		"POST /runs/{id}/resume":       s.resume,
-		"POST /runs/{id}/apply":        s.applySimulated,
-		"GET /fleets":                  s.fleets,
-		"POST /fleets":                 s.addFleet,
-		"GET /fleets/{id}":             s.fleet,
-		"POST /fleets/{id}/put":        s.putInFleet,
-		"POST /fleets/{id}/take":       s.takeFromFleet,
-		"POST /fleets/{id}/remove":     s.removeFleet,
-		"GET /projects":                s.projects,
-		"POST /projects":               s.addProject,
-		"POST /projects/{id}/remove":   s.removeProject,
-		"GET /projects/{id}":           s.project,
-		"GET /projects/{id}/state":     s.projectState,
-		"POST /projects/{id}/approve":  s.approve,
-		"POST /projects/{id}/approval": s.approval,
-		"POST /projects/{id}/look":     s.look,
-		"GET /people":                  s.people,
-		"POST /users":                  s.addUser,
-		"POST /users/{id}/{action}":    s.changeUser,
-		"POST /groups":                 s.addGroup,
-		"POST /groups/{id}/{action}":   s.member,
-		"POST /grants/{action}":        s.grant,
-		"GET /audit":                   s.audit,
+		"GET /{$}":                                  s.voyages,
+		"GET /voyages/new":                          s.newVoyage,
+		"POST /voyages":                             s.addVoyage,
+		"GET /voyages/{id}":                         s.voyage,
+		"GET /voyages/{id}/form":                    s.voyageForm,
+		"POST /voyages/{id}/runs":                   s.ask,
+		"POST /voyages/{id}/remove":                 s.removeVoyage,
+		"GET /runs":                                 s.runs,
+		"GET /runs/{id}":                            s.run,
+		"GET /runs/{id}/state":                      s.runState,
+		"GET /runs/{id}/live":                       s.live,
+		"POST /runs/{id}/cancel":                    s.cancel,
+		"POST /runs/{id}/resume":                    s.resume,
+		"POST /runs/{id}/apply":                     s.applySimulated,
+		"GET /fleets":                               s.fleets,
+		"POST /fleets":                              s.addFleet,
+		"GET /fleets/{id}":                          s.fleet,
+		"POST /fleets/{id}/put":                     s.putInFleet,
+		"POST /fleets/{id}/take":                    s.takeFromFleet,
+		"POST /fleets/{id}/remove":                  s.removeFleet,
+		"GET /projects":                             s.projects,
+		"POST /projects":                            s.addProject,
+		"POST /projects/{id}/remove":                s.removeProject,
+		"GET /projects/{id}":                        s.project,
+		"GET /projects/{id}/state":                  s.projectState,
+		"POST /projects/{id}/approve":               s.approve,
+		"POST /projects/{id}/approval":              s.approval,
+		"POST /projects/{id}/look":                  s.look,
+		"GET /people":                               s.people,
+		"POST /users":                               s.addUser,
+		"POST /users/{id}/{action}":                 s.changeUser,
+		"POST /programs":                            s.addProgram,
+		"GET /programs/{id}":                        s.program,
+		"POST /programs/{id}/tokens":                s.addToken,
+		"POST /programs/{id}/tokens/{token}/remove": s.removeToken,
+		"POST /groups":                              s.addGroup,
+		"POST /groups/{id}/{action}":                s.member,
+		"POST /grants/{action}":                     s.grant,
+		"GET /audit":                                s.audit,
 	} {
 		mux.HandleFunc(route, s.in(s.settled(h)))
 	}

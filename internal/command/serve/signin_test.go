@@ -43,6 +43,7 @@ func TestSignInSettings(t *testing.T) {
 		"emergency_user: the name":   {"breakglass", "Break Glass"},
 		`local "maybe"`:              {"local: emergency", "local: maybe"},
 		"without a provider":         {signInYAML[strings.Index(signInYAML, "  providers:"):], ""},
+		`name "program"`:             {"name: corp", "name: program"},
 		`name "local"`:               {"name: corp", "name: local"},
 		`name "Corp"`:                {"name: corp", "name: Corp"},
 		"allow: want the groups":     {"[sidera-users]", "[]"},

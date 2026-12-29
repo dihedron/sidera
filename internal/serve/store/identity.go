@@ -33,7 +33,7 @@ var ErrNotAllowed = errors.New("your account may not use sidera: ask its adminis
 
 // check refuses an identity that cannot be told from another one.
 func (id Identity) check() error {
-	if id.Provider == "" || id.Provider == Local || id.Subject == "" || len(id.Subject) > 255 {
+	if id.Provider == "" || id.Provider == Local || id.Provider == Program || id.Subject == "" || len(id.Subject) > 255 {
 		return fmt.Errorf("the provider %q gave a subject that is empty or longer than 255 bytes", id.Provider)
 	}
 	if !utf8.ValidString(id.Subject+id.Name) || strings.ContainsRune(id.Subject, 0) {

@@ -20,6 +20,28 @@ const Mask = "***"
 // mask ordinary words. Field still masks a short value under a sensitive name.
 const MinLen = 4
 
+// TokenPrefix begins every token of the API of "sidera serve". What follows is
+// tokenLen-len(TokenPrefix) characters of base32. A text of that form is masked
+// without being registered, as the engine cannot know those tokens.
+const (
+	TokenPrefix = "sidera_"
+	tokenLen    = len(TokenPrefix) + 52
+)
+
+// token is how many bytes at the start of s have the form of a token: tokenLen
+// for a whole one.
+func token(s string) int {
+	n := 0
+	for n < min(len(s), tokenLen) {
+		c := s[n]
+		if n < len(TokenPrefix) && c != TokenPrefix[n] || n >= len(TokenPrefix) && (c < 'A' || c > 'Z') && (c < '2' || c > '7') {
+			break
+		}
+		n++
+	}
+	return n
+}
+
 // DefaultPatterns are the name patterns of sensitive values (case-insensitive
 // globs, matched with path.Match).
 var DefaultPatterns = []string{"*password*", "*token*", "*secret*", "*_key"}
@@ -90,10 +112,10 @@ func (r *Redactor) Field(name, value string) string {
 	return r.String(value)
 }
 
-// String masks every registered secret in s.
+// String masks every registered secret and every token in s.
 func (r *Redactor) String(s string) string {
 	values := r.snapshot()
-	if len(values) == 0 {
+	if len(values) == 0 && !strings.Contains(s, TokenPrefix) {
 		return s
 	}
 	var b strings.Builder
@@ -109,28 +131,35 @@ func (r *Redactor) snapshot() []string {
 	return r.values
 }
 
-// scan writes s to b with the secrets masked, leftmost and longest first. When
+// scan writes s to b with the secrets and the tokens masked, leftmost and longest first. When
 // final is false it stops at the first position where a longer input could
 // still complete a secret, and returns how much of s it consumed (all of it
 // when final is true).
 func scan(b *strings.Builder, s string, values []string, final bool) int {
-	maxLen := len(values[0])
+	maxLen := tokenLen
+	if len(values) > 0 {
+		maxLen = max(maxLen, len(values[0]))
+	}
 	i := 0
 	for i < len(s) {
 		rest := s[i:]
 		if !final && len(rest) < maxLen && couldGrow(rest, values) {
 			return i
 		}
-		matched := false
+		matched := 0
 		for _, v := range values {
 			if strings.HasPrefix(rest, v) {
-				b.WriteString(Mask)
-				i += len(v)
-				matched = true
+				matched = len(v)
 				break
 			}
 		}
-		if !matched {
+		if token(rest) == tokenLen {
+			matched = max(matched, tokenLen)
+		}
+		if matched > 0 {
+			b.WriteString(Mask)
+			i += matched
+		} else {
 			b.WriteByte(s[i])
 			i++
 		}
@@ -138,8 +167,12 @@ func scan(b *strings.Builder, s string, values []string, final bool) int {
 	return i
 }
 
-// couldGrow says whether rest is a proper prefix of a secret longer than it.
+// couldGrow says whether rest is a proper prefix of a secret or a token longer
+// than it.
 func couldGrow(rest string, values []string) bool {
+	if len(rest) < tokenLen && token(rest) == len(rest) {
+		return true
+	}
 	for _, v := range values {
 		if len(v) > len(rest) && strings.HasPrefix(v, rest) {
 			return true
@@ -191,14 +224,6 @@ func (x *writer) Close() error {
 // secret, which it keeps in held. With final, nothing is kept.
 func (x *writer) emit(s string, final bool) error {
 	values := x.r.snapshot()
-	if len(values) == 0 {
-		x.held = ""
-		if s == "" {
-			return nil
-		}
-		_, err := io.WriteString(x.w, s)
-		return err
-	}
 	var b strings.Builder
 	n := scan(&b, s, values, final)
 	x.held = s[n:]

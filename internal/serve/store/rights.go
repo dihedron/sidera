@@ -123,6 +123,9 @@ func allowed(ctx context.Context, q querier, account string, by Actor, action Ac
 	if by.server {
 		return nil
 	}
+	if by.program && (action == Administer || action == Approve) {
+		return fmt.Errorf("%w: a program, to %s %s", ErrDenied, action, o)
+	}
 	grants, err := grantsOf(ctx, q, account, by.ID)
 	if err != nil {
 		return err
@@ -169,7 +172,8 @@ func (t Subject) args() (user, group *int64) {
 // without an administrator who can sign in.
 var ErrLastAdministrator = errors.New("the account would have no administrator left")
 
-// Grant gives a role on an object. It takes an administrator of the object.
+// Grant gives a role on an object. It takes an administrator of the object. A
+// program is no approver and no administrator.
 func (s *Store) Grant(ctx context.Context, account string, by Actor, to Subject, role Role, o Object) error {
 	if !slices.Contains(grantable[o.Kind], role) {
 		return fmt.Errorf("%s is not a role on a %s", role, o.Kind)
@@ -179,6 +183,15 @@ func (s *Store) Grant(ctx context.Context, account string, by Actor, to Subject,
 	}
 	user, group := to.args()
 	return s.change(ctx, account, by, Administer, o, "grant", fmt.Sprintf("%s on %s to %s", role, o, to), func(tx pgx.Tx) error {
+		if role == Administrator || role == Approver {
+			var program bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE account = $1 AND id = $2 AND provider = 'program')`, account, to.User).Scan(&program); err != nil {
+				return err
+			}
+			if program {
+				return fmt.Errorf("a program cannot be %s: that takes a person", role)
+			}
+		}
 		_, err := tx.Exec(ctx, `INSERT INTO grants (account, user_id, group_id, role, kind, object) VALUES ($1, $2, $3, $4, $5, $6)`,
 			account, user, group, role, o.Kind, o.ID)
 		return err
@@ -208,7 +221,7 @@ func keepAdministrator(ctx context.Context, tx pgx.Tx, account string, f func() 
 	}
 	var left bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users u JOIN grants g ON g.account = u.account
-		WHERE u.account = $1 AND NOT u.disabled AND g.kind = 'account' AND g.role = 'administrator'
+		WHERE u.account = $1 AND NOT u.disabled AND u.provider <> 'program' AND g.kind = 'account' AND g.role = 'administrator'
 			AND (g.user_id = u.id OR g.group_id IN (SELECT m.group_id FROM members m WHERE m.account = $1 AND m.user_id = u.id)))`, account).Scan(&left)
 	if err == nil && !left {
 		return ErrLastAdministrator

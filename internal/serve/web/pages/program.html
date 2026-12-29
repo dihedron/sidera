@@ -1,0 +1,26 @@
+{{define "tokens"}}<div id="tokens">{{$id := .ID}}
+{{with .Token}}<div class="alert alert-warning" role="status"><p>This is the token. Copy it now, to where the program keeps its secrets: it is not shown again.</p><pre>{{.}}</pre></div>{{end}}
+<h2>Tokens</h2>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col">Ends</th><th scope="col">Last used</th><th scope="col">From</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+<tbody>{{range .Tokens}}
+<tr><td>{{.Name}}</td><td data-label="State">{{if .Ended}}<span class="badge">ended</span>{{else if .EndsSoon}}<span class="badge badge-warning">ends soon</span>{{else}}<span class="badge badge-success">active</span>{{end}}</td><td class="nowrap" data-label="Ends">{{when .EndsAt}}</td><td class="nowrap" data-label="Last used">{{with when .UsedAt}}{{.}}{{else}}<span class="muted">never</span>{{end}}</td><td class="mono" data-label="From">{{range .Networks}}<div>{{.}}</div>{{else}}<span class="muted">everywhere</span>{{end}}</td>
+<td><form method="post" action="/programs/{{$id}}/tokens/{{.ID}}/remove" hx-post="/programs/{{$id}}/tokens/{{.ID}}/remove" hx-confirm="Take the token {{.Name}} away? What uses it stops working at once." {{hx}}><button class="button-danger">Take away</button></form></td></tr>{{else}}
+<tr><td colspan="6" class="muted">None yet.</td></tr>{{end}}
+</tbody></table></div>
+<p class="hint">The time of the last use is to the hour.</p>
+{{if lt (len .Tokens) .Most}}<form class="card" method="post" action="/programs/{{$id}}/tokens" hx-post="/programs/{{$id}}/tokens" hx-target="#tokens" hx-swap="outerHTML" autocomplete="off" {{hx}}>
+  <h2>New token</h2>
+  <label>Name <input name="name" required autocapitalize="none" spellcheck="false" aria-describedby="name-hint"></label>
+  <p id="name-hint" class="hint">Where it is used, such as <span class="mono">build-server</span>. The audit log shows it.</p>
+  <label>Days <input name="days" type="number" required min="1" max="{{.MostDays}}" value="90"></label>
+  <label>Networks <input name="networks" class="mono" spellcheck="false" aria-describedby="networks-hint"></label>
+  <p id="networks-hint" class="hint">From where it counts, with commas: <span class="mono">192.0.2.0/24, 198.51.100.7</span>. Empty: from everywhere.</p>
+  <button>Make a token</button>
+</form>{{else}}<p class="muted">A program has at most {{.Most}} tokens. Take one away to make another.</p>{{end}}
+</div>{{end}}
+{{define "content"}}<h1>{{.Name}}</h1>
+<p>A program that calls the API of this server with a token.{{if .Disabled}} <span class="badge">disabled</span> None of its tokens counts.{{end}} It may do what its <a href="/people">roles</a> say, but it never administers or approves.</p>
+{{template "tokens" .}}
+<h2>Try a token</h2>
+<div class="card"><pre>curl -H "Authorization: Bearer $SIDERA_TOKEN" {{.PublicURL}}/api/v1/me</pre></div>{{end}}

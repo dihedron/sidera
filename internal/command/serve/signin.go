@@ -70,11 +70,11 @@ func (c *signIn) settings(set *settings, dir string, read func(name, ref string)
 	if len(c.Providers) == 0 && (set.noLocal || set.emergency != "") {
 		return errors.New("sign_in: without a provider, all local users must be able to sign in")
 	}
-	seen := map[string]bool{store.Local: true}
+	seen := map[string]bool{store.Local: true, store.Program: true}
 	for i, p := range c.Providers {
 		at := fmt.Sprintf("sign_in.providers[%d]", i)
 		if !providerName.MatchString(p.Name) || seen[p.Name] {
-			return fmt.Errorf("%s: name %q: want at most 32 of a-z, 0-9 and -, not local, and no name twice", at, p.Name)
+			return fmt.Errorf("%s: name %q: want at most 32 of a-z, 0-9 and -, neither local nor program, and no name twice", at, p.Name)
 		}
 		seen[p.Name] = true
 		at += " (" + p.Name + ")"
