@@ -71,6 +71,29 @@ def audit(entries, runs, accepted, unsure, denied, unsure_denied):
     return out
 
 
+def once(runs, asked):
+    """runs: (id, name) in the database. asked: the name of each run that a
+    program asked for, once or more with one key -> the IDs that it was given."""
+    out, have = [], {}
+    for i, name in runs:
+        have.setdefault(name, []).append(i)
+    for name, ids in sorted(have.items()):
+        if len(ids) > 1:
+            out.append(f"{name} was asked for once, and is there as the runs {ids}")
+    for name, given in sorted(asked.items()):
+        if set(given) != set(have.get(name, [])):
+            out.append(f"{name} was given the runs {given}, and is there as {have.get(name, [])}")
+    return out
+
+
+def streamed(seen, there):
+    """The IDs of the events that a stream gave, and of all that there are."""
+    if seen == there:
+        return []
+    return [f"{len(seen)} events in the stream, {len(there)} in the database: missing {sorted(set(there) - set(seen))[:5]}, "
+            f"twice {sorted({s for s in seen if seen.count(s) > 1})[:5]}"]
+
+
 def stuck(runs, now, limit=600):
     """runs: (id, state, time of the last progress) of those that go on."""
     return [f"run {i} is {s} without progress for {int(now - at)} s" for i, s, at in runs if now - at > limit]

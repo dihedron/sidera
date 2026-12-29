@@ -35,6 +35,8 @@ A driver on the host uses the pages through `lb`, as people do: it has six users
 - **long**: steps of 20 seconds, so that a fault meets an operation in flight.
 - **broken**: a course that fails on purpose, and must be reported as failed.
 
+Two programs ask for four runs in ten over the API, as `sidera-serve-api.md` §7 wants. They ask until there is an answer, with the same `Idempotency-Key`; three times in ten they ask twice at once. Two thirds of these runs are followed, half with `wait` and half as a stream of events that goes on after a break.
+
 Every half hour the driver pushes a commit, has it approved, and goes on with it.
 
 ## 4. The faults
@@ -67,7 +69,9 @@ After every fault, and all of it again at the end:
 7. **No secret** in a log, an event or syslog: the values of the lab are searched for in all of them.
 8. **No leak**: after the first hour, the memory, the file descriptors and the connections to the database of each process grow by less than 20%.
 
-A break of 1, 2, 4, 5 or 7 stops the run at once, and leaves everything standing. The others are counted and reported.
+9. **What a program asks for is there once**: one run for each key, the one that every answer named, also when the web processes were killed in between. A stream that ended had every event of the run, once and in order.
+
+A break of 1, 2, 4, 5 or 7, or of a run that is there twice or not at all, stops the run at once, and leaves everything standing. The others are counted and reported.
 
 ## 6. Schedule
 
@@ -89,6 +93,8 @@ A failure of the product is written up with its seed and fixed in a pull request
 Sign-in through LDAP, OpenID Connect or SAML (B-46), an upgrade from one release to the next under load, more than three workers, and the BSDs.
 
 ## 9. Result
+
+This run was before the programs of section 3 and check 9 came.
 
 Run on 2026-12-28 from 18:46, for 8 hours, with sidera 0.19.1 and the LXD plugin 0.8.0; seed 1798480002.
 

@@ -43,6 +43,18 @@ class Checks(unittest.TestCase):
         self.bad(checks.audit({"ok": 3}, [1, 2, 3], [1], 1, 0, 0), "1 without an answer")
         self.bad(checks.audit({"ok": 1}, [1], [1], 0, 1, 0), "1 refused")
 
+    def test_once(self):
+        self.assertEqual(checks.once([(1, "a"), (2, "b")], {"a": [1, 1]}), [])
+        self.bad(checks.once([(1, "a"), (2, "a")], {"a": [1]}), "as the runs [1, 2]")
+        self.bad(checks.once([(1, "a")], {"a": [1, 2]}), "given the runs [1, 2]")
+        self.bad(checks.once([], {"a": [1]}), "there as []")
+
+    def test_streamed(self):
+        self.assertEqual(checks.streamed(["1.1", "1.2"], ["1.1", "1.2"]), [])
+        self.bad(checks.streamed(["1.1"], ["1.1", "1.2"]), "missing ['1.2']")
+        self.bad(checks.streamed(["1.1", "1.1"], ["1.1"]), "twice ['1.1']")
+        self.bad(checks.streamed(["1.2", "1.1"], ["1.1", "1.2"]), "2 events")
+
     def test_stuck(self):
         self.assertEqual(checks.stuck([(1, "queued", 500)], 1000), [])
         self.bad(checks.stuck([(1, "queued", 300)], 1000), "run 1 is queued")
