@@ -229,8 +229,9 @@ func TestLab(t *testing.T) {
 	})
 
 	p.Close()
+	// .cache/motd.legal-displayed: Ubuntu's pam_motd notes a login there
 	for family, id := range l.names {
-		if left := docker(t, "exec", id, "sh", "-c", "ls -A /tmp; ls -A /home/deploy | grep -v '^\\.[bp]' || true"); left != "" {
+		if left := docker(t, "exec", id, "sh", "-c", "ls -A /tmp; find /home/deploy -mindepth 1 ! -name '.[bp]*' ! -name .cache ! -name motd.legal-displayed"); left != "" {
 			t.Errorf("%s: left behind: %s", family, left)
 		}
 	}
