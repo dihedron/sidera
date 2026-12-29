@@ -1,0 +1,24 @@
+{{define "content"}}{{$c := .Schedule}}{{$to := print "/voyages/" $c.Voyage "/schedules"}}{{if $c.ID}}{{$to = print "/schedules/" $c.ID}}{{end}}<h1>{{.Title}}</h1>
+{{if not .Programs}}<div class="alert alert-warning"><p>There is no program yet. A schedule has the rights of a program, which stays when people leave: add one under <a href="/people">People and roles</a>, and grant it the role of operator on this voyage. It needs no token.</p></div>{{end}}
+<form class="card" method="post" action="{{$to}}" hx-post="{{$to}}" {{hx}}>
+  <label>Name <input name="name" value="{{$c.Name}}" required autocapitalize="none" spellcheck="false" aria-describedby="name-hint"></label>
+  <p id="name-hint" class="hint">Such as <span class="mono">nightly</span>. Its runs and the audit log show it.</p>
+  <div hx-get="/schedules/times" hx-trigger="load, input delay:400ms" hx-target="#times" hx-include="closest form" {{hx}}>
+  <label>Times <input class="mono" name="spec" value="{{$c.Spec}}" required spellcheck="false" autocomplete="off" aria-describedby="spec-hint"></label>
+  <p id="spec-hint" class="hint">As in cron: minute, hour, day, month and day of the week. <span class="mono">30 2 * * *</span> is each night at 02:30, <span class="mono">0 8 * * MON</span> each Monday at 08:00, and <span class="mono">*/15 * * * *</span> every quarter of an hour.</p>
+  <label>Time zone <input name="zone" value="{{$c.Zone}}" required spellcheck="false" autocapitalize="none" data-own-zone aria-describedby="zone-hint"></label>
+  <p id="zone-hint" class="hint">Its name, such as Europe/Rome or UTC.</p>
+  </div>
+  <div id="times" aria-live="polite"></div>
+  <label>Mode <select name="mode" required><option value="simulate"{{if eq $c.Mode "simulate"}} selected{{end}}>simulate</option><option value="apply"{{if eq $c.Mode "apply"}} selected{{end}}>apply</option></select></label>
+  <label>With the rights of <select name="program" required aria-describedby="program-hint"><option value="">Choose one</option>{{range .Programs}}<option value="{{.ID}}"{{if eq .ID $c.Program}} selected{{end}}>{{.Name}}{{if .Disabled}} (disabled){{end}}</option>{{end}}</select></label>
+  <p id="program-hint" class="hint">A program with the role of operator on this voyage. It needs no token.</p>
+  <label>Values <textarea class="mono" name="params" rows="3" spellcheck="false" aria-describedby="params-hint">{{.Params}}</textarea></label>
+  <p id="params-hint" class="hint">For the parameters that the voyage leaves open, one NAME=VALUE on each line. A secret is a reference, such as vault:kv/db#password.</p>
+  <label>Late by at most, in minutes <input name="late" type="number" required min="1" max="{{.MaxLate}}" value="{{$c.Late}}" aria-describedby="late-hint"></label>
+  <p id="late-hint" class="hint">A time that no worker was there for starts the run later, up to this long. After that it is left out.</p>
+  <button>{{if $c.ID}}Save{{else}}Add{{end}}</button>
+</form>{{end}}
+
+{{define "times"}}{{with .Error}}<p class="hint">{{visible .}}</p>{{else}}<p class="hint">The next times, in {{.Zone}} and where you are:</p>
+<ol class="times">{{range .Times}}<li><span class="mono">{{.Format "Mon 2006-01-02 15:04 MST"}}</span> <span class="muted">{{when .}}</span></li>{{end}}</ol>{{end}}{{end}}

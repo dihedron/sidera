@@ -63,7 +63,7 @@ The name of the author is what the commit says, and anybody can write any name t
 
 === Runs
 
-Each run is a process of its own. Cancelling a run, and stopping the server, interrupt it so that it can be resumed; the next start of the server goes on with those that it interrupted itself. An operation that was cut short and is not safe to repeat waits for a person, who can resume the run and have it done again (<<Resuming a run>>).
+Each run is a process of its own. Cancelling a run, and stopping the server, interrupt it so that it can be resumed; the next start of the server goes on with those that it interrupted itself. An operation that was cut short and is not safe to repeat waits for a person, who can resume the run and have it done again (<<Resuming a run>>). If nobody will resume it, *Give it up* on its page ends it for good, and leaves its hosts as they are.
 
 A resumed run keeps the hosts that it began with, and refuses to go on if its courses have changed.
 
@@ -84,6 +84,43 @@ The pages show times in the time zone of the browser, with UTC in the tooltip. W
 A run keeps the voyage as it was when it was asked for, also if it still waits or is resumed later. A simulation can no longer be applied once the course, the fleet, the hosts or the fixed values are others: simulate it again.
 
 It takes the role of administrator on everything, as adding a voyage does. An administrator of the voyage alone could otherwise make it a course of another project, on another fleet.
+
+=== Voyages at set times
+
+A schedule has a voyage run by itself: a backup each night, or a simulation each morning that shows what has drifted. *New schedule* on the page of the voyage asks for:
+
+[cols="1,3"]
+|===
+| Field | What it is
+
+| Times
+| The five fields of cron: minute, hour, day, month and day of the week. `30 2 * * *` is each night at 02:30, and `0 8 * * MON` each Monday at 08:00.
+
+| Time zone
+| Its name, such as `Europe/Rome`. The form shows the next five times, in that zone and in that of the browser.
+
+| Mode
+| `simulate` or `apply`.
+
+| With the rights of
+| A program (<<Programs>>) with the role of operator on the voyage. It needs no token. It is not a person, so that the schedule goes on when people leave. The page of the program lists its schedules.
+
+| Values
+| For parameters that the voyage leaves open, one `NAME=VALUE` on each line.
+
+| Late by at most
+| How long after its time a run may still start, when no worker was there: an hour unless set otherwise, and a day at most.
+|===
+
+* A run uses the commit that is approved when its time comes.
+* A time is left out while the run before is not over. A run that was interrupted holds up its schedule until a person resumes it or gives it up, as its hosts may be half done; a run that failed does not.
+* If several times pass while no worker is there, the voyage runs once.
+* When the clocks go forward over a time, it runs as they have jumped. When they go back, a time that comes twice runs the first time only. Times without an hour, such as `*/15 * * * *`, go on through both.
+* If the run cannot be asked for, as the program was disabled, lost its role or no commit is approved, nothing runs until the next time.
+
+The page of the voyage shows the next time of each schedule, and what happened the last time: its run, or why there was none. The audit log has every time that came, with the program and the schedule. Everybody who sees the voyage sees its schedules. To add, change, turn off or remove one takes the role of administrator on everything, as adding a voyage does. A voyage has 20 at most.
+
+Times follow the clock of the database.
 
 === Who may do what
 

@@ -501,7 +501,7 @@ func TestEveryQueryNamesTheAccount(t *testing.T) {
 					return !inner
 				})
 				q := text.String()
-				if !statement.MatchString(q) || strings.Contains(q, "migrations") || strings.Contains(q, "advisory") {
+				if !statement.MatchString(q) || strings.Contains(q, "migrations") || strings.Contains(q, "advisory") || q == "SELECT now()" {
 					continue
 				}
 				n++

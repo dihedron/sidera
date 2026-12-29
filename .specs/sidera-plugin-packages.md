@@ -1,6 +1,6 @@
 # Plugins as packages of the operating system
 
-Status: **approved** on 2026-12-29, with the points at the end. Backlog B-38, the part on packages.
+Status: **done**, in 0.23.0 (approved on 2026-12-29, with the points at the end). Backlog B-38, the part on packages.
 
 ## 1. Purpose
 

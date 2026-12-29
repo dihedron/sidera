@@ -38,6 +38,11 @@
   localTimes();
   new MutationObserver(localTimes).observe(document.body, { childList: true, subtree: true });
 
+  // a new schedule is in the time zone of whoever makes it, unless they change it
+  document.querySelectorAll('input[data-own-zone]').forEach(function (el) {
+    el.value = el.value || Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  });
+
   function closeMenus(except) {
     document.querySelectorAll('details.user-menu[open]').forEach(function (menu) {
       if (menu !== except) {

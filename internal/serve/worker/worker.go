@@ -47,7 +47,7 @@ type Options struct {
 const (
 	poll   = time.Second            // for new runs, and for a request to cancel
 	flush  = 250 * time.Millisecond // of events to the database
-	rescue = 5 * time.Second        // for the runs of workers that are gone
+	rescue = 5 * time.Second        // for the runs of workers that are gone, and the schedules that are due
 	most   = 1000                   // events that wait; then the run does
 )
 
@@ -99,6 +99,9 @@ func (o Options) serve(ctx context.Context) error {
 			if n > 0 {
 				o.Log.Warn("took over the runs of a worker that is gone", "runs", n)
 			}
+			if err := o.come(ctx, w); err != nil {
+				return err
+			}
 			recovered = time.Now()
 		}
 		for free := true; free; {
@@ -125,6 +128,25 @@ func (o Options) serve(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-tick.C:
+		}
+	}
+}
+
+// come asks for the runs of all schedules whose time has come.
+func (o Options) come(ctx context.Context, w *store.Worker) error {
+	for {
+		c, err := w.Come(ctx, o.Account)
+		if err != nil || c == nil {
+			return err
+		}
+		log := o.Log.With("voyage", c.Schedule.VoyageName, "schedule", c.Schedule.Name)
+		switch {
+		case c.Err != nil:
+			log.Error("a schedule could not ask for its run", "error", c.Err)
+		case c.Run == 0:
+			log.Warn("a schedule started nothing", "why", c.Why)
+		default:
+			log.Info("a schedule asked for a run", "run", c.Run)
 		}
 	}
 }
