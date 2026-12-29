@@ -23,8 +23,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/dihedron/sidera/internal/serve/api"
 	"github.com/dihedron/sidera/internal/serve/signin"
 	"github.com/dihedron/sidera/internal/serve/store"
@@ -108,7 +106,7 @@ func (s *server) routes() http.Handler {
 		static.ServeHTTP(w, r)
 	})
 	// programs have tokens and no session: nothing below is for them
-	mux.Handle("/api/", api.New(api.Options{Store: s.Store, Account: s.Account, Source: s.source, Log: s.Log}))
+	mux.Handle("/api/", api.New(api.Options{Store: s.Store, Account: s.Account, PublicURL: s.PublicURL, Source: s.source, Log: s.Log}))
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("GET /login/{provider}", s.begin)
@@ -320,12 +318,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, by *asker, err err
 	}
 	status, text := http.StatusUnprocessableEntity, err.Error()
 	var (
-		wait   *store.WaitError
-		pe     *pgconn.PgError
-		ce     *pgconn.ConnectError
-		ne     net.Error
-		large  *http.MaxBytesError
-		broken = errors.As(err, &pe) || errors.As(err, &ce) || errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded)
+		wait  *store.WaitError
+		large *http.MaxBytesError
 	)
 	switch {
 	case errors.Is(err, store.ErrDenied):
@@ -339,9 +333,9 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, by *asker, err err
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.For.Seconds())+1))
 	case errors.As(err, &large):
 		status = http.StatusRequestEntityTooLarge
-	case errors.Is(err, store.ErrState), errors.Is(err, store.ErrMoved), errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrExists), errors.Is(err, store.ErrLastAdministrator):
+	case errors.Is(err, store.ErrState), errors.Is(err, store.ErrMoved), errors.Is(err, store.ErrChanged), errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrExists), errors.Is(err, store.ErrLastAdministrator):
 		status = http.StatusConflict
-	case broken:
+	case store.Broken(err):
 		s.Log.ErrorContext(r.Context(), "a request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		status, text = http.StatusInternalServerError, "The server could not do this. Its log says why."
 	}

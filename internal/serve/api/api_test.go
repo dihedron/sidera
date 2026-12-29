@@ -109,6 +109,7 @@ func TestRefused(t *testing.T) {
 		if err := json.Unmarshal(b, &p); err != nil || a.StatusCode != c.status || p.Status != c.status || p.Code != c.code || p.Detail == "" || a.Header.Get("Content-Type") != "application/problem+json" {
 			t.Errorf("%s %s %q: %d %s", c.method, c.path, c.header, a.StatusCode, b)
 		}
+		described(t, document(t), c.method, c.path, a, b)
 		if (c.status == 401) != (a.Header.Get("WWW-Authenticate") != "") || (c.status == 405) != (a.Header.Get("Allow") != "") {
 			t.Errorf("%s %s %q: %v", c.method, c.path, c.header, a.Header)
 		}

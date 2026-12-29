@@ -357,13 +357,18 @@ func (o Options) allowed(dir string) error {
 	return nil
 }
 
-// expire deletes the events of old runs, now and every hour, until ctx ends.
+// expire deletes the events of old runs, if they are not kept for ever, and
+// the keys of old requests, now and every hour, until ctx ends.
 func (o Options) expire(ctx context.Context, w *store.Worker) {
-	if o.Keep == 0 {
-		return
-	}
 	for {
-		n, err := w.Expire(ctx, o.Account, time.Now().Add(-o.Keep))
+		if err := w.Forget(ctx, o.Account); err != nil && ctx.Err() == nil {
+			o.Log.Error("old requests are not deleted", "error", err)
+		}
+		var n int64
+		var err error
+		if o.Keep != 0 {
+			n, err = w.Expire(ctx, o.Account, time.Now().Add(-o.Keep))
+		}
 		if err != nil && ctx.Err() == nil {
 			o.Log.Error("old events are not deleted", "error", err)
 		}
