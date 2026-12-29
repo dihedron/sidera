@@ -71,3 +71,14 @@ def test_an_answer_that_calls(ctx):
     mock.op("t.restart", answer = lambda c: {"changed": True})
     mock.op("t.pkg", answer = lambda c: {"changed": t.restart(host("w1")).changed})
     assert.true(t.pkg(host("w1"), name = "x").changed)
+
+def test_approve(ctx):
+    assert.eq(approve("go on?", timeout = "5m").by, "test")
+    mock.op("approve", returns = {"by": "ann", "comment": "fine"})
+    r = approve("and now?")
+    assert.eq([r.by, r.comment], ["ann", "fine"])
+    mock.op("approve", fails = "approval_refused", message = "not today")
+    o = attempt(approve, "really?")
+    assert.eq([o.error.kind, o.error.message], ["approval_refused", "not today"])
+    assert.eq([c.args["message"] for c in mock.calls("approve")], ["go on?", "and now?", "really?"])
+    assert.eq(mock.calls("approve")[0].args["timeout"], "5m0s")

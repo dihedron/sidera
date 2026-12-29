@@ -60,9 +60,9 @@ func (w *Worker) Close() {
 func (w *Worker) Recover(ctx context.Context, account string) (int64, error) {
 	tag, err := w.s.pool.Exec(ctx, `WITH busy AS MATERIALIZED (SELECT DISTINCT worker FROM runs WHERE account = $1 AND state = 'running'),
 		gone AS MATERIALIZED (SELECT worker FROM busy WHERE pg_try_advisory_xact_lock(worker))
-		UPDATE runs SET state = CASE WHEN NOT cancel AND part < $2 THEN 'queued' WHEN mode = 'apply' THEN 'interrupted' ELSE 'aborted' END,
-			message = CASE WHEN cancel THEN 'cancelled; its worker is gone' WHEN part < $2 THEN '' ELSE 'its workers were lost too often' END,
-			ended_at = CASE WHEN NOT cancel AND part < $2 THEN NULL ELSE now() END,
+		UPDATE runs SET state = CASE WHEN NOT cancel AND part - waits < $2 THEN 'queued' WHEN mode = 'apply' THEN 'interrupted' ELSE 'aborted' END,
+			message = CASE WHEN cancel THEN 'cancelled; its worker is gone' WHEN part - waits < $2 THEN '' ELSE 'its workers were lost too often' END,
+			ended_at = CASE WHEN NOT cancel AND part - waits < $2 THEN NULL ELSE now() END,
 			resume = (mode = 'apply'), rerun = false
 		WHERE account = $1 AND state = 'running' AND worker IN (SELECT worker FROM gone)`, account, maxParts)
 	return tag.RowsAffected(), err
@@ -91,6 +91,12 @@ func (w *Worker) Take(ctx context.Context, account string) (*Job, error) {
 		}
 		if err = w.s.prepare(ctx, account, j); err == nil {
 			return j, nil
+		}
+		if errors.Is(err, errAnswerer) {
+			if err := w.waitAgain(ctx, account, j); err != nil {
+				return nil, errors.Join(err, w.requeue(ctx, account, j.ID))
+			}
+			continue
 		}
 		if !errors.Is(err, ErrDenied) && !errors.Is(err, ErrNotFound) {
 			return nil, errors.Join(err, w.requeue(ctx, account, j.ID))
@@ -145,6 +151,9 @@ func (s *Store) prepare(ctx context.Context, account string, j *Job) (err error)
 	if err := s.Allowed(ctx, account, Actor{ID: j.AskedBy, Name: j.AskedName}, Operate, j.Course.object()); err != nil {
 		return err
 	}
+	if err := s.answerer(ctx, account, &j.Run, j.Course.object()); err != nil {
+		return err
+	}
 	if err := s.pool.QueryRow(ctx, `SELECT p.directory, p.url, f.id, f.name, f.project_id, f.source, coalesce(q.directory, ''), coalesce(q.url, '') FROM projects p
 		JOIN fleets f ON f.account = p.account AND f.id = $3 LEFT JOIN projects q ON q.account = f.account AND q.id = f.project_id
 		WHERE p.account = $1 AND p.id = $2`, account, j.Course.Project, j.Course.Fleet).
@@ -155,9 +164,27 @@ func (s *Store) prepare(ctx context.Context, account string, j *Job) (err error)
 		return fmt.Errorf("a project that is a directory of the machine runs in development mode only: %w", ErrDenied)
 	}
 	if j.Fleet.Project == nil {
-		j.Hosts, err = fleetJSON(ctx, s.pool, account, j.Fleet.ID)
+		j.Hosts, err = s.hostsOf(ctx, account, j)
 	}
 	return err
+}
+
+// hostsOf is the fleet of a run that is in the database: as it was when the
+// run began, since a run that goes on elsewhere, or after days, must find the
+// hosts that it had.
+func (s *Store) hostsOf(ctx context.Context, account string, j *Job) ([]byte, error) {
+	var kept *string
+	if err := s.pool.QueryRow(ctx, `SELECT hosts FROM runs WHERE account = $1 AND id = $2`, account, j.ID).Scan(&kept); err != nil {
+		return nil, err
+	}
+	if kept != nil {
+		return []byte(*kept), nil
+	}
+	hosts, err := fleetJSON(ctx, s.pool, account, j.Fleet.ID)
+	if err != nil {
+		return nil, err
+	}
+	return hosts, one(s.pool.Exec(ctx, `UPDATE runs SET hosts = $3 WHERE account = $1 AND id = $2`, account, j.ID, string(hosts)))
 }
 
 func (w *Worker) requeue(ctx context.Context, account string, id int64) error {
@@ -171,7 +198,7 @@ func (w *Worker) requeue(ctx context.Context, account string, id int64) error {
 func (w *Worker) Again(ctx context.Context, account string, run int64, events []Event) (again bool, err error) {
 	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE runs SET state = 'queued', resume = (mode = 'apply')
-			WHERE account = $1 AND id = $2 AND worker = $3 AND state = 'running' AND NOT cancel AND part < $4`, account, run, w.id, maxParts)
+			WHERE account = $1 AND id = $2 AND worker = $3 AND state = 'running' AND NOT cancel AND part - waits < $4`, account, run, w.id, maxParts)
 		if again = tag.RowsAffected() == 1; err != nil || !again {
 			return err
 		}
@@ -206,7 +233,7 @@ func record(ctx context.Context, tx pgx.Tx, account string, run int64, events []
 // Finish records how a run ended, with its last events.
 func (w *Worker) Finish(ctx context.Context, account string, run int64, end, message string, changed int, events []Event) error {
 	return pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
-		if err := state(one(tx.Exec(ctx, `UPDATE runs SET state = $3, message = $4, changed = $5, ended_at = now() WHERE account = $1 AND id = $2 AND worker = $6 AND state = 'running'`,
+		if err := state(one(tx.Exec(ctx, `UPDATE runs SET state = $3, message = $4, changed = $5, ended_at = now(), hosts = CASE $3 WHEN 'interrupted' THEN hosts END WHERE account = $1 AND id = $2 AND worker = $6 AND state = 'running'`,
 			account, run, end, clean(message), changed, w.id))); err != nil {
 			return err
 		}

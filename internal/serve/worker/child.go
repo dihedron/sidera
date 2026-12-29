@@ -42,6 +42,8 @@ type end struct {
 	State   string `json:"state"`
 	Message string `json:"message,omitempty"`
 	Changed int    `json:"changed"`
+	// Question: the run waits for the answer to it, in the state Waiting.
+	Question *store.RunQuestion `json:"question,omitempty"`
 	// Away: nothing was done, and not for a fault of the run: the database did
 	// not answer, or the run was stopped while it got ready
 	Away bool `json:"away,omitempty"`
@@ -126,6 +128,10 @@ func (s *spec) run(ctx context.Context, events func(context.Context, engine.Even
 	case errors.Is(err, engine.ErrRunEnded):
 		out.Message = "the run ended when its worker was lost, which did not record how"
 	case !errors.As(err, &e):
+	case r != nil && r.Waiting != nil:
+		q := r.Waiting
+		out.State, out.Message = store.Waiting, ""
+		out.Question = &store.RunQuestion{Step: q.Step, Message: q.Message, SecondPerson: q.SecondPerson, Asked: q.Asked, Until: q.Until}
 	case e.Kind == engine.Interrupted:
 		out.State = store.Interrupted
 	case e.Kind == engine.Aborted:
@@ -158,6 +164,9 @@ func (s *spec) start(ctx context.Context, events func(context.Context, engine.Ev
 	agent := os.Getenv("SSH_AUTH_SOCK")
 	if j.Resume && j.Mode == store.Apply {
 		r := engine.Resume{RunID: j.RunID, RerunInFlight: j.Rerun, Params: j.Params, Dir: s.Dir, SSHAgent: agent, Events: events, EventTimeout: untimed}
+		if a := j.Reply; a != nil {
+			r.Answer = &engine.Answer{Step: a.Step, Yes: a.Yes, By: a.Name, Comment: a.Comment, At: a.At, Second: a.Second}
+		}
 		for until := time.Now().Add(busy); ; {
 			res, err := p.Resume(ctx, r)
 			switch {

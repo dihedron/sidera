@@ -20,5 +20,5 @@ Every command of sidera ends with one of these statuses; `sidera course apply`, 
 | Nothing ran: a usage error, or an error in the configuration, the lockfile, a plugin or a schema, found before the first operation.
 
 | `4`
-| The run was aborted: by its deadline (`--timeout`), by the step budget (`--max-steps`), or by an interrupt. With a database of runs, it can be resumed (<<Resuming a run>>).
+| The run was aborted: by its deadline (`--timeout`), by the step budget (`--max-steps`), or by an interrupt; or it waits for the answer of a person. With a database of runs, it can be resumed (<<Resuming a run>>).
 |===

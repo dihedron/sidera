@@ -99,6 +99,12 @@ func (o Options) serve(ctx context.Context) error {
 			if n > 0 {
 				o.Log.Warn("took over the runs of a worker that is gone", "runs", n)
 			}
+			if n, err = w.Overdue(ctx, o.Account); err != nil {
+				return err
+			}
+			if n > 0 {
+				o.Log.Info("nobody answered the questions of runs in time", "runs", n)
+			}
 			if err := o.come(ctx, w); err != nil {
 				return err
 			}
@@ -269,11 +275,16 @@ func (o Options) finish(ctx context.Context, w *store.Worker, j *store.Job, e *e
 			return true
 		}
 	}
-	err := w.Finish(on, o.Account, j.ID, e.State, e.Message, e.Changed, events)
+	var err error
+	if e.Question != nil {
+		err = w.Wait(on, o.Account, j.ID, *e.Question, e.Changed, events)
+	} else {
+		err = w.Finish(on, o.Account, j.ID, e.State, e.Message, e.Changed, events)
+	}
 	switch {
 	case err == nil:
 		log.Info("a run ended", "state", e.State, "changed", e.Changed)
-		if e.State != store.Interrupted {
+		if e.State != store.Interrupted && e.State != store.Waiting {
 			if err := errors.Join(os.RemoveAll(filepath.Join(o.dir(j), j.RunID)), os.RemoveAll(o.hosts(j))); err != nil {
 				log.Error("files of a run stay", "error", err)
 			}
@@ -309,11 +320,8 @@ func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
 	}
 	if j.Hosts != nil {
 		s.Hosts = o.hosts(j)
-		// a run that goes on keeps the hosts that it began with
-		if _, err := os.Stat(s.Hosts); err != nil {
-			if err := os.WriteFile(s.Hosts, j.Hosts, 0o600); err != nil {
-				return nil, err
-			}
+		if err := os.WriteFile(s.Hosts, j.Hosts, 0o600); err != nil {
+			return nil, err
 		}
 	}
 	simulation := j.Mode == store.Simulate

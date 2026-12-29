@@ -465,6 +465,17 @@ func (s *Store) Interrupted() bool {
 	return !s.tasks[mainTask].ended
 }
 
+// Last is the last recorded step of the main task, and its name; "" if there
+// is none.
+func (s *Store) Last() (durability.StepKey, string) {
+	t := s.task(mainTask)
+	n := len(t.steps) - 1
+	if n < 0 {
+		return durability.StepKey{}, ""
+	}
+	return durability.StepKey{TaskID: mainTask, Position: n}, t.steps[n].name
+}
+
 // interrupt ends the run: nothing is recorded any more.
 func (s *Store) interrupt(err error) {
 	s.mu.Lock()

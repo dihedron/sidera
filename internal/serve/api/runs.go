@@ -151,6 +151,16 @@ type run struct {
 	StartedAt   *time.Time        `json:"started_at,omitempty"`
 	EndedAt     *time.Time        `json:"ended_at,omitempty"`
 	URL         string            `json:"url"`
+	Question    *question         `json:"question,omitempty"` // that a waiting run has
+}
+
+// question is what a run waits with. Only a person can answer it, on the page
+// of the run.
+type question struct {
+	Message      string    `json:"message"`
+	SecondPerson bool      `json:"second_person"`
+	AskedAt      time.Time `json:"asked_at"`
+	Until        time.Time `json:"until"`
 }
 
 // runOf is a run as the API gives it, with the address of its page.
@@ -168,6 +178,9 @@ func (s *server) runOf(r *http.Request, x *store.Run) run {
 	}
 	out := run{ID: x.ID, Mode: x.Mode, State: x.State, Message: x.Message, Params: x.Params, Commit: x.Commit, FleetCommit: x.FleetCommit, Changes: x.Changed,
 		AskedBy: x.AskedName, AskedAt: x.AskedAt.UTC(), StartedAt: utc(x.StartedAt), EndedAt: utc(x.EndedAt), URL: base + "/runs/" + strconv.FormatInt(x.ID, 10)}
+	if q := x.Question; q != nil && x.State == store.Waiting {
+		out.Question = &question{q.Message, q.SecondPerson, q.Asked.UTC(), q.Until.UTC()}
+	}
 	out.Voyage.Name = x.Voyage
 	if x.VoyageID != nil {
 		out.Voyage.ID = *x.VoyageID

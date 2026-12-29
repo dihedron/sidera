@@ -169,8 +169,8 @@ func (c *Apply) Execute([]string) error {
 	if err != nil {
 		return exit(err)
 	}
-	return follow(c.Output, c.Detailed, c.Dir, c.State, func(ctx context.Context, events func(context.Context, engine.Event) error) (*engine.Result, error) {
-		r.Events, r.EventTimeout = events, untimed
+	return follow(c.Output, c.Detailed, c.Dir, c.State, func(ctx context.Context, a *asker) (*engine.Result, error) {
+		r.Events, r.EventTimeout, r.Approve = a.Events, untimed, a.Approve
 		return p.Run(ctx, r)
 	})
 }
@@ -181,14 +181,14 @@ const untimed = -1
 
 // follow shows a run as it goes, and turns what became of it into an exit
 // status. Ctrl-C and SIGTERM stop the run.
-func follow(rendering string, detailed bool, dir, state string, run func(context.Context, func(context.Context, engine.Event) error) (*engine.Result, error)) error {
+func follow(rendering string, detailed bool, dir, state string, run func(context.Context, *asker) (*engine.Result, error)) error {
 	sink, err := output.New(rendering, Stdout)
 	if err != nil {
 		return usage(err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	r, err := run(ctx, func(_ context.Context, e engine.Event) error { return sink.Write(e) })
+	r, err := run(ctx, newAsker(sink))
 	if cerr := sink.Close(); err == nil && cerr != nil {
 		return cerr
 	}
@@ -203,6 +203,12 @@ func follow(rendering string, detailed bool, dir, state string, run func(context
 		}
 		if state != "" {
 			more += " --state URL"
+		}
+		if q := r.Waiting; q != nil {
+			// the question may quote a host
+			text := fmt.Sprintf("the run waits for an answer, until %s:\n  %s\nanswer it with: sidera course resume %s%s --approve (or --refuse), and --comment TEXT to say why",
+				q.Until.Local().Format(time.DateTime), strings.ReplaceAll(output.Safe(q.Message), "\n", "\n  "), r.RunID, more)
+			return exit(&engine.Error{Kind: e.Kind, Err: errors.New(text)})
 		}
 		err = &engine.Error{Kind: e.Kind, Err: fmt.Errorf("%w\nresume it with: sidera course resume %s%s", err, r.RunID, more)}
 	}

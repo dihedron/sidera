@@ -136,6 +136,7 @@ func (s *server) routes() http.Handler {
 		"GET /runs/{id}/state":                      s.runState,
 		"GET /runs/{id}/live":                       s.live,
 		"POST /runs/{id}/cancel":                    s.cancel,
+		"POST /runs/{id}/answer":                    s.answer,
 		"POST /runs/{id}/resume":                    s.resume,
 		"POST /runs/{id}/give-up":                   s.giveUp,
 		"POST /runs/{id}/apply":                     s.applySimulated,
@@ -348,6 +349,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, by *asker, err err
 		large *http.MaxBytesError
 	)
 	switch {
+	case errors.Is(err, store.ErrOwnRun):
+		status, text = http.StatusForbidden, "The course wants the answer of another person than the one who asked for the run."
 	case errors.Is(err, store.ErrDenied):
 		status, text = http.StatusForbidden, "You are not allowed to do this."
 	case errors.Is(err, store.ErrNotFound):
@@ -359,7 +362,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, by *asker, err err
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.For.Seconds())+1))
 	case errors.As(err, &large):
 		status = http.StatusRequestEntityTooLarge
-	case errors.Is(err, store.ErrState), errors.Is(err, store.ErrMoved), errors.Is(err, store.ErrChanged), errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrExists), errors.Is(err, store.ErrLastAdministrator):
+	case errors.Is(err, store.ErrState), errors.Is(err, store.ErrNotAsked), errors.Is(err, store.ErrMoved), errors.Is(err, store.ErrChanged), errors.Is(err, store.ErrInUse), errors.Is(err, store.ErrExists), errors.Is(err, store.ErrLastAdministrator):
 		status = http.StatusConflict
 	case store.Broken(err):
 		s.Log.ErrorContext(r.Context(), "a request failed", "method", r.Method, "path", r.URL.Path, "error", err)
@@ -453,7 +456,7 @@ func when(t any) template.HTML {
 // badge is the CSS classes that give a state its colour.
 func badge(state string) string {
 	return "badge " + map[string]string{
-		store.Succeeded: "badge-success", store.Running: "badge-info", store.Interrupted: "badge-warning",
+		store.Succeeded: "badge-success", store.Running: "badge-info", store.Interrupted: "badge-warning", store.Waiting: "badge-warning",
 		store.Failed: "badge-danger", store.Refused: "badge-danger", store.Aborted: "badge-danger",
 	}[state]
 }

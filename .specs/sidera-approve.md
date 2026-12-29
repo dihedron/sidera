@@ -1,6 +1,6 @@
 # A course that waits for a person
 
-Status: **approved** on 2026-12-29, with the points at the end. Backlog B-47. Core engine §7 and §12; [sidera-durability.md](sidera-durability.md); [sidera-serve.md](sidera-serve.md).
+Status: **done** (approved on 2026-12-29, with the points at the end). Backlog B-47. Core engine §7 and §12; [sidera-durability.md](sidera-durability.md); [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 
@@ -63,6 +63,14 @@ The time of waiting does not count towards the deadline of the run.
 - A run that waits can be cancelled. The limit on restarts after lost workers does not count waits.
 - The audit log has the answer: who, which run, which question, the comment.
 - A run that waits is not over: a schedule (`sidera-serve-schedules.md`) leaves its times out until then.
+
+What building it settled:
+
+- To answer takes seeing the run too. The role `approver` on a project alone does not show it: its holder also needs to see the fleet.
+- Whoever resumed the run counts as one who asked for it, beside the one who asked first.
+- If the one who answered has lost the role before the worker takes the run, the run waits again with the same question. Once the course has the answer, their role no longer matters.
+- A run keeps the hosts of a fleet in the database as they were when it began, in the table and not only on its worker, so that another worker can go on with it.
+- A run goes on only with the version of sidera that began it, as every resumed run: answer those that wait before an upgrade.
 
 ## 5. Threat model
 

@@ -47,6 +47,15 @@ func New(kind string, w io.Writer) (event.Sink, error) {
 	}
 }
 
+// Aside runs f, which talks to the person at the terminal, while the live
+// region of the output is off the screen and no event is shown.
+func Aside(s event.Sink, f func() error) error {
+	if h, ok := s.(*human); ok {
+		return h.aside(f)
+	}
+	return f()
+}
+
 // File returns a sink that writes JSON Lines to a new file (mode 0600),
 // replacing any file already there; Close closes it.
 func File(path string) (event.Sink, error) {

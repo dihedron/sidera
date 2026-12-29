@@ -351,7 +351,7 @@ func onTime(times *Times, due, now time.Time, late time.Duration) (time.Time, er
 func (c *Schedule) start(ctx context.Context, tx pgx.Tx, account string) (run int64, err error) {
 	var busy int64
 	var state string
-	err = tx.QueryRow(ctx, `SELECT id, state FROM runs WHERE account = $1 AND schedule_id = $2 AND state IN ('queued', 'running', 'interrupted') ORDER BY id DESC LIMIT 1`, account, c.ID).Scan(&busy, &state)
+	err = tx.QueryRow(ctx, `SELECT id, state FROM runs WHERE account = $1 AND schedule_id = $2 AND state IN ('queued', 'running', 'waiting', 'interrupted') ORDER BY id DESC LIMIT 1`, account, c.ID).Scan(&busy, &state)
 	if err == nil {
 		return 0, fmt.Errorf("%w: the run before, %d, is %s", errLeftOut, busy, state)
 	}

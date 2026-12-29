@@ -33,6 +33,9 @@ include::../example/engine/main.go[tag=run]
 | Cancelling
 | The end of the context stops a run. With a database (`Options.State`), `Project.Resume` goes on with it later, on this machine or on another (<<Resuming a run>>).
 
+| Questions
+| `Run.Approve` answers `approve` (<<Waiting for a person>>), and the deadline of the run stands still meanwhile. Without it, or when it returns `ErrNoAnswer`, a run with a database ends with the kind `Interrupted` and its question in `Result.Waiting`; `Resume.Answer` goes on with it. Set `Answer.Second` only if the program knows that whoever answers is not who asked for the run.
+
 | Events
 | `Run.Events` receives each event of the logbook in order, one at a time, with its secrets masked. Its type (`engine.RunStart`, `engine.OpEnd` and so on) says what happened. It runs in a goroutine of its own, so a slow function does not hold up the hosts until 1024 events wait for it; `Run` returns after its last call. It observes the run and cannot refuse an operation. After an error it gets no more; the run goes on, and returns the error at its end. A call has 30 seconds, or `Run.EventTimeout` (negative: no limit): then its context ends, and the timeout counts as an error. Go cannot stop a function that ignores its context, so such a call may go on after `Run` has returned. The logbook does not depend on it, and has every event.
 

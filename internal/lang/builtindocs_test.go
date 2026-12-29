@@ -127,6 +127,7 @@ func TestBuiltinTypeDocs(t *testing.T) {
 		"match":    fields(m),
 		"call":     fields(callValue(nil, nil, &Record{typ: &RecordType{}}, options{})),
 		"endpoint": fields(&Endpoint{}),
+		"approval": fields(&Record{typ: approval().out}),
 		"secret":   fields(&Secret{}),
 	}
 	for name, attrs := range want {

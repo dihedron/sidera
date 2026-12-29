@@ -71,6 +71,21 @@ The page of a run that has ended shows what the course returned, with its secret
 
 A command that printed something, such as one of `cmd.sh` or `cmd.run`, has a small *+* at its left, which opens what it wrote to `stdout` and to `stderr`, in two tabs. The same *+* shows what an operation changed in a file. The output appears when the command has ended, with its secrets masked, and is cut after 16 KiB of each. Other operations have it when they fail, with what their script printed.
 
+==== Runs that wait for a person
+
+A course can ask whether to go on, with `approve` (<<Waiting for a person>>). Its run then ends for the time being and has the state _waiting_: it holds no worker and no host, and other runs can change its hosts meanwhile. Its page shows the question, until when it waits and what the run did so far, with *Approve*, *Refuse* and a comment. The first page says how many runs wait for your answer.
+
+* It takes the role of approver to answer, on the voyage, on its project or on everything, and to see the run: an approver of the project also needs to be a viewer of the fleet. An operator without that role cannot answer, and a program never can.
+* If the course wants a second person, whoever asked for the run or resumed it cannot answer.
+* With the answer the run goes on, at the commit and with the hosts that it had. If whoever answered has lost the role before that, the run waits again.
+* Without an answer in time it goes on too, and the course hears that nobody answered.
+* *Cancel* ends a run that waits for good.
+* A schedule leaves its times out while its run waits.
+
+The audit log has who answered what, with the comment. Answer the runs that wait before you upgrade sidera: a run goes on only with the version that began it.
+
+==== Finding runs
+
 *Run it again* opens the form of the voyage with the values of that run, to be changed or not. It starts a new run, with the commits that are approved now. The page *Runs* finds runs by their voyage and state, and by a text in the name of the voyage, who asked, a value, a commit or the reason why a run ended.
 
 `--runs`, or `runs` in the configuration, says how many go on at once in one worker. SSH uses the keys, the agent and the known hosts of the user who started the server, and the settings of the project's `sidera.yaml`.
@@ -140,7 +155,7 @@ Nothing is allowed unless granted. A role is granted to a user or a group, on a 
 | Change the hosts and groups of a fleet
 
 | Approver
-| Approve the commits of a project from Git, and have the server look for new ones
+| Approve the commits of a project from Git, have the server look for new ones, and answer the questions of runs
 
 | Administrator
 | All of it, and grant roles
@@ -160,7 +175,7 @@ An administrator adds a program on the page *People and roles*, grants it roles 
 * It can count from some networks only, such as `192.0.2.0/24`.
 * Taking a token away, or disabling its program, counts from the next request.
 
-Whatever its roles and those of its groups, a program never administers anything and never approves a commit: that takes a person.
+Whatever its roles and those of its groups, a program never administers anything, never approves a commit and never answers the question of a run: that takes a person.
 
 The program sends the token in a header, and nowhere else. This is how to try one:
 
@@ -184,7 +199,7 @@ call() { echo "Authorization: Bearer $SIDERA_TOKEN" | curl -fsS -H @- "$@"; }
 run=$(call "$api/voyages/12/runs" -H "Idempotency-Key: build-4711" \
   --json '{"mode": "apply", "params": {"version": "1.4.2"}}' | jq .id)
 state=queued
-while [ "$state" = queued ] || [ "$state" = running ]; do
+while case $state in queued|running|waiting) true;; *) false;; esac; do
   state=$(call "$api/runs/$run?wait=50" | jq -r .state)
 done
 [ "$state" = succeeded ]
@@ -194,6 +209,7 @@ done
 * A value has its JSON type. A secret is a reference, as in the pages. A worker checks the values when the run starts, and one with a wrong value ends as `refused`.
 * `wait` holds the answer back until the run is over, for up to 60 seconds. A proxy in between must wait longer than that for an answer.
 * The same request with the same `Idempotency-Key` gives the same run for a day, and starts no second one. Always send one, such as the number of the build: a program that got no answer cannot know whether the run was started, and can then ask again.
+* A `waiting` run has a `question`, which a person answers on its page.
 * An `interrupted` run can be resumed, by a person on its page or over the API.
 
 [cols="2,3"]

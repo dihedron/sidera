@@ -57,7 +57,7 @@ var grantable = map[Kind][]Role{
 	OfAccount: {Viewer, Operator, FleetManager, Approver, Administrator},
 	OfProject: {Viewer, Operator, Approver, Administrator},
 	OfFleet:   {Viewer, Operator, FleetManager, Administrator},
-	OfVoyage:  {Viewer, Operator, Administrator},
+	OfVoyage:  {Viewer, Operator, Approver, Administrator},
 }
 
 // Object is what an action is done to. A voyage names its project and its
@@ -97,6 +97,9 @@ func Allow(grants []Grant, action Action, o Object) bool {
 	}
 	if on(OfAccount, 0) || o.Kind != OfAccount && o.ID != 0 && on(o.Kind, o.ID) {
 		return true
+	}
+	if o.Kind == OfVoyage && action == Approve && o.Project != 0 && on(OfProject, o.Project) {
+		return true // nobody is an approver of a fleet
 	}
 	// to administer a voyage takes a role on itself or on the account
 	return o.Kind == OfVoyage && action != Administer && o.Project != 0 && o.Fleet != 0 && on(OfProject, o.Project) && on(OfFleet, o.Fleet)

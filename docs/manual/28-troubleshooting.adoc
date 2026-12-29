@@ -93,6 +93,12 @@ An operation that fails says why with an error kind, in the output, in its `op.e
 | `fail`
 | The course called `fail()`: the message is the course's own.
 
+| `approval_refused`
+| Somebody answered no to a question of the course (`approve`). The message has the name and the comment.
+
+| `approval_timeout`
+| Nobody answered a question of the course in time. Apply the course again, or give `approve` a longer `timeout`.
+
 | `max_fail`
 | A `parallel`, `serial` or `join` had more failures than its `max_fail` allows. The failures of each host are listed above it.
 

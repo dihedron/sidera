@@ -346,6 +346,29 @@ func TestRuns(t *testing.T) {
 	w.want("too many", 429, "too_many_queued")(w.ask("POST", path, `{"mode": "simulate"}`))
 }
 
+// A program sees what a run waits for, and cannot answer.
+func TestWaiting(t *testing.T) {
+	w := furnish(t)
+	w.grant(store.Operator)
+	id := w.want("start", 201, "")(w.ask("POST", fmt.Sprintf("/api/v1/voyages/%d/runs", w.voyage), `{"mode": "apply"}`)).ID
+	_, err := w.worker.Take(t.Context(), t.Name())
+	w.do(err)
+	now := time.Now().Truncate(time.Second)
+	w.do(w.worker.Wait(t.Context(), t.Name(), id, store.RunQuestion{Step: "s1", Message: "go on?", SecondPerson: true, Asked: now, Until: now.Add(time.Hour)}, 1, nil))
+	one := fmt.Sprintf("/api/v1/runs/%d", id)
+	r := w.want("look", 200, "")(w.ask("GET", one, ""))
+	if q := r.Question; r.State != store.Waiting || q == nil || q.Message != "go on?" || !q.SecondPerson || !q.AskedAt.Equal(now) || !q.Until.Equal(now.Add(time.Hour)) {
+		t.Errorf("%+v", r)
+	}
+	if a := w.call("POST", one+"/answer", "Bearer "+w.token); a.StatusCode != 404 {
+		t.Errorf("answer: %d", a.StatusCode)
+	}
+	w.want("resume", 409, "wrong_state")(w.ask("POST", one+"/resume", "{}"))
+	if r := w.want("cancel", 200, "")(w.ask("POST", one+"/cancel", "")); r.State != store.Aborted || r.Question != nil {
+		t.Errorf("%+v", r)
+	}
+}
+
 func TestMeter(t *testing.T) {
 	var m meter
 	now := time.Now()

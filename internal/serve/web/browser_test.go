@@ -181,6 +181,19 @@ func TestBrowser(t *testing.T) {
 			t.Errorf("a time in India: %q, want %s", x, local)
 		}
 	}
+	// a course that asks a person
+	question, err := w.s.Ask(t.Context(), w.account, w.actor("admin"), w.asks(false), store.Apply, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.wait(question, store.Waiting)
+	step("it waits for me", chromedp.Navigate(w.url), has("One run waits for your answer"), chromedp.Click(chromedp.CSS(`#waiting a`)), chromedp.Click(chromedp.CSS(`td a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#question button[value=yes]`)), has("<img src=x onerror=alert(1)>\u241b[31m go on?"))
+	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("main img, #question pre *").length`)); n != 0 || err != nil {
+		t.Errorf("the question became a part of the page: %d, %v", n, err)
+	}
+	shot("question")
+	step("yes", chromedp.SendKeys(chromedp.CSS(`#question textarea`), "looks <b>good</b>"), chromedp.Click(chromedp.CSS(`#question button[value=yes]`)), has("succeeded"), has("yes, by admin: looks <b>good</b>"))
+	shot("answered")
 	step("an error in the page", chromedp.Navigate(w.url+"/projects"), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "x"), chromedp.SendKeys(chromedp.CSS(`input[name=directory]`), "relative"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`#errors .alert`)))
 	shot("projects")
 	first := w.commit("first")

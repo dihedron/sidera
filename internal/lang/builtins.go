@@ -59,6 +59,7 @@ func programBuiltins() starlark.StringDict {
 		"requires": starlark.NewBuiltin("requires", builtinRequires),
 		"provides": starlark.NewBuiltin("provides", builtinProvides),
 		"param":    paramModule(),
+		"approve":  starlark.NewBuiltin("approve", builtinApprove),
 		"attempt":  starlark.NewBuiltin("attempt", builtinAttempt),
 		"retry":    starlark.NewBuiltin("retry", builtinRetry),
 		"wait_for": starlark.NewBuiltin("wait_for", builtinWaitFor),

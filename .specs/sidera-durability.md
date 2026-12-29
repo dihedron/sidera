@@ -116,6 +116,7 @@ sidera logbook discard RUN_ID         # removes what the database holds of a run
 - What the database holds of a run that succeeded is removed after `state.keep` (default `168h`), by the next run that starts. Runs that can be resumed stay until they are resumed or discarded.
 - `course simulate` and `course test` never use the database.
 - An interrupted run exits with 4 (aborted), as today, and prints the command that resumes it.
+- A run that waits for a person (`approve`, [sidera-approve.md](sidera-approve.md)) ends in the same way, and goes on with `--approve` or `--refuse`. Asking and the answer are two steps, so the time to answer counts from the first asking.
 
 ## 6. Threat model
 

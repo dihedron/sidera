@@ -357,7 +357,8 @@ func TestAllow(t *testing.T) {
 				}
 			}
 			project, fleet := Grant{role, OfProject, 1}, Grant{role, OfFleet, 2}
-			if Allow([]Grant{project}, a, voyage) || Allow([]Grant{fleet}, a, voyage) {
+			// to approve takes the project only: nobody is an approver of a fleet
+			if Allow([]Grant{project}, a, voyage) != (has && a == Approve) || Allow([]Grant{fleet}, a, voyage) {
 				t.Errorf("%s on half of a voyage: %s", role, a)
 			}
 			if got := Allow([]Grant{project, fleet}, a, voyage); got != (has && a != Administer) {
