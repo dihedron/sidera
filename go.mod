@@ -5,8 +5,10 @@ go 1.27.5
 require (
 	github.com/chromedp/cdproto v0.162.7
 	github.com/chromedp/chromedp v0.25.0
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dbos-inc/dbos-transact-golang v1.11.0
 	github.com/go-asn1-ber/asn1-ber v1.5.8
+	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/hashicorp/go-hclog v1.6.3
 	github.com/hashicorp/go-plugin v1.8.0
@@ -16,6 +18,7 @@ require (
 	go.starlark.net v0.0.0-20261221180255-43101ead1d42
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.62.0
+	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0

@@ -196,7 +196,7 @@ func settingsFor(address string, ca []byte) LDAP {
 	}
 }
 
-func provider(t *testing.T, c LDAP) Provider {
+func provider(t *testing.T, c LDAP) Password {
 	t.Helper()
 	p, err := NewLDAP(c)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -170,11 +171,90 @@ func TestLocalUsersKeptOut(t *testing.T) {
 
 	none := plain.with(func(o *Options) { o.Providers, o.NoLocal = []signin.Provider{c}, true })
 	a = move(admin, none)
-	a.want("nobody local", 200, "With your account of Example account")(a.get("/"))
+	a.want("nobody local", 200, "With the account of: Example account")(a.get("/"))
 	a.want("nor by hand", 422, "choose how")(a.post("/login", "provider", "local", "name", "admin", "password", password))
 	alice = move(alice, plain)
 	alice.want("the provider is gone from the configuration", 200, "Sign in to sidera")(alice.get("/"))
 	if _, err := New(Options{NoLocal: true}); err == nil {
 		t.Error("a server that lets nobody in")
+	}
+}
+
+// away is a provider that people sign in at. It believes whatever the browser
+// comes back with, if the cookie is there.
+type away struct{ at corp }
+
+func (a *away) Name() string    { return "sso" }
+func (a *away) Title() string   { return "Single sign-on" }
+func (a *away) Allow() []string { return a.at.Allow() }
+
+func (a *away) Begin(_ context.Context, callback string) (to, cookie string, err error) {
+	if a.at.broken {
+		return "", "", errors.New("no route to 192.0.2.1")
+	}
+	return callback + "?who=alice", "begun", nil
+}
+
+func (a *away) Finish(ctx context.Context, callback, cookie string, back url.Values) (store.Identity, []byte, string, error) {
+	if cookie != "begun" || !strings.HasSuffix(callback, "/login/sso/callback") {
+		return store.Identity{}, nil, "", signin.ErrDenied
+	}
+	if back.Get("who") == "nobody" {
+		return store.Identity{}, nil, "", errors.New("a claim is missing")
+	}
+	id, state, err := a.Again(ctx, []byte(back.Get("who")))
+	return id, state, "s-1", err
+}
+
+func (a *away) Again(ctx context.Context, state []byte) (store.Identity, []byte, error) {
+	id, state, err := a.at.Again(ctx, state)
+	id.Provider = "sso"
+	return id, state, err
+}
+
+func (a *away) Ended(_ context.Context, message string) (subject, session string, err error) {
+	if message != "signed" {
+		return "", "", signin.ErrDenied
+	}
+	return "s-alice", "s-1", nil
+}
+
+func TestBrowserProvider(t *testing.T) {
+	a := &away{at: corp{groups: map[string][]string{"alice": {"staff"}, "eve": {"others"}}}}
+	plain := newSite(t)
+	w := plain.with(func(o *Options) { o.Providers, o.NoLocal = []signin.Provider{a}, true })
+	v := w.visitor()
+	status, body := v.get("/")
+	v.want("the way there", 200, `<a class="button" href="/login/sso">Single sign-on</a>`)(status, body)
+	if strings.Contains(body, "password") {
+		t.Error("a form that nobody can use")
+	}
+	v.want("a password for it", 422, "choose how")(v.post("/login", "provider", "sso", "name", "alice", "password", "x"))
+	v.want("nobody's", 404, "no such thing")(v.get("/login/nobody"))
+	v.want("nobody's callback", 404, "no such thing")(v.get("/login/nobody/callback"))
+	v.want("out of the blue", 403, "did not succeed")(v.get("/login/sso/callback?who=alice"))
+	v.want("there and back", 200, "alice (sso)")(v.get("/login/sso"))
+	v.want("the cookie counts once", 403, "did not succeed")(w.visitor().get("/login/sso/callback?who=alice"))
+
+	o := w.visitor()
+	o.want("a sign-out of anybody's making", 400, "not a logout token")(o.post("/login/sso/ended", "logout_token", "x"))
+	o.want("for nobody", 404, "")(o.post("/login/nobody/ended", "logout_token", "signed"))
+	v.want("she goes on", 200, "alice (sso)")(v.get("/"))
+	o.want("signed out at the provider", 200, "")(o.post("/login/sso/ended", "logout_token", "signed"))
+	v.want("and here", 200, "Sign in to sidera")(v.get("/"))
+
+	a.at.set(func() { a.at.broken = true })
+	status, body = v.get("/login/sso")
+	v.want("down", 503, "Single sign-on does not answer")(status, body)
+	if strings.Contains(body, "192.0.2.1") {
+		t.Error("the page tells strangers of the inside")
+	}
+	a.at.set(func() { a.at.broken = false })
+
+	// between the two, the browser does not go where Begin says
+	v.c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for who, status := range map[string]int{"eve": 403, "nobody": 503} {
+		v.want("the way there", 303, "")(v.get("/login/sso"))
+		v.want(who, status, "Sign in to sidera")(v.get("/login/sso/callback?who=" + who))
 	}
 }

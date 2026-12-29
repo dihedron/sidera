@@ -95,9 +95,9 @@ Nothing is allowed unless granted. A role is granted to a user or a group, on a 
 
 To run a voyage takes the role of operator on the voyage, or on both its project and its fleet. The right is checked when the run is asked for, and again when it starts.
 
-=== Signing in with a directory
+=== Signing in with an account of the organisation
 
-People can sign in with the account that their organisation gives them, from an LDAP directory such as OpenLDAP or Active Directory. The section `sign_in` in the configuration of the web role says so:
+People can sign in with the account that their organisation gives them: at a provider of OpenID Connect, such as Keycloak, or with a password that an LDAP directory checks, such as OpenLDAP or Active Directory. Prefer the first where there is one: sidera then never sees a password. The section `sign_in` in the configuration of the web role says so:
 
 [source,yaml]
 ----
@@ -115,11 +115,18 @@ sign_in:
         users: ou=people,dc=example,dc=org
         groups: ou=groups,dc=example,dc=org
       allow: [sidera-users]
+    - name: sso
+      title: Single sign-on
+      oidc:
+        issuer: https://id.example.org/realms/main
+        client_id: sidera
+        client_secret: file:/etc/sidera/web/oidc.pw
+      allow: [/sidera]
 ----
 
-Only members of a group in `allow` get in. A person who comes for the first time has no role: an administrator grants one, to them or to a group of the directory, on the page *People and roles*. The groups in `allow` are there from the start; add another one there, with the name that the directory has for it. The name of a person or of a group from a provider has the provider beside it, as in `alice (corp)`: a local `alice` is somebody else.
+Only members of a group in `allow` get in. A person who comes for the first time has no role: an administrator grants one, to them or to a group of the provider, on the page *People and roles*. The groups in `allow` are there from the start; add another one there, with the name that the provider has for it. The name of a person or of a group from a provider has the provider beside it, as in `alice (corp)`: a local `alice` is somebody else.
 
-The server asks the directory again every five minutes in which a session is used. Whoever is no longer there, or in no group of `allow`, is signed out, and lost groups take their roles along. A run that they started goes on. If the directory does not answer, people at work can go on for 30 minutes.
+The server asks the provider again every five minutes in which a session is used. Whoever is no longer there, or in no group of `allow`, is signed out, and lost groups take their roles along. A run that they started goes on. If the provider does not answer, people at work can go on for 30 minutes.
 
 [cols="1,3"]
 |===
@@ -129,7 +136,7 @@ The server asks the directory again every five minutes in which a session is use
 | Whether the local users may sign in: `yes`, which is the default, `no`, or `emergency`.
 
 | `emergency_user`
-| With `local: emergency`, the one local user who may, for when the directory is down. The audit log says `emergency sign in`, and the page of the people shows when it was last used. Give it the role of administrator on everything, and keep its password where few people can get it.
+| With `local: emergency`, the one local user who may, for when the provider is down. The audit log says `emergency sign in`, and the page of the people shows when it was last used. Give it the role of administrator on everything, and keep its password where few people can get it.
 
 | `name`
 | The provider in the identity of its users. Never change it: they would all be new users, without roles.
@@ -139,6 +146,42 @@ The server asks the directory again every five minutes in which a session is use
 
 | `allow`
 | The groups whose members may sign in. It has no default, as a directory has everybody in it.
+|===
+
+==== OpenID Connect
+
+At the provider, make a confidential client with the authorization code flow, and with these addresses, where `sso` is the `name` of the provider here:
+
+* the redirect URI `https://sidera.example.org/login/sso/callback`;
+* for the logout over the back channel `https://sidera.example.org/login/sso/ended`, if the provider has it: who signs out there is then signed out here at once.
+
+The ID token must have a claim with the groups. In Keycloak that is a mapper of the type _Group Membership_ on the client, whose groups begin with `/` if it gives the full path. A sign-in without the claim is refused, and the log says so. Keycloak leaves the claim out for a person who is in no group; if nobody can sign in, the mapper is missing. Who signs out of sidera stays signed in at the provider.
+
+[cols="1,3"]
+|===
+| Setting | What it is
+
+| `issuer`
+| The `https://` address of the provider, as it writes it itself.
+
+| `ca`
+| File in PEM with the CA of the provider; those of the system if not set.
+
+| `client_id`, `client_secret`
+| The client that was made for sidera there.
+
+| `groups`
+| The claim with the groups; `groups` if not set.
+
+| `scopes`
+| Scopes to ask for besides `openid` and `profile`. A provider that gives a refresh token for `offline_access` only needs that one here: without a refresh token nobody can be asked for again, and nobody gets in.
+|===
+
+==== LDAP
+
+[cols="1,3"]
+|===
+| Setting | What it is
 
 | `url`
 | `ldaps://` and the host, or `ldap://` with `start_tls: true`. There is no way without TLS, nor to leave out the check of the certificate.
@@ -166,6 +209,8 @@ For Active Directory, let the filter leave out accounts that are disabled, or th
         user_filter: (&(sAMAccountName={username})(!(userAccountControl:1.2.840.113556.1.4.803:=2)))
         id: objectGUID
 ----
+
+==== The emergency user
 
 To make the emergency user, with an empty database, start the worker once, so that the tables are there, and then:
 
@@ -293,7 +338,7 @@ The home directory of the worker is `/var/lib/sidera`: its SSH keys, `known_host
 | Socket that the audit log goes to as well, `/dev/log` if not set, or `none`.
 
 | `sign_in`
-| Who signs in, and how (<<Signing in with a directory>>); local users if not set. The web role only.
+| Who signs in, and how (<<Signing in with an account of the organisation>>); local users if not set. The web role only.
 
 | `plugins`
 | Plugins that may start, each with `name`, `version` and `sha256`. None is allowed unless it is here. The hash is that of the platform of the worker, in the project's `sidera.lock`.

@@ -41,7 +41,7 @@ type LDAP struct {
 	Nested      bool   // a group in a group counts
 }
 
-// directory is a Provider that asks an LDAP directory.
+// directory is a Password that asks an LDAP directory.
 type directory struct {
 	LDAP
 	tls *tls.Config
@@ -49,7 +49,7 @@ type directory struct {
 
 // NewLDAP checks the settings of a directory. It does not connect: the server
 // starts, for the emergency user, while the directory is down.
-func NewLDAP(c LDAP) (Provider, error) {
+func NewLDAP(c LDAP) (Password, error) {
 	u, err := url.Parse(c.URL)
 	switch {
 	case err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || strings.Trim(u.Path, "/") != "":

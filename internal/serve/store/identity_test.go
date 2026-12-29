@@ -107,7 +107,7 @@ func TestAskAgain(t *testing.T) {
 	want(t, "groups", s.KnowGroups(ctx, account, "corp", allow), nil)
 	u, err := s.Enter(ctx, account, identity("staff"), allow, "x")
 	want(t, "enter", err, nil)
-	token, err := s.NewSession(ctx, account, u.ID, []byte("refresh"))
+	token, err := s.NewSession(ctx, account, u.ID, []byte("refresh"), "")
 	want(t, "session", err, nil)
 	var sealed []byte
 	if err := s.pool.QueryRow(ctx, `SELECT state FROM sessions WHERE account = $1`, account).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte("refresh")) {
@@ -161,7 +161,7 @@ func TestAskAgain(t *testing.T) {
 		if _, err := s.Enter(ctx, account, identity("staff"), allow, "x"); err != nil {
 			t.Fatal(err)
 		}
-		token, err := s.NewSession(ctx, account, u.ID, []byte("x"))
+		token, err := s.NewSession(ctx, account, u.ID, []byte("x"), "")
 		want(t, "session", err, nil)
 		want(t, what, s.Answered(ctx, account, token, u, id, []byte("x"), allow), ErrNotAllowed)
 		_, err = s.Session(ctx, account, token)
@@ -169,6 +169,38 @@ func TestAskAgain(t *testing.T) {
 		if got := groupsOf(t, s, account, admin, u.ID); got != nil {
 			t.Errorf("%s: still in %q", what, got)
 		}
+	}
+}
+
+func TestEndedAtTheProvider(t *testing.T) {
+	s, account, _ := fresh(t)
+	ctx := t.Context()
+	u, err := s.Enter(ctx, account, identity("staff"), allow, "x")
+	want(t, "enter", err, nil)
+	session := func(sid string) string {
+		t.Helper()
+		token, err := s.NewSession(ctx, account, u.ID, []byte("x"), sid)
+		want(t, "session", err, nil)
+		return token
+	}
+	one, two := session("s-1"), session("s-2")
+	for _, x := range []struct {
+		provider, subject, sid string
+		ended                  int64
+	}{{"other", "u-1", "s-1", 0}, {"corp", "u-2", "s-1", 0}, {"corp", "u-1", "s-1", 1}} {
+		if n, err := s.Ended(ctx, account, x.provider, x.subject, x.sid); n != x.ended || err != nil {
+			t.Errorf("%+v: %d, %v", x, n, err)
+		}
+	}
+	_, err = s.Session(ctx, account, one)
+	want(t, "the one that ended", err, ErrNotFound)
+	_, err = s.Session(ctx, account, two)
+	want(t, "the other one", err, nil)
+	if n, err := s.Ended(ctx, account, "corp", "u-1", ""); n != 1 || err != nil {
+		t.Errorf("all of a subject: %d, %v", n, err)
+	}
+	if _, err := s.Ended(ctx, account, "corp", "", ""); err == nil {
+		t.Error("everybody's")
 	}
 }
 

@@ -353,8 +353,9 @@ const (
 
 // NewSession starts a session and returns its token, which the database does
 // not hold. state is what the provider of the user needs to be asked again
-// about them, and is kept sealed; nil for a local user.
-func (s *Store) NewSession(ctx context.Context, account string, user int64, state []byte) (string, error) {
+// about them, and is kept sealed; nil for a local user. sid is what it calls
+// the session, or "".
+func (s *Store) NewSession(ctx context.Context, account string, user int64, state []byte, sid string) (string, error) {
 	token := rand.Text()
 	sealed, err := seal(token, state)
 	if err != nil {
@@ -363,7 +364,7 @@ func (s *Store) NewSession(ctx context.Context, account string, user int64, stat
 	if _, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE account = $1 AND created_at < now() - $2 * interval '1 second'`, account, sessionLife.Seconds()); err != nil {
 		return "", err
 	}
-	_, err = s.pool.Exec(ctx, `INSERT INTO sessions (account, token_hash, user_id, state) VALUES ($1, $2, $3, $4)`, account, key("session", token), user, sealed)
+	_, err = s.pool.Exec(ctx, `INSERT INTO sessions (account, token_hash, user_id, state, sid) VALUES ($1, $2, $3, $4, $5)`, account, key("session", token), user, sealed, sid)
 	return token, known(err)
 }
 
