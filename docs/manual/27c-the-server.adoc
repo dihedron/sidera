@@ -201,7 +201,7 @@ This script starts a voyage from a job of GitHub Actions or GitLab CI, waits for
 .voyage.sh
 [source,sh]
 ----
-include::example/pipeline/voyage.sh[]
+include::../example/pipeline/voyage.sh[]
 ----
 
 The job asks again when the server restarts or an answer is lost, and no second run starts, because the key stays the same within the job. A person who runs the job again gets a new key, and so a new run.
@@ -210,14 +210,14 @@ On GitHub, where `SIDERA_TOKEN` is a secret of the environment `production`:
 
 [source,yaml]
 ----
-include::example/pipeline/github.yml[]
+include::../example/pipeline/github.yml[]
 ----
 
 On GitLab, where `SIDERA_TOKEN` is a variable of the project, masked and protected:
 
 [source,yaml]
 ----
-include::example/pipeline/gitlab.yml[]
+include::../example/pipeline/gitlab.yml[]
 ----
 
 * Make a program for each repository, with the role of operator on the voyages that it starts and nothing else, and a token for each pipeline. If the runners have fixed addresses, let the token count from those only.

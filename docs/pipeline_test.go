@@ -5,7 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -88,6 +91,22 @@ func TestPipelines(t *testing.T) {
 		var v map[string]any
 		if err := yaml.Unmarshal([]byte(text), &v); err != nil || !strings.Contains(text, "./voyage.sh 12") {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Every file that the manual includes is there: aldvs writes the directive
+// into the PDF where it is not, and goes on.
+func TestIncludes(t *testing.T) {
+	files, err := filepath.Glob("manual/*.adoc")
+	if err != nil || len(files) == 0 {
+		t.Fatal(files, err)
+	}
+	for _, f := range append(files, "manual.adoc") {
+		for _, m := range regexp.MustCompile(`(?m)^include::([^\[]+)\[`).FindAllStringSubmatch(read(t, f), -1) {
+			if _, err := os.Stat(filepath.Join(filepath.Dir(f), m[1])); err != nil {
+				t.Errorf("%s: %v", f, err)
+			}
 		}
 	}
 }
