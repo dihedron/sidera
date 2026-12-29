@@ -92,7 +92,7 @@ Version 0.19.1, a preview, for trying sidera out and commenting on it. Until 1.0
 
 Known limits:
 
-- `sidera serve` has no sign-in through SAML, only through OpenID Connect and LDAP, and no API (steps 4 and 5 of its [spec](.specs/sidera-serve.md), and B-46). Its production mode has not been tried with a replicated PostgreSQL or behind a load balancer yet. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
+- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak, and no API (steps 4 and 5 of its [spec](.specs/sidera-serve.md), and B-46). Its production mode has not been tried with a replicated PostgreSQL or behind a load balancer yet. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
 - `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.

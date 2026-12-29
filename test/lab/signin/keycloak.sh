@@ -6,7 +6,8 @@
 #   test/lab/signin/keycloak.sh up     start it, and print what the test needs
 #   test/lab/signin/keycloak.sh down   remove it
 #
-# The passwords of its people are in realm.json, those of its administrator and
+# It is also the broker for a provider of SAML, which is its realm "partner". The
+# passwords of the people are in the two realms, those of the administrator and
 # of the client are random.
 set -euo pipefail
 
@@ -25,13 +26,14 @@ up() {
 	realm="$(mktemp -d)"
 	mkdir "$realm/import"
 	sed "s/@SECRET@/$secret/" "$here/realm.json" >"$realm/import/main.json"
+	cp "$here/partner.json" "$realm/import/"
 	chmod -R a+rX "$realm"
 	docker cp "$realm/import" "$name:/opt/keycloak/data/" >/dev/null
 	rm -r "${realm:?}"
 	docker start "$name" >/dev/null
 	export SERVE_TEST_KEYCLOAK="http://127.0.0.1:$port" SERVE_TEST_KEYCLOAK_ADMIN="$admin" SERVE_TEST_KEYCLOAK_SECRET="$secret"
 	for _ in $(seq 90); do
-		curl -fs "$SERVE_TEST_KEYCLOAK/realms/main" >/dev/null && return
+		curl -fs "$SERVE_TEST_KEYCLOAK/realms/main" "$SERVE_TEST_KEYCLOAK/realms/partner" >/dev/null && return
 		sleep 1
 	done
 	docker logs --tail 20 "$name" >&2
@@ -51,7 +53,7 @@ test)
 	(cd "$here/../../.." && go test -count=1 -v -run TestKeycloak ./internal/serve/web)
 	;;
 *)
-	sed -n '2,10s/^# \{0,1\}//p' "$0"
+	sed -n '2,11s/^# \{0,1\}//p' "$0"
 	exit 2
 	;;
 esac

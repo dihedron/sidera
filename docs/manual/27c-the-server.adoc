@@ -210,6 +210,16 @@ For Active Directory, let the filter leave out accounts that are disabled, or th
         id: objectGUID
 ----
 
+==== SAML, through a broker
+
+sidera does not speak SAML itself. A Keycloak, or another provider of OpenID Connect that is also a client of SAML, stands between: sidera signs people in at Keycloak, as above, and Keycloak offers the provider of SAML on its page. The module `iam` of the library installs one. In the realm that sidera uses:
+
+. Add an identity provider of the type _SAML v2.0_, with the address of the provider's metadata, so that Keycloak follows a change of its keys. Have it validate signatures, and want signed assertions.
+. At the provider of SAML, register Keycloak as a service provider, with the metadata that the page of the identity provider links to. The answer needs a stable name of the person, their e-mail address and their groups.
+. Add a mapper of the type _Advanced Attribute to Group_ for each group that counts, from the attribute with the groups to the group in Keycloak that `allow` names. Set its sync mode to _Force_: the groups are then read again at each sign-in, and not only at the first.
+
+CAUTION: Keycloak does not ask the provider of SAML again before the next sign-in, as SAML has no way to. Who is taken out of a group there, or disabled, stays signed in to sidera until their session at Keycloak ends. Set the realm's _SSO Session Max_ to an hour or less; it is ten hours if nobody sets it. To end the sessions of one person at once, sign them out in Keycloak's console, and disable them there.
+
 ==== The emergency user
 
 To make the emergency user, with an empty database, start the worker once, so that the tables are there, and then:
