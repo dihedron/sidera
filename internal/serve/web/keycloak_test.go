@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -23,8 +24,8 @@ import (
 // keycloak is a real provider, which test/lab/signin/keycloak.sh starts.
 type keycloak struct {
 	*site
-	url   string
-	admin *http.Client
+	url, realm string
+	admin      *http.Client
 }
 
 // ask sends a request to the administration of the realm; out may be nil.
@@ -32,7 +33,7 @@ func (k *keycloak) ask(method, path string, in, out any) {
 	k.t.Helper()
 	b, err := json.Marshal(in)
 	k.do(err)
-	r, err := http.NewRequestWithContext(k.t.Context(), method, k.url+"/admin/realms/main"+path, bytes.NewReader(b))
+	r, err := http.NewRequestWithContext(k.t.Context(), method, k.url+"/admin/realms/"+k.realm+path, bytes.NewReader(b))
 	k.do(err)
 	r.Header.Set("Content-Type", "application/json")
 	a, err := k.admin.Do(r)
@@ -61,18 +62,56 @@ func (k *keycloak) id(kind, name string) string {
 	return found[0].ID
 }
 
+var (
+	formPattern   = regexp.MustCompile(`(?i)<form[^>]* action="([^"]+)"`)
+	hiddenPattern = regexp.MustCompile(`(?i)<input type="hidden" name="([^"]+)" value="([^"]*)"`)
+	brokerPattern = regexp.MustCompile(`href="([^"]+/broker/partner/login[^"]*)"`)
+)
+
+// first is what a pattern finds in a page, as a browser reads it.
+func (v *visitor) first(pattern *regexp.Regexp, page string) string {
+	v.t.Helper()
+	m := pattern.FindStringSubmatch(page)
+	if m == nil {
+		v.t.Fatalf("no %s in the page:\n%s", pattern, page)
+	}
+	return html.UnescapeString(m[1])
+}
+
 // signInThere goes to the provider, and fills in its form.
 func (v *visitor) signInThere(name, password string) (int, string) {
 	v.t.Helper()
 	_, page := v.get("/login/sso")
-	form := regexp.MustCompile(`<form[^>]* action="([^"]+)"`).FindStringSubmatch(page)
-	if form == nil {
-		v.t.Fatalf("no form at the provider:\n%s", page)
-	}
-	return v.read(v.c.PostForm(html.UnescapeString(form[1]), url.Values{"username": {name}, "password": {password}}))
+	return v.read(v.c.PostForm(v.first(formPattern, page), url.Values{"username": {name}, "password": {password}}))
 }
 
-func TestKeycloak(t *testing.T) {
+// signInAtPartner goes to the provider, and from there to the one that it is the
+// broker of, whose answer in SAML comes in a form that a script would send.
+func (v *visitor) signInAtPartner(name, password string) (int, string) {
+	v.t.Helper()
+	_, page := v.get("/login/sso")
+	to, err := url.Parse(v.first(brokerPattern, page))
+	v.do(err)
+	at, err := url.Parse(os.Getenv("SERVE_TEST_KEYCLOAK"))
+	v.do(err)
+	_, page = v.read(v.c.Get(at.ResolveReference(to).String()))
+	if name != "" { // else they are signed in there
+		_, page = v.read(v.c.PostForm(v.first(formPattern, page), url.Values{"username": {name}, "password": {password}}))
+	}
+	answer := url.Values{}
+	for _, m := range hiddenPattern.FindAllStringSubmatch(page, -1) {
+		answer.Set(m[1], html.UnescapeString(m[2]))
+	}
+	if !answer.Has("SAMLResponse") {
+		v.t.Fatalf("no answer in SAML:\n%s", page)
+	}
+	return v.read(v.c.PostForm(v.first(formPattern, page), answer))
+}
+
+// atKeycloak is a site with two web servers that take turns, as behind a load
+// balancer, whose people are in the provider.
+func atKeycloak(t *testing.T) (*site, *keycloak) {
+	t.Helper()
 	at := os.Getenv("SERVE_TEST_KEYCLOAK")
 	if at == "" {
 		t.Skip("run test/lab/signin/keycloak.sh test")
@@ -80,9 +119,13 @@ func TestKeycloak(t *testing.T) {
 	p, err := signin.NewOIDC(signin.OIDC{Name: "sso", Title: "Single sign-on", Allow: []string{"/sidera"}, Issuer: at + "/realms/main", ClientID: "sidera", Secret: os.Getenv("SERVE_TEST_KEYCLOAK_SECRET"), Groups: "groups"})
 	w := newSite(t)
 	w.do(err)
-	o := Options{Store: w.s, Account: w.account, Development: true, Providers: []signin.Provider{p}, NoLocal: true, Log: w.log()}
-	h, err := New(o)
-	w.do(err)
+	var servers [2]http.Handler
+	for i := range servers {
+		servers[i], err = New(Options{Store: w.s, Account: w.account, Development: true, Providers: []signin.Provider{p}, NoLocal: true, Log: w.log()})
+		w.do(err)
+	}
+	var turn atomic.Uint64
+	h := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { servers[turn.Add(1)%2].ServeHTTP(rw, r) })
 	// at the address that the realm knows
 	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:55781")
 	w.do(err)
@@ -91,10 +134,14 @@ func TestKeycloak(t *testing.T) {
 	t.Cleanup(server.Close)
 	w.url = server.URL
 
-	k := &keycloak{site: w, url: at, admin: (&clientcredentials.Config{
+	return w, &keycloak{site: w, url: at, realm: "main", admin: (&clientcredentials.Config{
 		ClientID: "admin-cli", TokenURL: at + "/realms/master/protocol/openid-connect/token", AuthStyle: oauth2.AuthStyleInParams,
 		EndpointParams: url.Values{"grant_type": {"password"}, "username": {"admin"}, "password": {os.Getenv("SERVE_TEST_KEYCLOAK_ADMIN")}},
 	}).Client(t.Context())}
+}
+
+func TestKeycloak(t *testing.T) {
+	w, k := atKeycloak(t)
 	alice, group, ops := k.id("users", "alice"), k.id("groups", "sidera"), k.id("groups", "ops")
 
 	w.visitor().want("in none of the groups", 403, "Sign in to sidera")(w.visitor().signInThere("eve", "eve-password"))
@@ -140,4 +187,21 @@ func TestKeycloak(t *testing.T) {
 	k.ask(http.MethodPut, "/users/"+alice, map[string]any{"enabled": false}, nil)
 	w.later()
 	v.want("disabled", 200, "Sign in to sidera")(v.get("/"))
+}
+
+// TestKeycloakBroker signs in somebody whom only a provider of SAML knows.
+func TestKeycloakBroker(t *testing.T) {
+	w, k := atKeycloak(t)
+	k.realm = "partner"
+	bob, staff := k.id("users", "bob"), k.id("groups", "staff")
+
+	v := w.visitor()
+	v.want("through the broker", 200, "(sso)")(v.signInAtPartner("bob", "bob-password"))
+	k.ask(http.MethodDelete, "/users/"+bob+"/groups/"+staff, nil, nil)
+	w.later()
+	// the broker does not ask the partner again before the next sign-in
+	v.want("out of the group at the partner", 200, "(sso)")(v.get("/"))
+	v.want("the next sign-in", 403, "Sign in to sidera")(w.visitor().signInAtPartner("bob", "bob-password"))
+	w.later()
+	v.want("which the broker has learnt from", 200, "Sign in to sidera")(v.get("/"))
 }

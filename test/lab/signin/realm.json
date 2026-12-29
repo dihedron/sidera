@@ -14,6 +14,40 @@
       "credentials": [{"type": "password", "value": "eve-password", "temporary": false}]
     }
   ],
+  "identityProviders": [
+    {
+      "alias": "partner", "displayName": "Partner", "providerId": "saml", "enabled": true, "trustEmail": true,
+      "config": {
+        "entityId": "http://127.0.0.1:55780/realms/main",
+        "idpEntityId": "http://127.0.0.1:55780/realms/partner",
+        "singleSignOnServiceUrl": "http://127.0.0.1:55780/realms/partner/protocol/saml",
+        "metadataDescriptorUrl": "http://127.0.0.1:55780/realms/partner/protocol/saml/descriptor",
+        "useMetadataDescriptorUrl": "true",
+        "validateSignature": "true", "wantAssertionsSigned": "true",
+        "postBindingResponse": "true", "postBindingAuthnRequest": "false",
+        "nameIDPolicyFormat": "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
+        "principalType": "SUBJECT", "syncMode": "FORCE"
+      }
+    }
+  ],
+  "identityProviderMappers": [
+    {
+      "name": "email", "identityProviderAlias": "partner", "identityProviderMapper": "saml-user-attribute-idp-mapper",
+      "config": {"syncMode": "FORCE", "attribute.name": "email", "user.attribute": "email"}
+    },
+    {
+      "name": "firstName", "identityProviderAlias": "partner", "identityProviderMapper": "saml-user-attribute-idp-mapper",
+      "config": {"syncMode": "FORCE", "attribute.name": "firstName", "user.attribute": "firstName"}
+    },
+    {
+      "name": "lastName", "identityProviderAlias": "partner", "identityProviderMapper": "saml-user-attribute-idp-mapper",
+      "config": {"syncMode": "FORCE", "attribute.name": "lastName", "user.attribute": "lastName"}
+    },
+    {
+      "name": "staff", "identityProviderAlias": "partner", "identityProviderMapper": "saml-advanced-group-idp-mapper",
+      "config": {"syncMode": "FORCE", "attributes": "[{\"key\": \"groups\", \"value\": \"staff\"}]", "are.attribute.values.regex": "false", "group": "/sidera"}
+    }
+  ],
   "clients": [
     {
       "clientId": "sidera", "enabled": true, "secret": "@SECRET@", "publicClient": false, "standardFlowEnabled": true,

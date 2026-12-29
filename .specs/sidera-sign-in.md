@@ -1,6 +1,6 @@
 # Signing in to `sidera serve` with LDAP, OpenID Connect and SAML
 
-Status: **in progress**: steps 1 to 3 are built (approved 2026-12-28). Backlog B-46. Completes section 4.6 of [sidera-serve.md](sidera-serve.md).
+Status: **built** (approved 2026-12-28), but for a run in a lab of virtual machines: section 11. Backlog B-46. Completes section 4.6 of [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 
@@ -141,3 +141,20 @@ SAML signs XML, and nearly every library for it has had a fault that let somebod
 2. Providers in the file and not in the pages.
 3. `allow` is required, and a new person has no role until somebody grants one.
 4. The emergency user replaces "local users can be turned off, but for one account": `local: no` exists too, for who prefers no back door.
+
+## 11. What was tried
+
+`test/lab/signin/keycloak.sh test` starts Keycloak 26.8.4 in a container and signs in to two web servers that take turns, as behind a load balancer without sticky sessions. On 2026-12-29:
+
+| What | Outcome |
+| --- | --- |
+| Somebody in none of the groups of `allow` | Refused. Keycloak sends no claim for who is in no group (section 5) |
+| Sign-in, and two refreshes of the token | Works, on either web server |
+| Signed out at the provider, with two browsers | Both sessions end at once |
+| Out of the group of `allow`; out of the last group; disabled | Signed out at the next question, five minutes later at most |
+| Through the broker, from a realm that plays the provider of SAML | Works; the groups come from an attribute |
+| Out of the group at the provider of SAML | **Stays signed in** until the next sign-in, or the end of the session at the broker: the manual says to make that an hour at most |
+
+LDAP was tried by hand with OpenLDAP, over `ldaps` and StartTLS.
+
+Not tried: Active Directory; other providers of OpenID Connect; and all of it on the virtual machines of the soak's lab, with HAProxy, a Keycloak that stops while people work, and the emergency user. Unit tests cover the last two.
