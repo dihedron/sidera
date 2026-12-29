@@ -62,7 +62,8 @@ func TestTokens(t *testing.T) {
 	want(t, "in another account", err, ErrToken)
 
 	// one that has ended, or is about to
-	for days, ended := range map[int]bool{-1: true, 13: false} {
+	for _, days := range []int{-1, 13} { // in this order: it counts afterwards
+		ended := days < 0
 		if _, err := s.pool.Exec(ctx, `UPDATE tokens SET ends_at = now() + $2 * interval '1 day' WHERE account = $1`, account, days); err != nil {
 			t.Fatal(err)
 		}
