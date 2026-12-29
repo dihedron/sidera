@@ -175,7 +175,14 @@ func (c *Show) Execute([]string) error {
 			return err
 		}
 	}
-	return sink.Close()
+	if err := sink.Close(); err != nil {
+		return err
+	}
+	// the other renderings have the events themselves
+	if hosts := rec.Classical(events); len(hosts) > 0 && output.Kind(c.Output, Stdout) == "human" {
+		_, err = fmt.Fprintf(Stdout, "without a post-quantum key exchange: %s\n", strings.Join(hosts, ", "))
+	}
+	return err
 }
 
 // Diff compares two runs.

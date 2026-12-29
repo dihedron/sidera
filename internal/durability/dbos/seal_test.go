@@ -2,10 +2,17 @@ package dbos
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"encoding/base64"
+	"io"
+	"net"
 	"os"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func FuzzOpen(f *testing.F) {
@@ -106,5 +113,52 @@ func TestIgnoreEnv(t *testing.T) {
 		if v, ok := os.LookupEnv(n); ok {
 			t.Errorf("%s = %q is still set", n, v)
 		}
+	}
+}
+
+// The connection to PostgreSQL has a post-quantum key exchange: it is the
+// first that is offered. The server here is one up to the handshake only.
+func TestPoolConfigPostQuantum(t *testing.T) {
+	c, err := PoolConfig("postgres://u@localhost/s?sslmode=verify-full", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	offered := make(chan []tls.CurveID, 1)
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if _, err := io.ReadFull(conn, make([]byte, 8)); err != nil { // SSLRequest
+			return
+		}
+		_, _ = conn.Write([]byte("S"))
+		_ = tls.Server(conn, &tls.Config{GetConfigForClient: func(h *tls.ClientHelloInfo) (*tls.Config, error) { //nolint:gosec // it never gets to a version
+			offered <- h.SupportedCurves
+			return nil, io.EOF
+		}}).HandshakeContext(context.Background())
+	}()
+	cc := c.ConnConfig
+	cc.Port = uint16(l.Addr().(*net.TCPAddr).Port) //nolint:gosec // a port
+	cc.LookupFunc = func(context.Context, string) ([]string, error) { return []string{"127.0.0.1"}, nil }
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if conn, err := pgx.ConnectConfig(ctx, cc); err == nil {
+		_ = conn.Close(ctx)
+		t.Fatal("connected to nothing")
+	}
+	select {
+	case got := <-offered:
+		if len(got) == 0 || got[0] != tls.X25519MLKEM768 {
+			t.Errorf("offered %v", got)
+		}
+	case <-ctx.Done():
+		t.Error("no handshake")
 	}
 }

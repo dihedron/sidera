@@ -42,7 +42,7 @@ func TestDefaults(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.Forks != 50 || c.Timeout != 4*time.Hour || c.OpTimeout != 10*time.Minute || c.SSH.ConnectTimeout != 15*time.Second || c.Fleet != nil {
+		if c.Forks != 50 || c.Timeout != 4*time.Hour || c.OpTimeout != 10*time.Minute || c.SSH.ConnectTimeout != 15*time.Second || c.SSH.PostQuantum || c.Fleet != nil {
 			t.Errorf("%+v", c)
 		}
 		if c.Sources(nil) != nil || !slices.Equal(c.Sources([]string{"x"}), []string{"x"}) {
@@ -117,6 +117,12 @@ func TestLoad(t *testing.T) {
 	}
 	if c.Modules.Timeout != 2*time.Minute || c.Modules.URLs != nil {
 		t.Errorf("modules by default: %+v", c.Modules)
+	}
+	if c, err := load(t, "ssh: {post_quantum: require}"); err != nil || !c.SSH.PostQuantum {
+		t.Errorf("post_quantum: %+v, %v", c, err)
+	}
+	if _, err := load(t, "ssh: {post_quantum: always}"); err == nil || !strings.Contains(err.Error(), "ssh.post_quantum") {
+		t.Errorf("post_quantum: %v", err)
 	}
 	if !c.State.Migrate || c.State.Keep != 7*24*time.Hour || c.State.URL != "" || c.State.Key != nil {
 		t.Errorf("state by default: %+v", c.State)

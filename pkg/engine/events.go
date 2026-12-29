@@ -17,16 +17,17 @@ type EventType = event.Type
 
 // The types of events, in the order in which a run first has them.
 const (
-	RunStart   = event.RunStart
-	FleetBuilt = event.FleetBuilt
-	TaskStart  = event.TaskStart
-	TaskEnd    = event.TaskEnd
-	OpStart    = event.OpStart // an operation on a host, or on the controller
-	OpEnd      = event.OpEnd
-	Exec       = event.Exec // a script that ran on a host
-	Log        = event.Log
-	Warn       = event.Warn
-	RunEnd     = event.RunEnd
+	RunStart    = event.RunStart
+	FleetBuilt  = event.FleetBuilt
+	HostConnect = event.HostConnect // a connection to a host, with its key exchange
+	TaskStart   = event.TaskStart
+	TaskEnd     = event.TaskEnd
+	OpStart     = event.OpStart // an operation on a host, or on the controller
+	OpEnd       = event.OpEnd
+	Exec        = event.Exec // a script that ran on a host
+	Log         = event.Log
+	Warn        = event.Warn
+	RunEnd      = event.RunEnd
 )
 
 // queued is how many events may wait for a handler before the run does.

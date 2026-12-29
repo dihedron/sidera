@@ -32,7 +32,7 @@ import (
 // something, the second nothing (plan M8).
 func TestStd(t *testing.T) {
 	f := newFixture(t, docker(t, "network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"))
-	for _, family := range []string{"debian", "alma", "alpine"} {
+	for family := range families {
 		t.Run(family, func(t *testing.T) {
 			t.Parallel()
 			image := "sidera-lab-init-" + family
@@ -55,7 +55,7 @@ func TestStd(t *testing.T) {
 func TestAbsentRace(t *testing.T) {
 	race := buildRace(t)
 	p := std.Plugin(std.Env{Version: "1.0.0", Root: t.TempDir(), RunDir: t.TempDir()})
-	for _, family := range []string{"debian", "alma", "alpine"} {
+	for family := range families {
 		t.Run(family, func(t *testing.T) {
 			image := "sidera-lab-init-" + family
 			docker(t, "build", "-q", "-t", image, "-f", "testdata/init-"+family+".Dockerfile", "testdata")
@@ -87,7 +87,7 @@ func TestAbsentRace(t *testing.T) {
 func TestAttrsRace(t *testing.T) {
 	race := buildRace(t)
 	p := std.Plugin(std.Env{Version: "1.0.0", Root: t.TempDir(), RunDir: t.TempDir()})
-	for _, family := range []string{"debian", "alma", "alpine"} {
+	for family := range families {
 		t.Run(family, func(t *testing.T) {
 			image := "sidera-lab-init-" + family
 			docker(t, "build", "-q", "-t", image, "-f", "testdata/init-"+family+".Dockerfile", "testdata")

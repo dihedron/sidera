@@ -29,18 +29,20 @@ type Type string
 const (
 	RunStart   Type = "run.start"
 	FleetBuilt Type = "fleet.built"
-	TaskStart  Type = "task.start"
-	TaskEnd    Type = "task.end"
-	OpStart    Type = "op.start"
-	OpEnd      Type = "op.end"
-	Exec       Type = "exec"
-	Log        Type = "log"
-	Warn       Type = "warn"
-	RunEnd     Type = "run.end"
+	// HostConnect is a connection to a host, with its key exchange.
+	HostConnect Type = "host.connect"
+	TaskStart   Type = "task.start"
+	TaskEnd     Type = "task.end"
+	OpStart     Type = "op.start"
+	OpEnd       Type = "op.end"
+	Exec        Type = "exec"
+	Log         Type = "log"
+	Warn        Type = "warn"
+	RunEnd      Type = "run.end"
 )
 
 // Types lists every event type, in the order of the schema.
-var Types = []Type{RunStart, FleetBuilt, TaskStart, TaskEnd, OpStart, OpEnd, Exec, Log, Warn, RunEnd}
+var Types = []Type{RunStart, FleetBuilt, HostConnect, TaskStart, TaskEnd, OpStart, OpEnd, Exec, Log, Warn, RunEnd}
 
 // Event is one entry of the stream. Attrs hold the type-specific fields:
 // strings, booleans, numbers, and lists and maps of them.

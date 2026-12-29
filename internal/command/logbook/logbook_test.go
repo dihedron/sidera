@@ -90,6 +90,31 @@ func TestShow(t *testing.T) {
 	}
 }
 
+// A person who reads the record of a run learns which hosts got a key exchange
+// that a quantum computer could undo; a program has the events.
+func TestShowExchanges(t *testing.T) {
+	root := t.TempDir()
+	w, err := rec.Create(root, runA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := event.NewBus(runA, redact.New(), time.Now, w)
+	for _, h := range []string{"web-02", "web-01", "new", "web-02"} {
+		_ = b.Emit("", event.HostConnect, map[string]any{"host": h, "key_exchange": "x", "host_key": "y", "post_quantum": h == "new"})
+	}
+	_ = b.Emit("", event.RunEnd, map[string]any{"exit_code": 0})
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const line = "without a post-quantum key exchange: web-01, web-02\n"
+	for kind, want := range map[string]bool{"human": true, "plain": false, "json": false} {
+		got, err := run(t, "logbook", "show", "--dir", root, "-o", kind, runA)
+		if err != nil || strings.HasSuffix(got, line) != want {
+			t.Errorf("%s: %v\n%s", kind, err, got)
+		}
+	}
+}
+
 func TestList(t *testing.T) {
 	root := t.TempDir()
 	got, err := run(t, "logbook", "list", "--dir", root)

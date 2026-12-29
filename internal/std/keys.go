@@ -36,6 +36,7 @@ import (
 type sshKeyIn struct {
 	Dest    string `sidera:"dest,required" doc:"the private key, a file of the project; the public one is next to it, with .pub"`
 	Comment string `sidera:"comment,default=sidera" doc:"the comment of a public key that is made"`
+	Type    string `sidera:"type,enum=ed25519|mldsa44-ed25519,default=ed25519" doc:"the kind of key: ed25519, or mldsa44-ed25519, which also stands up to a quantum computer and which hosts with an older OpenSSH do not take (10.6 does)"`
 }
 
 type sshKeyOut struct {
@@ -165,6 +166,18 @@ func made[Out any](e Env, p *sdk.Plan[Out], path, why string, content []byte, pe
 	return e.put(path, content, perm, replace)
 }
 
+// hybrid is the type of ssh_key that signs with ML-DSA and with Ed25519.
+const hybrid = "mldsa44-ed25519"
+
+// newSSHKey makes a private key of a type of sshKeyIn.
+func newSSHKey(typ string) (crypto.Signer, error) {
+	if typ == hybrid {
+		return ssh.GenerateCompositeKey(ssh.KeyAlgoMLDSA44Ed25519)
+	}
+	_, key, err := ed25519.GenerateKey(nil)
+	return key, err
+}
+
 // sshKey keeps the pair in.Dest and in.Dest.pub. The public file is only a
 // copy: it is made again when it is missing, and refused when it is of another
 // key, as somebody may have put that one in authorized_keys. A key with a
@@ -182,7 +195,10 @@ func (e Env) sshKey(in sshKeyIn, write bool) (p sdk.Plan[sshKeyOut], err error) 
 	}
 	var pub ssh.PublicKey
 	if b == nil {
-		_, key, _ := ed25519.GenerateKey(nil) // never fails
+		key, err := newSSHKey(in.Type)
+		if err != nil {
+			return p, sdk.Errorf("local_file", "%s: %v", in.Dest, err)
+		}
 		block, err := ssh.MarshalPrivateKey(key, in.Comment)
 		if err != nil {
 			return p, sdk.Errorf("local_file", "%s: %v", in.Dest, err)
@@ -203,6 +219,10 @@ func (e Env) sshKey(in sshKeyIn, write bool) (p sdk.Plan[sshKeyOut], err error) 
 			pub = locked.PublicKey
 		default:
 			return p, sdk.Errorf("local_file", "%s: not a private key of SSH: %v", in.Dest, err)
+		}
+		// a key of an older type, such as RSA, stays where Ed25519 is asked for
+		if has := pub.Type() == ssh.KeyAlgoMLDSA44Ed25519; has != (in.Type == hybrid) {
+			return p, sdk.Errorf("local_file", "%s holds a key of type %s, not %s: name another file, or remove this one if no host takes it any more", in.Dest, pub.Type(), in.Type)
 		}
 	}
 	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
