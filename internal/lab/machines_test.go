@@ -108,6 +108,8 @@ func TestMachines(t *testing.T) {
 				return strings.TrimSpace(string(r.GetStdout()))
 			}
 			f.suite(t, h.Name, m, in)
+			mounts(t, f, h.Name, m, in)
+			parameters(t, f, m, in)
 			cutShort(t, pool, h)
 			if in("selinuxenabled 2>/dev/null && echo yes || true") == "yes" {
 				labels(t, f, m, in)

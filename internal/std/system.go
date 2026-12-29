@@ -333,6 +333,8 @@ func systemOps() []sdk.Operation {
 			}
 			return sdk.Script{Name: "hostname", Text: text("hostname"), Args: []string{in.Name}}, nil
 		}, func(*sdk.Output) (none, error) { return none{}, nil }),
+		planned("sysctl", doc("system.sysctl"), systemSysctl),
+		planned("mount", doc("system.mount"), systemMount),
 		sdk.TargetOp[rebootIn, rebootOut]{
 			Name: "reboot", Doc: doc("system.reboot"), RequiresBecome: true, Timeout: time.Hour, Apply: reboot,
 		},

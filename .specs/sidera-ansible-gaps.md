@@ -87,6 +87,13 @@ system.sysctl(h, values = {"net.ipv4.ip_forward": "1", "vm.swappiness": "10"}, _
 - If a file that is read later sets the parameter to another value, it fails with `precondition` and names the file: the value would be lost at the next start.
 - In a container the kernel may refuse. That is `unsupported`. `live = False` writes the file only.
 
+What building it settled:
+
+- The kernel gets the values before the file does, so that the file never has one that it refuses. They are set in two rounds, as `net.ipv4.ip_forward` changes others, and then compared: a kernel that makes another value of one is an error, or each run would find it changed.
+- `file` is a name and not a path. systemd does not read `/etc/sysctl.conf` unless a link in `sysctl.d` leads there, so what it says counts on other systems only.
+- A pattern such as `net.ipv4.conf.*.rp_filter` in another file is no conflict: a name wins over a pattern.
+- A small system with systemd may have no `/etc/sysctl.d`: it is made.
+
 ### 3.4 `system.mount`
 
 ```python
@@ -107,6 +114,16 @@ system.mount(h, path = "/srv/data", src = "UUID=0b1c...", fstype = "ext4", optio
 - `/`, `/usr`, `/var`, `/etc` and `/boot` cannot be unmounted or removed.
 - `password=` in the options is refused, as every account can read `/etc/fstab`: use a file with the credentials.
 - It makes no file system: that erases a disk, and needs an operation that says so.
+
+What building it settled:
+
+- `ro`, `nodev`, `nosuid`, `noexec` and `noatime` are compared with what is mounted too, so that a remount by hand is put right. Other options are known from the line only.
+- After it mounts, it looks: an option that the file system did not take is set by mounting again, which BusyBox needs for a bind mount that is read only, or else is an error. If the line cannot be written, what was mounted is unmounted.
+- Options that only `fstab` knows (`noauto`, `nofail`, `_netdev`, `x-...`) change the line without mounting again.
+- `configured` with `nofail` or `noauto` only warns if `findmnt` finds the line wrong, as the host starts with it. `findmnt` sees that line alone: errors in others are not ours.
+- Also `/dev`, `/proc`, `/sys` and `/run` cannot be unmounted or removed. Two lines with the same path are refused. The path must have no symbolic link in it, as the tables of the kernel name the real one, and as root no directory above it may be open to other accounts.
+- systemd reads `/etc/fstab` again after a change (`daemon-reload`), or it could unmount what it does not know.
+- The BSDs do not say which device a label or a DUID stands for, so there the line decides whether the right one is mounted. Their `fstab` takes no blanks in names, and needs `rw` or `ro` in the options: `rw` is added.
 
 ## 4. The modules
 
@@ -196,7 +213,7 @@ firewall.rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}]
 ## 7. Steps
 
 1. `file.tree` and `user.authorized_keys`, in one release of sidera (done).
-2. `system.sysctl` and `system.mount`, in the next. The CIS modules of the library then use the first of them.
+2. `system.sysctl` and `system.mount`, in the next (done). The CIS modules of the library then use the first of them.
 3. `debian` and `redhat`, in one release of the library. They need nothing of 1 and 2.
 4. `jobs`, then `firewall`.
 
