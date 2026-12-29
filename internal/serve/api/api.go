@@ -40,7 +40,8 @@ type Options struct {
 
 type server struct {
 	Options
-	meter meter
+	meter   meter
+	recheck time.Duration // how often a stream looks at its token again
 }
 
 // handler answers a program. An error is sent to it.
@@ -49,22 +50,27 @@ type handler func(w http.ResponseWriter, r *http.Request, by *store.Caller) erro
 // routes are all requests that need a token.
 func (s *server) routes() map[string]handler {
 	return map[string]handler{
-		"GET /api/v1/me":                  s.me,
-		"GET /api/v1/voyages":             s.voyages,
-		"GET /api/v1/voyages/{id}":        s.voyage,
-		"GET /api/v1/voyages/{id}/course": s.course,
-		"POST /api/v1/voyages/{id}/runs":  s.ask,
-		"GET /api/v1/runs":                s.runs,
-		"GET /api/v1/runs/{id}":           s.run,
-		"POST /api/v1/runs/{id}/apply":    s.apply,
-		"POST /api/v1/runs/{id}/cancel":   s.cancel,
-		"POST /api/v1/runs/{id}/resume":   s.resume,
+		"GET /api/v1/me":                          s.me,
+		"GET /api/v1/voyages":                     s.voyages,
+		"GET /api/v1/voyages/{id}":                s.voyage,
+		"GET /api/v1/voyages/{id}/course":         s.course,
+		"POST /api/v1/voyages/{id}/runs":          s.ask,
+		"GET /api/v1/runs":                        s.runs,
+		"GET /api/v1/runs/{id}":                   s.run,
+		"POST /api/v1/runs/{id}/apply":            s.apply,
+		"POST /api/v1/runs/{id}/cancel":           s.cancel,
+		"GET /api/v1/runs/{id}/events":            s.events,
+		"GET /api/v1/fleets":                      s.fleets,
+		"GET /api/v1/fleets/{id}":                 s.fleet,
+		"PUT /api/v1/fleets/{id}/hosts/{name}":    s.putHost,
+		"DELETE /api/v1/fleets/{id}/hosts/{name}": s.removeHost,
+		"POST /api/v1/runs/{id}/resume":           s.resume,
 	}
 }
 
 // New is the handler of everything under /api/.
 func New(o Options) http.Handler {
-	s := &server{Options: o}
+	s := &server{Options: o, recheck: recheck}
 	mux := http.NewServeMux()
 	for route, h := range s.routes() {
 		mux.HandleFunc(route, s.in(h))
@@ -197,6 +203,7 @@ var known = []struct {
 	{store.ErrState, http.StatusConflict, "wrong_state"},
 	{store.ErrMoved, http.StatusConflict, "commit_changed"},
 	{store.ErrChanged, http.StatusConflict, "voyage_changed"},
+	{store.ErrOfProject, http.StatusConflict, "fleet_of_project"},
 	{store.ErrNoCommit, http.StatusConflict, "no_commit_approved"},
 	{store.ErrFixed, http.StatusUnprocessableEntity, "voyage_sets_parameter"},
 	{store.ErrPlainSecret, http.StatusUnprocessableEntity, "plain_secret"},

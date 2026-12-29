@@ -19,6 +19,9 @@ import (
 	"github.com/dihedron/sidera/internal/lang"
 )
 
+// ErrOfProject is returned for a change of a fleet whose hosts are in a project.
+var ErrOfProject = errors.New("the fleet belongs to a project: change it there")
+
 // ErrInUse is returned for an object that others still name.
 var ErrInUse = errors.New("something still uses it")
 
@@ -220,7 +223,7 @@ func (s *Store) edit(ctx context.Context, account string, by Actor, id int64, wh
 			return err
 		}
 		if project != nil {
-			return errors.New("the fleet belongs to a project: change it there")
+			return ErrOfProject
 		}
 		if err := f(tx); err != nil {
 			return err

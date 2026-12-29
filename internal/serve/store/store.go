@@ -214,6 +214,8 @@ func known(err error) error {
 		return ErrExists
 	case errors.As(err, &pe) && pe.Code == "23503": // foreign_key_violation
 		return ErrNotFound
+	case errors.As(err, &pe) && pe.Code == "22P05": // untranslatable_character
+		return errors.New("a text has the character NUL in it")
 	}
 	return err
 }

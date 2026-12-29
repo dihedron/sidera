@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"time"
@@ -18,6 +19,31 @@ import (
 type list[T any] struct {
 	Items []T    `json:"items"`
 	Next  string `json:"next,omitempty"`
+}
+
+// part is what a query asks for of a list that is there as a whole. It goes on
+// after a thing and not after a name, whose order only the database knows.
+func part[T, U any](q url.Values, all []T, id func(T) int64, show func(T) U) (out list[U], err error) {
+	n, err := limit(q)
+	if err != nil {
+		return out, err
+	}
+	at := 0
+	if after := q.Get("after"); after != "" {
+		at = 1 + slices.IndexFunc(all, func(x T) bool { return strconv.FormatInt(id(x), 10) == after })
+		if at == 0 {
+			return out, bad("invalid_query", "after: it is not in the list any more; begin again.")
+		}
+	}
+	end := min(at+n, len(all))
+	out.Items = []U{}
+	for _, x := range all[at:end] {
+		out.Items = append(out.Items, show(x))
+	}
+	if end < len(all) {
+		out.Next = strconv.FormatInt(id(all[end-1]), 10)
+	}
+	return out, nil
 }
 
 type voyage struct {
@@ -39,28 +65,13 @@ func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *store.Calle
 	if err != nil {
 		return err
 	}
-	n, err := limit(q)
-	if err != nil {
-		return err
-	}
 	all, err := s.Store.Voyages(r.Context(), s.Account, by.Actor)
 	if err != nil {
 		return err
 	}
-	out := list[voyage]{Items: []voyage{}}
-	// by name, and by nothing that the database may order otherwise than we do
-	at := 0
-	if after := q.Get("after"); after != "" {
-		at = 1 + slices.IndexFunc(all, func(v store.Voyage) bool { return strconv.FormatInt(v.ID, 10) == after })
-		if at == 0 {
-			return bad("invalid_query", "after: there is no such voyage any more; begin again.")
-		}
-	}
-	for _, v := range all[at:min(at+n, len(all))] {
-		out.Items = append(out.Items, voyageOf(v))
-	}
-	if at+n < len(all) {
-		out.Next = strconv.FormatInt(all[at+n-1].ID, 10)
+	out, err := part(q, all, func(v store.Voyage) int64 { return v.ID }, voyageOf)
+	if err != nil {
+		return err
 	}
 	return s.ok(w, r, out)
 }
@@ -213,9 +224,6 @@ func (s *server) runIn(r *http.Request, by *store.Caller) (*store.Run, error) {
 	return x, seen(err)
 }
 
-// look is how often a run is read while a program waits for it.
-const look = 500 * time.Millisecond
-
 // run gives a run: at once, or with "wait" when it is over, or after that many
 // seconds, whichever comes first.
 func (s *server) run(w http.ResponseWriter, r *http.Request, by *store.Caller) error {
@@ -244,7 +252,7 @@ func (s *server) run(w http.ResponseWriter, r *http.Request, by *store.Caller) e
 				return r.Context().Err()
 			case <-enough:
 				waiting = false
-			case <-time.After(look):
+			case <-time.After(500 * time.Millisecond):
 			}
 			if x, err = s.runIn(r, by); err != nil {
 				return err

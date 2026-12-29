@@ -62,7 +62,8 @@ func TestTokens(t *testing.T) {
 	want(t, "in another account", err, ErrToken)
 
 	// one that has ended, or is about to
-	for days, ended := range map[int]bool{-1: true, 13: false} {
+	for _, days := range []int{-1, 13} { // in this order: it counts afterwards
+		ended := days < 0
 		if _, err := s.pool.Exec(ctx, `UPDATE tokens SET ends_at = now() + $2 * interval '1 day' WHERE account = $1`, account, days); err != nil {
 			t.Fatal(err)
 		}
@@ -222,6 +223,19 @@ func FuzzNetworks(f *testing.F) {
 			if !p.IsValid() || p != p.Masked() || !within([]netip.Prefix{p}, p.Addr().String()) {
 				t.Errorf("%q: %v", text, p)
 			}
+		}
+	})
+}
+
+// What a client says to be the place of an event is one, or an error.
+func FuzzPlace(f *testing.F) {
+	for _, x := range []string{"1.42", "0.0", "1", "-1.2", "999999999.999999999999999999", "1.2\n"} {
+		f.Add(x)
+	}
+	f.Fuzz(func(t *testing.T, text string) {
+		p, err := ParsePlace(text)
+		if again, e := ParsePlace(p.String()); err == nil && (e != nil || again != p || p.Part < 0 || p.Seq < 0) {
+			t.Errorf("%q: %+v, %+v", text, p, again)
 		}
 	})
 }

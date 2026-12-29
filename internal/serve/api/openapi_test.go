@@ -93,13 +93,16 @@ func check(d map[string]any, schema, v any, where string) (out []string) {
 	return out
 }
 
-var number = regexp.MustCompile(`/(voyages|runs)/[^/]+`)
+var number = regexp.MustCompile(`/(voyages|runs|fleets)/[^/]+`)
 
 // described holds an answer against the document.
 func described(t *testing.T, d map[string]any, method, path string, a *http.Response, body []byte) {
 	t.Helper()
 	path, _, _ = strings.Cut(path, "?")
 	path = number.ReplaceAllString(path, "/$1/{id}")
+	if host, _, ok := strings.Cut(path, "/hosts/"); ok {
+		path = host + "/hosts/{name}"
+	}
 	operation, there := at(d, d, "paths", path, strings.ToLower(method)).(map[string]any)
 	answers := operation["responses"]
 	kind, _, _ := strings.Cut(a.Header.Get("Content-Type"), ";")
@@ -108,6 +111,12 @@ func described(t *testing.T, d map[string]any, method, path string, a *http.Resp
 		answer = at(d, d, "components", "responses", "Problem")
 	} else if !there {
 		t.Errorf("%s %s is not described", method, path)
+		return
+	}
+	if a.StatusCode == http.StatusNoContent {
+		if m, ok := answer.(map[string]any); !ok || m["content"] != nil || len(body) > 0 {
+			t.Errorf("%s %s: 204 with %q", method, path, body)
+		}
 		return
 	}
 	var v any
