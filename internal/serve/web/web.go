@@ -155,10 +155,18 @@ func (s *server) routes() http.Handler {
 		"POST /groups/{id}/{action}":                s.member,
 		"POST /grants/{action}":                     s.grant,
 		"GET /audit":                                s.audit,
+		"GET /api-ui/":                              apiUI,
 	} {
 		mux.HandleFunc(route, s.in(s.settled(h)))
 	}
 	return mux
+}
+
+// apiUI is the page to read and try the API. It is for people who have signed
+// in, but their session gives it nothing: the API wants the token of a program.
+func apiUI(w http.ResponseWriter, r *http.Request, _ *asker) error {
+	http.StripPrefix("/api-ui/", api.UI()).ServeHTTP(w, r)
+	return nil
 }
 
 type nonceKey struct{}

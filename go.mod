@@ -7,6 +7,7 @@ require (
 	github.com/chromedp/chromedp v0.25.0
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dbos-inc/dbos-transact-golang v1.11.0
+	github.com/dihedron/openapi-ui v0.1.0
 	github.com/go-asn1-ber/asn1-ber v1.5.8
 	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/go-ldap/ldap/v3 v3.4.15
@@ -46,3 +47,5 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261221170044-6871568f69e5 // indirect
 )
+
+tool github.com/dihedron/openapi-ui/cmd/openapi-ui

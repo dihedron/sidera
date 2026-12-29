@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,8 +11,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dihedron/openapi-ui/page"
 	"go.yaml.in/yaml/v3"
 )
+
+// the page of the API is the one that its description gives
+func TestUI(t *testing.T) {
+	files, err := page.Make("openapi.yaml", openAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range files {
+		if is, err := ui.ReadFile("ui/" + name); err != nil || !bytes.Equal(is, want) {
+			t.Errorf("ui/%s is not up to date (%v): run go generate ./internal/serve/api", name, err)
+		}
+	}
+}
 
 // document is the description, as plain data.
 func document(t *testing.T) map[string]any {
