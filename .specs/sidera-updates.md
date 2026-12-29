@@ -1,6 +1,6 @@
 # Updates of the operating system
 
-Status: **approved** on 2026-12-29, with the points of section 9. Backlog B-71. A module of the library; it follows [sidera-ansible-gaps.md](sidera-ansible-gaps.md), sections 2 and 4.
+Status: **implemented**; approved on 2026-12-29, with the points of section 9. Backlog B-71. A module of the library; it follows [sidera-ansible-gaps.md](sidera-ansible-gaps.md), sections 2 and 4.
 
 ## 1. Purpose
 

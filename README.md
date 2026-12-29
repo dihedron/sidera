@@ -88,20 +88,20 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.23.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.24.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
-- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours with a replicated PostgreSQL, a load balancer and three workers, under 108 faults: every run ended, or waited for a person, and no recorded step was done twice ([what was seen](.specs/sidera-serve-soak.md)); it has not been tried for longer, or with many people at once. That was before the API: programs were tried under the same faults for half an hour, twice. The pages have no voyages at set times (B-64 of the [backlog](.specs/sidera-backlog.md)) and send no notifications (B-65). The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
+- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours with a replicated PostgreSQL, a load balancer and three workers, under 108 faults: every run ended, or waited for a person, and no recorded step was done twice ([what was seen](.specs/sidera-serve-soak.md)); it has not been tried for longer, or with many people at once. That was before the API: programs were tried under the same faults for half an hour, twice. The pages send no notifications (B-65 of the [backlog](.specs/sidera-backlog.md)). The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
 - `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
 - `re` has no backreferences or lookaround (RE2), and `re.sub` takes no function. A style applies to a whole message.
 - SSH has a post-quantum key exchange with hosts that offer `mlkem768x25519-sha256` (OpenSSH 9.9 and newer; Enterprise Linux 9 turns it off). OpenSSH 8.5 to 9.8 has only `sntrup761x25519-sha512`, which Go's SSH library lacks, so those hosts get a classical one.
-- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.3.1).
+- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.4.0).
 - Plugins come as packages for Linux from their own releases, starting with `lxd` 0.10.0; there is no repository for apt, dnf or apk, and `plugin install` takes no URL (B-38).
-- There is no operation for debconf answers (a `debian` plugin is the plan): `cmd.ensure` with `secret_env` sets them meanwhile.
+- The operations of `disk` are for Linux, with ext4, xfs, swap and LVM. There is no RAID, no encryption, and nothing that removes or shrinks (B-72). A disk with anything on it has to be cleared by hand.
 - On Alpine, changing an existing user needs the `shadow` package (B-15).
 - Targets are tested on Debian, Ubuntu (24.04 and 26.04), AlmaLinux and Rocky Linux (9 and 10), Alpine, openSUSE and Arch Linux, and on FreeBSD, OpenBSD and NetBSD (amd64). NetBSD cannot take a user out of a group. On those three, `state = "latest"` has not been tested on an outdated package.
 - As root, file operations refuse directories that another account can change, such as a home directory: use `_become = "user"` there.
@@ -149,6 +149,22 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.24.0
+
+- **Voyages at set times in `sidera serve`** ([spec](.specs/sidera-serve-schedules.md)): an administrator gives a voyage times as `cron` writes them, a time zone and values. Each time runs once, also when a worker dies with it; a time is left out while the run before goes on. An interrupted run that nobody can resume can be given up.
+- **`approve()`: a course that waits for a person** ([spec](.specs/sidera-approve.md)), such as between the first host and the others. On a terminal sidera asks there; without one the run ends, and `sidera course resume RUN_ID --approve` goes on with it. In `sidera serve` the page of the run asks whoever has the role `approver`, and no worker waits meanwhile.
+- **Disks, volumes and file systems** ([spec](.specs/sidera-disks.md)): `disk.list`, `disk.partitions`, `disk.volume_group`, `disk.volume` and `disk.filesystem` prepare a new disk of a Linux host, and make everything on it larger when the disk grows. None of them erases data, and none can be told to.
+- **`file.tree`** makes a directory of the host the same as one of the project, and **`user.authorized_keys`** lets SSH keys in or takes them out ([spec](.specs/sidera-ansible-gaps.md)).
+- **`system.sysctl`** sets kernel parameters, and **`system.mount`** mounts file systems and swap, now and at each start.
+- `file.line` and `file.block` take `before`, to put a line in front of another one.
+- `wait_for(h, condition = "login")` finds out whether sidera could log in again, while it still has a connection: for changes of a firewall or of `sshd`.
+
+Before upgrading:
+
+- Upgrade the web processes and the workers of `sidera serve` together: this version changes the tables of the server, and 0.23.0 does not start on them afterwards.
+- A run goes on only with the version that began it: let runs of 0.23 end first.
+- `approver` can now be granted on a voyage. Whoever has it on a project only also needs to see the fleet that the voyage uses.
 
 ### 0.23.0
 
