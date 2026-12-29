@@ -97,6 +97,9 @@
 | `internal/secret`
 | Package secret holds secret references (spec §4): a backend and a location, such as env:DB_PASSWORD, file:keys/db.pass, vault:kv/db#password or sops:secrets.yaml#db.password.
 
+| `internal/serve/signin`
+| Package signin asks the providers of an organisation who somebody is, and in which groups (.specs/sidera-sign-in.md).
+
 | `internal/serve/store`
 | Package store keeps what "sidera serve" knows in PostgreSQL: people, their rights and the audit log (.specs/sidera-serve.md §5).
 

@@ -95,6 +95,88 @@ Nothing is allowed unless granted. A role is granted to a user or a group, on a 
 
 To run a voyage takes the role of operator on the voyage, or on both its project and its fleet. The right is checked when the run is asked for, and again when it starts.
 
+=== Signing in with a directory
+
+People can sign in with the account that their organisation gives them, from an LDAP directory such as OpenLDAP or Active Directory. The section `sign_in` in the configuration of the web role says so:
+
+[source,yaml]
+----
+sign_in:
+  local: emergency
+  emergency_user: breakglass
+  providers:
+    - name: corp
+      title: Example account
+      ldap:
+        url: ldaps://ldap.example.org
+        ca: /etc/sidera/web/ldap-ca.crt
+        bind_dn: cn=sidera,ou=services,dc=example,dc=org
+        bind_password: file:/etc/sidera/web/ldap.pw
+        users: ou=people,dc=example,dc=org
+        groups: ou=groups,dc=example,dc=org
+      allow: [sidera-users]
+----
+
+Only members of a group in `allow` get in. A person who comes for the first time has no role: an administrator grants one, to them or to a group of the directory, on the page *People and roles*. The groups in `allow` are there from the start; add another one there, with the name that the directory has for it. The name of a person or of a group from a provider has the provider beside it, as in `alice (corp)`: a local `alice` is somebody else.
+
+The server asks the directory again every five minutes in which a session is used. Whoever is no longer there, or in no group of `allow`, is signed out, and lost groups take their roles along. A run that they started goes on. If the directory does not answer, people at work can go on for 30 minutes.
+
+[cols="1,3"]
+|===
+| Setting | What it is
+
+| `local`
+| Whether the local users may sign in: `yes`, which is the default, `no`, or `emergency`.
+
+| `emergency_user`
+| With `local: emergency`, the one local user who may, for when the directory is down. The audit log says `emergency sign in`, and the page of the people shows when it was last used. Give it the role of administrator on everything, and keep its password where few people can get it.
+
+| `name`
+| The provider in the identity of its users. Never change it: they would all be new users, without roles.
+
+| `title`
+| What the page to sign in calls it; `name` if not set.
+
+| `allow`
+| The groups whose members may sign in. It has no default, as a directory has everybody in it.
+
+| `url`
+| `ldaps://` and the host, or `ldap://` with `start_tls: true`. There is no way without TLS, nor to leave out the check of the certificate.
+
+| `ca`
+| File in PEM with the CA of the directory; those of the system if not set.
+
+| `bind_dn`, `bind_password`
+| The account that searches the directory. It needs to read people and groups, and nothing else.
+
+| `users`, `user_filter`
+| Where people are, and how one is found: `(uid={username})` if not set. More than one entry for a name is refused.
+
+| `id`
+| The attribute that is never given to somebody else: `entryUUID` if not set, `objectGUID` for Active Directory.
+
+| `groups`, `nested`
+| Where groups are. Members are read from `member` and `uniqueMember`, and the name from `cn`. With `nested: true` a group in a group counts too.
+|===
+
+For Active Directory, let the filter leave out accounts that are disabled, or their sessions go on until they end by themselves:
+
+[source,yaml]
+----
+        user_filter: (&(sAMAccountName={username})(!(userAccountControl:1.2.840.113556.1.4.803:=2)))
+        id: objectGUID
+----
+
+To make the emergency user, with an empty database, start the worker once, so that the tables are there, and then:
+
+[source,sh]
+----
+runuser -u sidera-web -- sidera serve --role web \
+  --config /etc/sidera/web.yaml --first-user
+----
+
+It is an administrator, with the name in `emergency_user` and a random password, which the first sign-in asks to change.
+
 === Production
 
 In production the server is two processes, which may be on different machines and may each be there several times. They share a PostgreSQL database and nothing else:
@@ -209,6 +291,9 @@ The home directory of the worker is `/var/lib/sidera`: its SSH keys, `known_host
 
 | `syslog`
 | Socket that the audit log goes to as well, `/dev/log` if not set, or `none`.
+
+| `sign_in`
+| Who signs in, and how (<<Signing in with a directory>>); local users if not set. The web role only.
 
 | `plugins`
 | Plugins that may start, each with `name`, `version` and `sha256`. None is allowed unless it is here. The hash is that of the platform of the worker, in the project's `sidera.lock`.

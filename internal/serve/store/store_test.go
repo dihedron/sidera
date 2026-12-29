@@ -243,7 +243,7 @@ func TestSessions(t *testing.T) {
 	bob := add(t, s, account, admin, "bob")
 	session := func() string {
 		t.Helper()
-		token, err := s.NewSession(ctx, account, bob.ID)
+		token, err := s.NewSession(ctx, account, bob.ID, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -381,7 +381,7 @@ func TestGrants(t *testing.T) {
 	project := Object{Kind: OfProject, ID: 5}
 	want(t, "before", s.Allowed(ctx, account, bob, See, project), ErrDenied)
 	want(t, "nobody", s.Allowed(ctx, account, Actor{}, See, project), ErrDenied)
-	ops, err := s.AddGroup(ctx, account, admin, "ops")
+	ops, err := s.AddGroup(ctx, account, admin, Local, "ops")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -55,7 +55,7 @@ func (p Project) object() Object { return Object{Kind: OfProject, ID: p.ID} }
 
 // AddProject adds a project, whose directory must be absolute.
 func (s *Store) AddProject(ctx context.Context, account string, by Actor, name, directory string) (id int64, err error) {
-	if err := checkName(name); err != nil {
+	if err := CheckName(name); err != nil {
 		return 0, err
 	}
 	if s.o.GitOnly {
@@ -149,7 +149,7 @@ func (s *Store) AddProjectFleet(ctx context.Context, account string, by Actor, n
 // addFleet adds a fleet: one of the database if project and source are nil,
 // or else one that a file of the project describes.
 func (s *Store) addFleet(ctx context.Context, account string, by Actor, action Action, name string, project *int64, source *string) (id int64, err error) {
-	if err := checkName(name); err != nil {
+	if err := CheckName(name); err != nil {
 		return 0, err
 	}
 	err = s.change(ctx, account, by, action, Account, "add fleet", name, func(tx pgx.Tx) error {
@@ -279,7 +279,7 @@ const voyageColumns = `id, name, project_id, file, entry, fleet_id, params, host
 
 // AddVoyage adds a voyage; an empty entry is "main".
 func (s *Store) AddVoyage(ctx context.Context, account string, by Actor, v Voyage) (id int64, err error) {
-	if err := errors.Join(checkName(v.Name), checkFile(v.File), checkParams(v.Params)); err != nil {
+	if err := errors.Join(CheckName(v.Name), checkFile(v.File), checkParams(v.Params)); err != nil {
 		return 0, err
 	}
 	if v.Entry == "" {

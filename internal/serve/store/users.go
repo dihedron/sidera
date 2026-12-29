@@ -21,14 +21,32 @@ type User struct {
 	Provider   string
 	MustChange bool // the password, before anything else
 	Disabled   bool
+	LastSeen   *time.Time // the last sign-in; nil: none yet
+	subject    string
 }
 
-const userColumns = `id, name, provider, must_change, disabled`
+// String is the user in the audit log and in lists. The name of a provider's
+// user has the provider beside it, as it may be that of a local one; a local
+// name has neither spaces nor parentheses.
+func (u User) String() string {
+	if u.Provider == Local {
+		return u.Name
+	}
+	return u.Name + " (" + u.Provider + ")"
+}
+
+const userColumns = `id, name, provider, must_change, disabled, last_seen_at, subject`
+
+// scanUser reads userColumns.
+func scanUser(row pgx.CollectableRow) (u User, err error) {
+	err = row.Scan(&u.ID, &u.Name, &u.Provider, &u.MustChange, &u.Disabled, &u.LastSeen, &u.subject)
+	return u, err
+}
 
 var userName = regexp.MustCompile(`^[a-z0-9][a-z0-9._@-]{0,63}$`)
 
-// checkName refuses a name that a user or an object cannot have.
-func checkName(name string) error {
+// CheckName refuses a name that a user or an object cannot have.
+func CheckName(name string) error {
 	if !userName.MatchString(name) {
 		return fmt.Errorf("the name %q: want at most 64 of a-z, 0-9 and . _ @ -, starting with a letter or a digit", name)
 	}
@@ -38,7 +56,7 @@ func checkName(name string) error {
 // AddUser adds a local user, who must change the password at the first
 // sign-in.
 func (s *Store) AddUser(ctx context.Context, account string, by Actor, name, password string) (id int64, err error) {
-	if err := errors.Join(checkName(name), checkNewPassword(name, password)); err != nil {
+	if err := errors.Join(CheckName(name), checkNewPassword(name, password)); err != nil {
 		return 0, err
 	}
 	hash, err := hashPassword(ctx, password)
@@ -96,11 +114,11 @@ func (s *Store) Users(ctx context.Context, account string, by Actor) ([]User, er
 	if err := allowed(ctx, s.pool, account, by, Administer, Account); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+userColumns+` FROM users WHERE account = $1 ORDER BY name`, account)
+	rows, err := s.pool.Query(ctx, `SELECT `+userColumns+` FROM users WHERE account = $1 ORDER BY name, provider, id`, account)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[User])
+	return pgx.CollectRows(rows, scanUser)
 }
 
 // SetDisabled disables a user, whose sessions end, or enables it again.
@@ -160,18 +178,25 @@ func (s *Store) ChangePassword(ctx context.Context, account, name, old, password
 	return s.setPassword(ctx, account, by, u.ID, password, "change password", false)
 }
 
-// AddGroup adds a group.
-func (s *Store) AddGroup(ctx context.Context, account string, by Actor, name string) (id int64, err error) {
-	if err := checkName(name); err != nil {
-		return 0, err
+// AddGroup adds a group, a local one or one that a provider has: its members
+// come from there, and are known once they sign in.
+func (s *Store) AddGroup(ctx context.Context, account string, by Actor, provider, name string) (id int64, err error) {
+	if provider == Local {
+		if err := CheckName(name); err != nil {
+			return 0, err
+		}
+	} else if name == "" || name != shown(name) {
+		return 0, fmt.Errorf("the group %q: want its name as the provider has it, at most 100 characters", name)
 	}
-	err = s.change(ctx, account, by, Administer, Account, "add group", name, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `INSERT INTO groups (account, name) VALUES ($1, $2) RETURNING id`, account, name).Scan(&id)
+	g := Group{Name: name, Provider: provider}
+	err = s.change(ctx, account, by, Administer, Account, "add group", g.String(), func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `INSERT INTO groups (account, provider, name) VALUES ($1, $2, $3) RETURNING id`, account, provider, name).Scan(&id)
 	})
 	return id, err
 }
 
-// SetMember puts a user in a group, or takes it out.
+// SetMember puts a user in a local group, or takes it out. The members of a
+// provider's group are its own affair: ErrNotFound.
 func (s *Store) SetMember(ctx context.Context, account string, by Actor, group, user int64, in bool) error {
 	what := "remove member"
 	if in {
@@ -179,11 +204,11 @@ func (s *Store) SetMember(ctx context.Context, account string, by Actor, group, 
 	}
 	return s.change(ctx, account, by, Administer, Account, what, fmt.Sprintf("user %d, group %d", user, group), func(tx pgx.Tx) error {
 		if in {
-			_, err := tx.Exec(ctx, `INSERT INTO members (account, group_id, user_id) VALUES ($1, $2, $3)`, account, group, user)
-			return err
+			return one(tx.Exec(ctx, `INSERT INTO members (account, group_id, user_id) SELECT account, id, $3 FROM groups WHERE account = $1 AND id = $2 AND provider = 'local'`, account, group, user))
 		}
 		return keepAdministrator(ctx, tx, account, func() error {
-			return one(tx.Exec(ctx, `DELETE FROM members WHERE account = $1 AND group_id = $2 AND user_id = $3`, account, group, user))
+			return one(tx.Exec(ctx, `DELETE FROM members WHERE account = $1 AND group_id = $2 AND user_id = $3
+				AND group_id IN (SELECT id FROM groups WHERE account = $1 AND provider = 'local')`, account, group, user))
 		})
 	})
 }
@@ -245,11 +270,7 @@ func (s *Store) SignIn(ctx context.Context, account, name, password, source stri
 		who.Name = "?" // it may be a password in the wrong field
 		return nil, errors.Join(ErrSignIn, s.audit(ctx, account, who, "sign in", "", "denied"))
 	}
-	byUser, bySource := key("user", name), key("source", source)
-	if err := s.attempt(ctx, account, bySource, freeSource, maxSource); err != nil {
-		return nil, err
-	}
-	if err := s.attempt(ctx, account, byUser, freeUser, maxUser); err != nil {
+	if err := s.Attempt(ctx, account, Local, name, source); err != nil {
 		return nil, err
 	}
 	var (
@@ -257,8 +278,8 @@ func (s *Store) SignIn(ctx context.Context, account, name, password, source stri
 		hash *string
 	)
 	err := s.pool.QueryRow(ctx, `SELECT `+userColumns+`, password_hash FROM users WHERE account = $1 AND subject = $2 AND provider = 'local'`, account, name).
-		Scan(&u.ID, &u.Name, &u.Provider, &u.MustChange, &u.Disabled, &hash)
-	exists := err == nil && hash != nil
+		Scan(&u.ID, &u.Name, &u.Provider, &u.MustChange, &u.Disabled, &u.LastSeen, &u.subject, &hash)
+	exists := err == nil && hash != nil && (s.o.Emergency == "" || name == s.o.Emergency)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -276,15 +297,52 @@ func (s *Store) SignIn(ctx context.Context, account, name, password, source stri
 	if !ok || !exists || u.Disabled {
 		return nil, errors.Join(ErrSignIn, s.audit(ctx, account, who, "sign in", "", "denied"))
 	}
+	if err := s.Forgive(ctx, account, Local, name, source); err != nil {
+		return nil, err
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE users SET last_seen_at = now() WHERE account = $1 AND id = $2`, account, u.ID); err != nil {
+		return nil, err
+	}
+	what := "sign in"
+	if s.o.Emergency != "" {
+		what = "emergency sign in"
+	}
+	return &u, s.audit(ctx, account, who, what, "", "ok")
+}
+
+// attempts are the two hashes that failures are counted for.
+func attempts(provider, name, source string) (byUser, bySource []byte) {
+	if provider != Local {
+		name = provider + "\x00" + name
+	}
+	return key("user", name), key("source", source)
+}
+
+// Attempt counts a sign-in to a provider as failed, before its password is
+// looked at. It is a WaitError if it comes too soon after others.
+func (s *Store) Attempt(ctx context.Context, account, provider, name, source string) error {
+	byUser, bySource := attempts(provider, name, source)
+	if err := s.attempt(ctx, account, bySource, freeSource, maxSource); err != nil {
+		return err
+	}
+	return s.attempt(ctx, account, byUser, freeUser, maxUser)
+}
+
+// Forgive takes back what Attempt counted, for a password that was right. Of
+// the address it is this attempt only: whoever has one password must not buy
+// more guesses at others with it.
+func (s *Store) Forgive(ctx context.Context, account, provider, name, source string) error {
+	byUser, bySource := attempts(provider, name, source)
 	if _, err := s.pool.Exec(ctx, `DELETE FROM attempts WHERE account = $1 AND (who = $2 OR last_at < now() - $3 * interval '1 second')`, account, byUser, forget.Seconds()); err != nil {
-		return nil, err
+		return err
 	}
-	// of the address, this attempt only: whoever has one password must not
-	// buy more guesses at others with it
-	if _, err := s.pool.Exec(ctx, `UPDATE attempts SET failures = greatest(failures - 1, 0) WHERE account = $1 AND who = $2`, account, bySource); err != nil {
-		return nil, err
-	}
-	return &u, s.audit(ctx, account, who, "sign in", "", "ok")
+	_, err := s.pool.Exec(ctx, `UPDATE attempts SET failures = greatest(failures - 1, 0) WHERE account = $1 AND who = $2`, account, bySource)
+	return err
+}
+
+// Refused writes a sign-in that a provider refused to the audit log.
+func (s *Store) Refused(ctx context.Context, account, provider, name, source string) error {
+	return s.audit(ctx, account, Actor{Name: User{Name: shown(name), Provider: provider}.String(), Source: source}, "sign in", "", "denied")
 }
 
 // How long a session lasts, and how long without use.
@@ -294,28 +352,34 @@ const (
 )
 
 // NewSession starts a session and returns its token, which the database does
-// not hold.
-func (s *Store) NewSession(ctx context.Context, account string, user int64) (string, error) {
+// not hold. state is what the provider of the user needs to be asked again
+// about them, and is kept sealed; nil for a local user.
+func (s *Store) NewSession(ctx context.Context, account string, user int64, state []byte) (string, error) {
 	token := rand.Text()
+	sealed, err := seal(token, state)
+	if err != nil {
+		return "", err
+	}
 	if _, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE account = $1 AND created_at < now() - $2 * interval '1 second'`, account, sessionLife.Seconds()); err != nil {
 		return "", err
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO sessions (account, token_hash, user_id) VALUES ($1, $2, $3)`, account, key("session", token), user)
+	_, err = s.pool.Exec(ctx, `INSERT INTO sessions (account, token_hash, user_id, state) VALUES ($1, $2, $3, $4)`, account, key("session", token), user, sealed)
 	return token, known(err)
 }
 
 // Session gives the user of a session, which counts as used; ErrNotFound if
-// it has ended.
+// it has ended, also because the provider has not answered for too long.
 func (s *Store) Session(ctx context.Context, account, token string) (*User, error) {
 	rows, err := s.pool.Query(ctx, `UPDATE sessions s SET seen_at = now() FROM users u
 		WHERE s.account = $1 AND s.token_hash = $2 AND u.account = s.account AND u.id = s.user_id AND NOT u.disabled
 			AND s.created_at > now() - $3 * interval '1 second' AND s.seen_at > now() - $4 * interval '1 second'
-		RETURNING u.id, u.name, u.provider, u.must_change, u.disabled`, account, key("session", token), sessionLife.Seconds(), sessionIdle.Seconds())
+			AND (u.provider = 'local' OR s.answered_at > now() - $5 * interval '1 second')
+		RETURNING u.id, u.name, u.provider, u.must_change, u.disabled, u.last_seen_at, u.subject`, account, key("session", token), sessionLife.Seconds(), sessionIdle.Seconds(), withoutAny.Seconds())
 	if err != nil {
 		return nil, err
 	}
-	u, err := pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByPos[User])
-	return u, known(err)
+	u, err := pgx.CollectExactlyOneRow(rows, scanUser)
+	return &u, known(err)
 }
 
 // EndSession signs out.

@@ -348,7 +348,7 @@ func TestRoles(t *testing.T) {
 	group := admin.find("/people", `action="/groups/(\d+)/add"`)
 	admin.want("bob", 200, "bob")(admin.post("/users", "name", "bob", "password", "first of bob's passwords"))
 	bob := w.signIn("bob", "first of bob's passwords")
-	admin.want("member", 200, "Take bob out of crew")(admin.post("/groups/"+group+"/add", "user", "bob"))
+	admin.want("member", 200, "Take bob out of crew")(admin.post("/groups/"+group+"/add", "user", admin.find("/people", `<option value="(\d+)">bob<`)))
 
 	reads := []string{"/voyages/" + voyage, "/voyages/" + voyage + "/form", "/fleets/" + fleet, "/people", "/audit"}
 	try := func() (out []int) {
@@ -395,7 +395,7 @@ func TestRoles(t *testing.T) {
 	admin.want("disable", 200, "Enable")(admin.post("/users/" + id + "/disable"))
 	bob.want("disabled", 403, "is wrong")(bob.post("/login", "name", "bob", "password", "another first password"))
 	admin.want("nonsense", 404, "no such thing")(admin.post("/users/" + id + "/promote"))
-	admin.want("take out", 200, "nobody")(admin.post("/groups/"+group+"/take", "user", "bob"))
+	admin.want("take out", 200, "nobody")(admin.post("/groups/"+group+"/take", "user", id))
 }
 
 // What the pages add, they change and remove.

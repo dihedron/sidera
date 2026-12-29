@@ -422,6 +422,9 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 	page := template.Must(s.pages["run"].Clone()) // which nothing may execute
 	state, sent := run.State, time.Now()
 	for {
+		if err = s.still(ctx, by.user, by.token); err != nil {
+			break
+		}
 		// the state first: the events of a run that ended are all there
 		if run, err = s.Store.Run(ctx, s.Account, by.Actor, n); err != nil {
 			break

@@ -31,7 +31,7 @@
         <button type="button" class="button-secondary" data-theme-choice="light" aria-pressed="{{eq $t "light"}}">Light</button>
         <button type="button" class="button-secondary" data-theme-choice="dark" aria-pressed="{{eq $t "dark"}}">Dark</button>
       </div></div>
-      <a class="user-menu-item" href="/password">Change the password</a>
+      {{if .Local}}<a class="user-menu-item" href="/password">Change the password</a>{{end}}
       <form method="post" action="/logout"><button class="user-menu-item menu-link">Sign out</button></form>
     </div>
   </details>

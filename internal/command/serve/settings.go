@@ -21,6 +21,7 @@ import (
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/secret"
+	"github.com/dihedron/sidera/internal/serve/signin"
 	"github.com/dihedron/sidera/internal/serve/store"
 	"github.com/dihedron/sidera/internal/serve/syslog"
 )
@@ -45,6 +46,7 @@ type file struct {
 	Events    string    `yaml:"events"`
 	Syslog    string    `yaml:"syslog"`
 	Plugins   []allowed `yaml:"plugins"`
+	SignIn    signIn    `yaml:"sign_in"`
 }
 
 // allowed is a plugin that may start.
@@ -67,6 +69,9 @@ type settings struct {
 	events                      time.Duration
 	syslog                      string // "" for none
 	plugins                     []allowed
+	providers                   []signin.Provider
+	noLocal                     bool   // no local user may sign in
+	emergency                   string // the only one who may; "" for all
 }
 
 // maxFile is the size that a configuration may have.
@@ -147,6 +152,9 @@ func (c *file) settings(ctx context.Context, dir, role string) (*settings, error
 		if err := c.pages(set, dir); err != nil {
 			return nil, err
 		}
+		if err := c.SignIn.settings(set, dir, read); err != nil {
+			return nil, err
+		}
 	}
 	if !set.worker {
 		return set, nil
@@ -213,7 +221,7 @@ func from(dir, name string) string {
 // open connects to the database. Only a process with a worker makes the
 // tables: the database user of a web process may not.
 func (set *settings) open(ctx context.Context, audited func(string, store.Entry)) (*store.Store, error) {
-	return store.Open(ctx, set.url, set.password, store.Options{NoMigrate: !set.worker, WebUser: set.webUser, GitOnly: !set.development, Audited: audited})
+	return store.Open(ctx, set.url, set.password, store.Options{NoMigrate: !set.worker, WebUser: set.webUser, GitOnly: !set.development, Emergency: set.emergency, Audited: audited})
 }
 
 // allow checks the plugins that projects pin, or is nil in development mode,

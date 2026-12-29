@@ -3,7 +3,6 @@ package web
 import (
 	"errors"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -60,8 +59,18 @@ func (s *server) people(w http.ResponseWriter, r *http.Request, by *asker) error
 	}
 	s.page(w, r, by, http.StatusOK, "people", "People and roles", map[string]any{
 		"Users": users, "Groups": groups, "Holdings": holdings, "Objects": objects, "Roles": store.Roles(store.OfAccount), "Me": by.ID,
+		"Emergency": s.Emergency, "Ways": s.groupsOf(),
 	})
 	return nil
+}
+
+// groupsOf are the providers that a new group can be of: sidera itself first.
+func (s *server) groupsOf() []choice {
+	out := []choice{{store.Local, "sidera, with members chosen here"}}
+	for _, p := range s.Providers {
+		out = append(out, choice{p.Name(), p.Title() + ", with the members that it has there"})
+	}
+	return out
 }
 
 // done shows the people again after a change.
@@ -97,11 +106,18 @@ func (s *server) changeUser(w http.ResponseWriter, r *http.Request, by *asker) e
 }
 
 func (s *server) addGroup(w http.ResponseWriter, r *http.Request, by *asker) error {
-	_, err := s.Store.AddGroup(r.Context(), s.Account, by.Actor, r.FormValue("name"))
+	of := r.FormValue("provider")
+	if of == "" {
+		of = store.Local
+	}
+	if of != store.Local && s.provider(of) == nil {
+		return errors.New("choose where the members come from")
+	}
+	_, err := s.Store.AddGroup(r.Context(), s.Account, by.Actor, of, r.FormValue("name"))
 	return s.done(w, r, err)
 }
 
-// member adds a user, given by name, to a group, or takes them out.
+// member adds a user to a group, or takes them out.
 func (s *server) member(w http.ResponseWriter, r *http.Request, by *asker) error {
 	group, err := id(r)
 	if err != nil {
@@ -111,15 +127,11 @@ func (s *server) member(w http.ResponseWriter, r *http.Request, by *asker) error
 	if action != "add" && action != "take" {
 		return store.ErrNotFound
 	}
-	users, err := s.Store.Users(r.Context(), s.Account, by.Actor)
+	user, err := number(r, "user")
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(users, func(u store.User) bool { return u.Name == r.FormValue("user") })
-	if i < 0 {
-		return errors.New("choose a user")
-	}
-	return s.done(w, r, s.Store.SetMember(r.Context(), s.Account, by.Actor, group, users[i].ID, action == "add"))
+	return s.done(w, r, s.Store.SetMember(r.Context(), s.Account, by.Actor, group, user, action == "add"))
 }
 
 // numbered reads "KIND ID".

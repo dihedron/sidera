@@ -1,9 +1,10 @@
 {{define "content"}}<div class="login"><div class="card">
 <h1 class="login-title"><img src="/static/sidera.svg" alt=""><span>Sign in to sidera</span></h1>
 <form method="post" action="/login">
-  <label>Name <input name="name" required autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
+  {{$way := .Way}}{{if gt (len .Ways) 1}}<label>With <select name="provider">{{range .Ways}}<option value="{{.Value}}"{{if eq .Value $way}} selected{{end}}>{{.Text}}</option>{{end}}</select></label>
+  {{else}}{{range .Ways}}{{if ne .Value "local"}}<p class="hint">With your account of {{.Text}}.</p>{{end}}{{end}}{{end}}  <label>Name <input name="name" required autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
   <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-  {{with .}}<div class="alert" role="alert">{{.}}</div>{{end}}
+  {{with .Error}}<div class="alert" role="alert">{{.}}</div>{{end}}
   <button>Sign in</button>
 </form>
 </div></div>{{end}}

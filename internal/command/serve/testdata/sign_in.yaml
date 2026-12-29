@@ -1,0 +1,13 @@
+sign_in:
+  local: emergency
+  emergency_user: breakglass
+  providers:
+    - name: corp
+      title: Example account
+      ldap:
+        url: ldaps://ldap.example.org
+        bind_dn: cn=sidera,ou=services,dc=example,dc=org
+        bind_password: env:SERVE_LDAP
+        users: ou=people,dc=example,dc=org
+        groups: ou=groups,dc=example,dc=org
+      allow: [sidera-users]
