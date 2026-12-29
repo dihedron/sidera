@@ -132,10 +132,10 @@ They have functions, and no courses, as `platform` does. They follow the rules o
 ### 4.1 `debian`
 
 ```python
-load("@library//debian/debian.star", "debian")
+load("@library//debian/debian.star", "hold", "repository")
 
-debian.repository(h, name = "postgresql", uris = ["https://apt.postgresql.org/pub/repos/apt"], suites = ["noble-pgdg"], components = ["main"], key = "keys/postgresql.asc")
-debian.hold(h, ["postgresql-16"])
+repository(h, name = "postgresql", uris = ["https://apt.postgresql.org/pub/repos/apt"], suites = ["noble-pgdg"], components = ["main"], key = "keys/postgresql.asc")
+hold(h, ["postgresql-16"])
 ```
 
 | Function | What it does |
@@ -148,6 +148,15 @@ debian.hold(h, ["postgresql-16"])
 
 - `key` is a file of the project, which is reviewed like the course. There is no key from a URL. `trusted=yes`, which turns signatures off, cannot be set.
 - A user and password go to `/etc/apt/auth.conf.d`, readable by root only, never into the URL.
+
+What building it settled, for both modules:
+
+- The functions are loaded by their names, as from the other modules: the editor does not show the documentation of a function within a `struct`.
+- Keys are text, not binary, so that a review can read them.
+- `apt` goes on with the old lists when a repository fails. The module drops them after a change, so that the next run tries again.
+- Two files that name one repository with different keys stop `apt` altogether. The module takes its own out again, and names the conflict.
+- `unhold` goes through `dpkg`, as `apt-mark` does not know a package whose repository is gone.
+- `dnf` does not check the signature of a local file unless it is told to: `rpm` tells it. `lock` refuses a package that is not installed, as it would lock whatever the repositories have.
 
 ### 4.2 `redhat`
 
