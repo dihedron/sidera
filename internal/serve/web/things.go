@@ -13,11 +13,29 @@ import (
 	"github.com/dihedron/sidera/internal/serve/store"
 )
 
-// projects shows the projects.
+// listed is a project in the list, and whether the person may remove it.
+type listed struct {
+	store.Project
+	Remove bool
+}
+
+// projects shows the projects, with the form for a new one if the person may
+// add it.
 func (s *server) projects(w http.ResponseWriter, r *http.Request, by *asker) error {
 	projects, err := s.Store.Projects(r.Context(), s.Account, by.Actor)
+	if err != nil {
+		return err
+	}
+	all := make([]listed, len(projects))
+	for i, p := range projects {
+		all[i].Project = p
+		if all[i].Remove, err = s.may(r, by, store.Administer, store.Object{Kind: store.OfProject, ID: p.ID}); err != nil {
+			return err
+		}
+	}
+	add, err := s.may(r, by, store.Administer, store.Account)
 	if err == nil {
-		s.page(w, r, by, http.StatusOK, "projects", "Projects", projects)
+		s.page(w, r, by, http.StatusOK, "projects", "Projects", map[string]any{"Projects": all, "Add": add})
 	}
 	return err
 }
@@ -66,11 +84,9 @@ func (s *server) projectOf(r *http.Request, by *asker) (*projectView, error) {
 		return nil, err
 	}
 	for action, may := range map[store.Action]*bool{store.Approve: &v.Approve, store.Administer: &v.Administer} {
-		err := s.Store.Allowed(r.Context(), s.Account, by.Actor, action, store.Object{Kind: store.OfProject, ID: n})
-		if err != nil && !errors.Is(err, store.ErrDenied) {
+		if *may, err = s.may(r, by, action, store.Object{Kind: store.OfProject, ID: n}); err != nil {
 			return nil, err
 		}
-		*may = err == nil
 	}
 	return v, nil
 }
@@ -148,12 +164,11 @@ func (s *server) fleets(w http.ResponseWriter, r *http.Request, by *asker) error
 	if err != nil {
 		return err
 	}
-	may := s.Store.Allowed(r.Context(), s.Account, by.Actor, store.EditFleet, store.Account)
-	if may != nil && !errors.Is(may, store.ErrDenied) {
-		return may
+	add, err := s.may(r, by, store.EditFleet, store.Account)
+	if err == nil {
+		s.page(w, r, by, http.StatusOK, "fleets", "Fleets", map[string]any{"Fleets": fleets, "Projects": projects, "Add": add})
 	}
-	s.page(w, r, by, http.StatusOK, "fleets", "Fleets", map[string]any{"Fleets": fleets, "Projects": projects, "Add": may == nil})
-	return nil
+	return err
 }
 
 // addFleet adds a fleet: one of the database, or one that a file of a project
@@ -216,11 +231,9 @@ func (s *server) fleet(w http.ResponseWriter, r *http.Request, by *asker) error 
 	data := map[string]any{"Fleet": fleets[i]}
 	o := store.Object{Kind: store.OfFleet, ID: n}
 	for name, action := range map[string]store.Action{"Edit": store.EditFleet, "Administer": store.Administer} {
-		err := s.Store.Allowed(r.Context(), s.Account, by.Actor, action, o)
-		if err != nil && !errors.Is(err, store.ErrDenied) {
+		if data[name], err = s.may(r, by, action, o); err != nil {
 			return err
 		}
-		data[name] = err == nil
 	}
 	if fleets[i].Project == nil {
 		raw, err := s.Store.FleetJSON(r.Context(), s.Account, by.Actor, n)

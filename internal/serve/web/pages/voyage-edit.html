@@ -1,0 +1,15 @@
+{{define "content"}}{{$v := .Voyage}}{{$to := "/voyages"}}{{if $v.ID}}{{$to = print "/voyages/" $v.ID}}{{end}}<h1>{{.Title}}</h1>
+{{if $v.ID}}<p class="hint">Runs that were asked for before keep the voyage as it was then. Its roles stay.</p>
+{{end}}<form class="card" method="post" action="{{$to}}" hx-post="{{$to}}" {{hx}}>
+  <label>Name <input name="name" value="{{$v.Name}}" required autocapitalize="none" spellcheck="false"></label>
+  <label>Project <select name="project" required><option value="">Choose one</option>{{range .Projects}}<option value="{{.ID}}"{{if eq .ID $v.Project}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>Course <input class="mono" name="file" required value="{{$v.File}}" spellcheck="false" aria-describedby="file-hint"></label>
+  <p id="file-hint" class="hint">A file of the project.</p>
+  <label>Function <input class="mono" name="entry" value="{{$v.Entry}}" spellcheck="false"></label>
+  <label>Fleet <select name="fleet" required><option value="">Choose one</option>{{range .Fleets}}<option value="{{.ID}}"{{if eq .ID $v.Fleet}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>Only these hosts <input class="mono" name="limit" value="{{$v.Limit}}" spellcheck="false" aria-describedby="limit-hint"></label>
+  <p id="limit-hint" class="hint">A selection, as --limit takes it: <span class="mono">group:web</span>. Empty for all.</p>
+  <label>Fixed values <textarea class="mono" name="params" rows="3" spellcheck="false" aria-describedby="params-hint">{{.Params}}</textarea></label>
+  <p id="params-hint" class="hint">Parameters that whoever runs the voyage cannot choose, one NAME=VALUE on each line. A secret is a reference, such as vault:kv/db#password.</p>
+  <button>{{if $v.ID}}Save{{else}}Add{{end}}</button>
+</form>{{end}}

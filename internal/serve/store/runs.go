@@ -9,6 +9,7 @@ import (
 	"maps"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -60,10 +61,11 @@ type Run struct {
 	StartedAt           *time.Time
 	EndedAt             *time.Time
 	Changed             int
-	Expired             bool // its events are deleted
+	Expired             bool   // its events are deleted
+	AsAsked             Voyage // the voyage when the run was asked for: it may have changed since
 }
 
-const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed, expired`
+const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed, expired, as_asked`
 
 // Asking is a request for a run.
 type Asking struct {
@@ -144,8 +146,13 @@ func (s *Store) repeated(ctx context.Context, account string, by Actor, a Asking
 }
 
 // asSimulated are the parameters of a simulation but for those that its voyage
-// sets, which must be what they were.
+// sets. The voyage must be what it was, but for its name: with another course
+// or other hosts it would not do what was shown.
 func asSimulated(v Voyage, simulation *Run) (map[string]string, error) {
+	was := simulation.AsAsked
+	if v.Project != was.Project || v.File != was.File || v.Entry != was.Entry || v.Fleet != was.Fleet || v.Limit != was.Limit {
+		return nil, ErrChanged
+	}
 	params := map[string]string{}
 	for name, value := range simulation.Params {
 		fixed, ok := v.Params[name]
@@ -214,8 +221,8 @@ func (s *Store) ask(ctx context.Context, account string, by Actor, a Asking) (id
 		if a.Of != nil && (a.Of.Commit != commit || a.Of.FleetCommit != fleetCommit) {
 			return fmt.Errorf("%w the simulation: simulate it again", ErrMoved)
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO runs (account, voyage_id, voyage, mode, params, asked_by, asked_name, commit, fleet_commit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-			account, v.ID, v.Name, a.Mode, all, by.ID, by.Name, commit, fleetCommit).Scan(&id); err != nil || a.Key == "" {
+		if err := tx.QueryRow(ctx, `INSERT INTO runs (account, voyage_id, voyage, mode, params, asked_by, asked_name, commit, fleet_commit, as_asked) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+			account, v.ID, v.Name, a.Mode, all, by.ID, by.Name, commit, fleetCommit, v).Scan(&id); err != nil || a.Key == "" {
 			return err
 		}
 		// a second one at the same time waits here for the first, and finds its row
@@ -306,6 +313,7 @@ func (s *Store) Run(ctx context.Context, account string, by Actor, id int64) (*R
 type RunFilter struct {
 	Voyage int64  // 0: of all that the actor may see
 	State  string // "": in any
+	Text   string // in the voyage's name, who asked, the message, a commit or a value; "": any
 	Before int64  // older than this run; 0: from the newest on
 	Limit  int
 }
@@ -332,8 +340,10 @@ func (s *Store) Runs(ctx context.Context, account string, by Actor, f RunFilter)
 			return nil, err
 		}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+runColumns+` FROM runs WHERE account = $1 AND (voyage_id = ANY($2) OR $3) AND ($4 = 0 OR id < $4) AND ($5 = '' OR state = $5) ORDER BY id DESC LIMIT $6`,
-		account, ids, all, f.Before, f.State, f.Limit)
+	rows, err := s.pool.Query(ctx, `SELECT `+runColumns+` FROM runs WHERE account = $1 AND (voyage_id = ANY($2) OR $3) AND ($4 = 0 OR id < $4) AND ($5 = '' OR state = $5)
+		AND ($7 = '' OR strpos(lower(concat_ws(' ', voyage, asked_name, message, commit, fleet_commit, (SELECT string_agg(value, ' ') FROM jsonb_each_text(params)))), lower($7)) > 0)
+		ORDER BY id DESC LIMIT $6`,
+		account, ids, all, f.Before, f.State, f.Limit, strings.ToValidUTF8(strings.ReplaceAll(f.Text, "\x00", ""), ""))
 	if err != nil {
 		return nil, err
 	}
@@ -408,6 +418,45 @@ func (s *Store) Events(ctx context.Context, account string, by Actor, run int64,
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Event])
+}
+
+// HostSummary is what the operations of a run did on one host.
+type HostSummary struct {
+	Host       string // "-": the controller
+	Operations int
+	Changed    int // in a simulation, those that would change something
+	Failed     int
+}
+
+// readableEvent is an event that PostgreSQL can look into: it refuses to, for
+// one with \u0000 anywhere, which a host may print. An escaped backslash before
+// a "u0000" stays what it is: \x01 stands for it meanwhile, which no JSON has.
+const readableEvent = `replace(replace(replace(event::text, '\\', E'\x01'), '\u0000', '\ufffd'), E'\x01', '\\')::json`
+
+// Outcome sums up the events of a run: what it did on each host, by name, and
+// what the course returned, as JSON; nil for nothing. What a resumed run took
+// over from before counts once. Both are empty once the events are deleted.
+func (s *Store) Outcome(ctx context.Context, account string, by Actor, run int64) (hosts []HostSummary, returned json.RawMessage, err error) {
+	if _, err := s.Run(ctx, account, by, run); err != nil {
+		return nil, nil, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT coalesce(e->'attrs'->>'host', '-'), count(*),
+			count(*) FILTER (WHERE e->'attrs'->>'changed' = 'true' OR e->'attrs'->>'skipped' = 'true'),
+			count(*) FILTER (WHERE e->'attrs'->>'ok' = 'false')
+		FROM (SELECT `+readableEvent+` AS e FROM events WHERE account = $1 AND run = $2) x
+		WHERE e->>'type' = 'op.end' AND e->'attrs'->>'replayed' IS DISTINCT FROM 'true' GROUP BY 1 ORDER BY 1`, account, run)
+	if err != nil {
+		return nil, nil, err
+	}
+	if hosts, err = pgx.CollectRows(rows, pgx.RowToStructByPos[HostSummary]); err != nil {
+		return nil, nil, err
+	}
+	err = s.pool.QueryRow(ctx, `SELECT e->'attrs'->'main' FROM (SELECT part, seq, `+readableEvent+` AS e FROM events WHERE account = $1 AND run = $2) x
+		WHERE e->>'type' = 'run.end' ORDER BY part DESC, seq DESC LIMIT 1`, account, run).Scan(&returned)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return hosts, returned, err
 }
 
 // Place is where a reader of the events of a run is: at the last one that it

@@ -1,6 +1,7 @@
 package store
 
 import (
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -444,4 +445,96 @@ func TestGitOnly(t *testing.T) {
 	if q := must[*Question](t)(w.worker(t).Question(ctx, w.account)); q == nil || q.Refused == "" {
 		t.Errorf("%+v", q)
 	}
+}
+
+// A voyage can be changed. Its runs of before do what it was, and a simulation
+// of what it was is not applied to what it is.
+func TestChangeVoyage(t *testing.T) {
+	w := newWorld(t)
+	ctx, s := t.Context(), w.s
+	w.grant(t, Administrator, Object{Kind: OfVoyage, ID: w.voyage})
+	v := must[Voyage](t)(s.VoyageOf(ctx, w.account, w.admin, w.voyage))
+	want(t, "a role on the voyage only", s.ChangeVoyage(ctx, w.account, w.bob, v), ErrDenied)
+
+	simulated := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Simulate, nil))
+	j := must[*Job](t)(w.worker(t).Take(ctx, w.account))
+	want(t, "finish", w.worker(t).Finish(ctx, w.account, j.ID, Succeeded, "", 0, nil), nil)
+	waits := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
+
+	v.Name = "release"
+	want(t, "another name", s.ChangeVoyage(ctx, w.account, w.admin, v), nil)
+	want(t, "apply with another name", second(s.AskAgain(ctx, w.account, w.admin, must[*Run](t)(s.Run(ctx, w.account, w.admin, simulated)))), nil)
+
+	other := must[int64](t)(s.AddFleet(ctx, w.account, w.admin, "db"))
+	v.File, v.Entry, v.Fleet, v.Limit, v.Params = "db.star", "", other, "", nil
+	want(t, "all of it", s.ChangeVoyage(ctx, w.account, w.admin, v), nil)
+	v.Entry, v.Params = "main", map[string]string{}
+	if got := must[Voyage](t)(s.VoyageOf(ctx, w.account, w.admin, w.voyage)); fmt.Sprint(got) != fmt.Sprint(v) {
+		t.Errorf("%+v, want %+v", got, v)
+	}
+	want(t, "apply what it was", second(s.AskAgain(ctx, w.account, w.admin, must[*Run](t)(s.Run(ctx, w.account, w.admin, simulated)))), ErrChanged)
+	if j = must[*Job](t)(w.worker(t).Take(ctx, w.account)); j.ID != waits || j.Course.File != "main.star" || j.Course.Limit != "group:web" || j.Fleet.ID != w.fleet {
+		t.Errorf("the run of before: %+v", j)
+	}
+
+	for what, bad := range map[string]func(*Voyage){
+		"a name":   func(v *Voyage) { v.Name = "a b" },
+		"a file":   func(v *Voyage) { v.File = "../x.star" },
+		"a limit":  func(v *Voyage) { v.Limit = "group:" },
+		"a secret": func(v *Voyage) { v.Params = map[string]string{"password": "hunter2"} },
+	} {
+		b := v
+		if bad(&b); s.ChangeVoyage(ctx, w.account, w.admin, b) == nil {
+			t.Errorf("%s: no error", what)
+		}
+	}
+	v.Fleet = 0
+	want(t, "no such fleet", s.ChangeVoyage(ctx, w.account, w.admin, v), ErrNotFound)
+	v.Fleet, v.ID = other, 0
+	want(t, "no such voyage", s.ChangeVoyage(ctx, w.account, w.admin, v), ErrNotFound)
+}
+
+func TestSearchRuns(t *testing.T) {
+	w := newWorld(t)
+	ctx, s := t.Context(), w.s
+	w.grant(t, Operator, Object{Kind: OfVoyage, ID: w.voyage})
+	a := must[int64](t)(s.Ask(ctx, w.account, w.bob, w.voyage, Apply, map[string]string{"release": "1.4%_Beta"}))
+	b := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Simulate, nil))
+	for text, want := range map[string][]int64{"": {b, a}, "DEPLOY": {b, a}, "bob": {a}, "4%_beta": {a}, "release": nil, "1%4": nil, "\x00\xff": {b, a}} {
+		var got []int64
+		for _, r := range must[[]Run](t)(s.Runs(ctx, w.account, w.admin, RunFilter{Text: text, Limit: 10})) {
+			got = append(got, r.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: %v, want %v", text, got, want)
+		}
+	}
+}
+
+//go:embed testdata/outcome.jsonl
+var outcome string
+
+func TestOutcome(t *testing.T) {
+	w := newWorld(t)
+	ctx, s := t.Context(), w.s
+	run := must[int64](t)(s.Ask(ctx, w.account, w.admin, w.voyage, Apply, nil))
+	must[*Job](t)(w.worker(t).Take(ctx, w.account))
+	if hosts, returned, err := s.Outcome(ctx, w.account, w.admin, run); len(hosts) > 0 || returned != nil || err != nil {
+		t.Errorf("before its end: %v, %s, %v", hosts, returned, err)
+	}
+	var events []Event
+	for line := range strings.Lines(outcome) {
+		var e Event
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		events = append(events, e)
+	}
+	want(t, "finish", w.worker(t).Finish(ctx, w.account, run, Succeeded, "", 0, events), nil)
+	hosts, returned, err := s.Outcome(ctx, w.account, w.admin, run)
+	if got := fmt.Sprint(hosts); err != nil || got != "[{- 1 0 0} {db1 1 1 0} {web1 2 1 1}]" || string(returned) != `{"b":1, "a":"\ufffd \\u0000"}` {
+		t.Errorf("%s, %s, %v", got, returned, err)
+	}
+	_, _, err = s.Outcome(ctx, w.account, w.bob, run)
+	want(t, "bob", err, ErrDenied)
 }

@@ -328,6 +328,29 @@ func TestRunAVoyage(t *testing.T) {
 		t.Errorf("live of the run %s:\n%s", applied, live)
 	}
 	v.want("its state", 200, "succeeded")(v.get("/runs/" + applied + "/state"))
+	v.want("what it returned", 200, "<pre>served /large</pre>")(v.get("/runs/" + applied))
+	v.want("its hosts", 200, "the controller")(v.get("/runs/" + applied))
+	v.want("run it again", 200, "/voyages/"+voyage+"/form?again="+applied)(v.get(v.find("/runs/"+applied, `href="(/voyages/\d+\?again=\d+)"`)))
+	v.want("with its values", 200, "<option selected>large</option>")(v.get("/voyages/" + voyage + "/form?again=" + applied))
+	v.want("a run that is not there", 404, "no such thing")(v.get("/voyages/" + voyage + "/form?again=0"))
+	for query, there := range map[string]bool{
+		"state=succeeded": true, "state=failed": false, "text=LARGE": true, "text=nobody": false, "voyage=" + voyage + "&text=admin&state=succeeded": true,
+	} {
+		if status, body := v.get("/runs?" + query); status != 200 || strings.Contains(body, `href="/runs/`+applied+`"`) != there {
+			t.Errorf("search %s: %d, want the run: %v\n%s", query, status, there, body)
+		}
+	}
+
+	// changed, it is another one: what was simulated is not applied to it
+	project, fleet := v.find("/voyages/"+voyage+"/edit", `<option value="(\d+)" selected>ops<`), v.find("/voyages/"+voyage+"/edit", `<option value="(\d+)" selected>web<`)
+	v.want("the form has its values", 200, "url="+w.courses)(v.get("/voyages/" + voyage + "/edit"))
+	v.want("no values", 422, "NAME=VALUE")(v.post("/voyages/"+voyage, "name", "deploy", "project", project, "file", "main.star", "fleet", fleet, "params", "url"))
+	v.want("change", 200, "Voyage redeploy")(v.post("/voyages/"+voyage, "name", "redeploy", "project", project, "file", "main.star", "fleet", fleet, "limit", "host:web1", "params", "url="+w.courses+"\nsize=small"))
+	v.want("apply what was simulated before", 409, "the voyage has changed")(v.post("/runs/" + run + "/apply"))
+	if _, form := v.get("/voyages/" + voyage + "/form?again=" + applied); strings.Contains(form, "p.size") {
+		t.Errorf("a value that is fixed now can be chosen:\n%s", form)
+	}
+	v.want("no such voyage", 404, "no such thing")(v.get("/voyages/0/edit"))
 	v.want("cancel what ended", 409, "not in a state")(v.post("/runs/" + applied + "/cancel"))
 	v.want("apply what was applied", 409, "not in a state")(v.post("/runs/" + applied + "/apply"))
 	v.want("a fleet in use", 409, "still uses it")(v.post("/fleets/" + v.find("/fleets", `href="/fleets/(\d+)"`) + "/remove"))
@@ -404,7 +427,25 @@ func TestRoles(t *testing.T) {
 	bob := w.signIn("bob", "first of bob's passwords")
 	admin.want("member", 200, "Take bob out of crew")(admin.post("/groups/"+group+"/add", "user", admin.find("/people", `<option value="(\d+)">bob<`)))
 
-	reads := []string{"/voyages/" + voyage, "/voyages/" + voyage + "/form", "/fleets/" + fleet, "/people", "/audit"}
+	// no page offers what is refused
+	offers := func(path string, texts ...string) {
+		t.Helper()
+		for _, text := range texts {
+			_, all := admin.get(path)
+			if _, his := bob.get(path); !strings.Contains(all, text) || strings.Contains(his, text) {
+				t.Errorf("%s: %q is for the administrator only\n%s", path, text, his)
+			}
+		}
+	}
+	admin.want("grant", 200, "Take back")(admin.post("/grants/add", "who", "group "+group, "role", "viewer", "on", "account 0"))
+	offers("/", "New voyage", "/people")
+	offers("/projects", "New project", "Remove</button>")
+	offers("/fleets", "New fleet")
+	offers("/fleets/"+fleet, "Add or replace", "Remove the fleet")
+	offers("/voyages/"+voyage, "Change the voyage", "Remove the voyage", "Run it")
+	admin.want("revoke", 200, "People")(admin.post("/grants/take", "who", "group "+group, "role", "viewer", "on", "account 0"))
+
+	reads := []string{"/voyages/" + voyage, "/voyages/" + voyage + "/form", "/voyages/" + voyage + "/edit", "/voyages/new", "/fleets/" + fleet, "/people", "/audit"}
 	try := func() (out []int) {
 		for _, path := range reads {
 			status, _ := bob.get(path)
@@ -426,12 +467,13 @@ func TestRoles(t *testing.T) {
 		role, on string
 		want     []int
 	}{
-		{"", "", []int{403, 403, 404, 403, 403, 403, 403, 403, 403, 403}},
-		{"viewer", "voyage " + voyage, []int{200, 200, 404, 403, 403, 403, 403, 403, 403, 403}},
-		{"operator", "voyage " + voyage, []int{200, 200, 404, 403, 403, 200, 403, 403, 403, 403}},
-		{"operator", "project " + project, []int{403, 403, 404, 403, 403, 403, 403, 403, 403, 403}},
-		{"fleet manager", "fleet " + fleet, []int{403, 403, 200, 403, 403, 403, 200, 403, 403, 403}},
-		{"approver", "account 0", []int{200, 200, 200, 403, 403, 403, 403, 403, 403, 403}},
+		{"", "", []int{403, 403, 403, 403, 404, 403, 403, 403, 403, 403, 403, 403}},
+		{"viewer", "voyage " + voyage, []int{200, 200, 403, 403, 404, 403, 403, 403, 403, 403, 403, 403}},
+		{"operator", "voyage " + voyage, []int{200, 200, 403, 403, 404, 403, 403, 200, 403, 403, 403, 403}},
+		{"administrator", "voyage " + voyage, []int{200, 200, 403, 403, 404, 403, 403, 200, 403, 403, 403, 403}},
+		{"operator", "project " + project, []int{403, 403, 403, 403, 404, 403, 403, 403, 403, 403, 403, 403}},
+		{"fleet manager", "fleet " + fleet, []int{403, 403, 403, 403, 200, 403, 403, 403, 200, 403, 403, 403}},
+		{"approver", "account 0", []int{200, 200, 403, 403, 200, 403, 403, 403, 403, 403, 403, 403}},
 	} {
 		if c.role != "" {
 			admin.want("grant", 200, "Take back")(admin.post("/grants/add", "who", "group "+group, "role", c.role, "on", c.on))
