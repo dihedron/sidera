@@ -63,9 +63,11 @@ type Run struct {
 	Changed             int
 	Expired             bool   // its events are deleted
 	AsAsked             Voyage // the voyage when the run was asked for: it may have changed since
+	ScheduleID          *int64 // nil: a person or a program asked for it
+	Schedule            string // its name then; it may be gone
 }
 
-const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed, expired, as_asked`
+const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed, expired, as_asked, schedule_id, schedule`
 
 // Asking is a request for a run.
 type Asking struct {
@@ -79,6 +81,8 @@ type Asking struct {
 	// run again. Hash tells whether it is the same.
 	Key  string
 	Hash []byte
+
+	schedule *Schedule // that asks; nil for somebody
 }
 
 // The answers to a request for a run that a caller tells apart.
@@ -170,70 +174,87 @@ func asSimulated(v Voyage, simulation *Run) (map[string]string, error) {
 	return params, nil
 }
 
-// ask queues a run of a voyage, with the commits that are approved now. The
-// parameters are those given and those the voyage sets, which nobody can
-// change. A simulation is refused when a commit has changed since, as it would
-// not do what was shown.
+// ask queues a run of a voyage.
 func (s *Store) ask(ctx context.Context, account string, by Actor, a Asking) (id int64, err error) {
-	if a.Mode != Apply && a.Mode != Simulate {
-		return 0, fmt.Errorf("unknown mode %q: want %s or %s", a.Mode, Simulate, Apply)
-	}
 	v, err := s.ofVoyage(ctx, account, a.Voyage)
 	if err != nil {
 		return 0, err
 	}
+	params, err := a.values(v)
+	if err != nil {
+		return 0, err
+	}
+	err = s.change(ctx, account, by, Operate, v.object(), a.Mode, "voyage "+v.Name, func(tx pgx.Tx) (err error) {
+		id, err = enqueue(ctx, tx, account, by, a, v, params)
+		return err
+	})
+	return id, err
+}
+
+// values are the parameters of the run: those given and those that the voyage
+// sets, which nobody can change.
+func (a Asking) values(v Voyage) (all map[string]string, err error) {
+	if a.Mode != Apply && a.Mode != Simulate {
+		return nil, fmt.Errorf("unknown mode %q: want %s or %s", a.Mode, Simulate, Apply)
+	}
 	params := a.Params
 	if a.Of != nil {
 		if params, err = asSimulated(v, a.Of); err != nil {
-			return 0, err
+			return nil, err
 		}
 	}
-	all := maps.Clone(params)
-	if all == nil {
+	if all = maps.Clone(params); all == nil {
 		all = map[string]string{}
 	}
 	for name, value := range v.Params {
 		if _, given := params[name]; given {
-			return 0, fmt.Errorf("%w %s", ErrFixed, name)
+			return nil, fmt.Errorf("%w %s", ErrFixed, name)
 		}
 		all[name] = value
 	}
-	if err := checkParams(all); err != nil {
+	return all, checkParams(all)
+}
+
+// enqueue adds the run to the queue, with the commits that are approved now.
+// The caller has checked the rights. A simulation is refused when a commit has
+// changed since, as it would not do what was shown.
+func enqueue(ctx context.Context, tx pgx.Tx, account string, by Actor, a Asking, v Voyage, params map[string]string) (id int64, err error) {
+	if by.program {
+		if err := queue(ctx, tx, account, by.ID); err != nil {
+			return 0, err
+		}
+	}
+	// the commits of now: one that is approved before the run starts is not its
+	var commit, fleetCommit string
+	var none bool
+	if err := tx.QueryRow(ctx, `SELECT p.approved, coalesce(q.approved, ''), p.url <> '' AND p.approved = '' OR coalesce(q.url <> '' AND q.approved = '', false)
+		FROM projects p JOIN fleets f ON f.account = p.account AND f.id = $3 LEFT JOIN projects q ON q.account = f.account AND q.id = f.project_id
+		WHERE p.account = $1 AND p.id = $2`, account, v.Project, v.Fleet).Scan(&commit, &fleetCommit, &none); err != nil {
 		return 0, err
 	}
-	err = s.change(ctx, account, by, Operate, v.object(), a.Mode, "voyage "+v.Name, func(tx pgx.Tx) error {
-		if by.program {
-			if err := queue(ctx, tx, account, by.ID); err != nil {
-				return err
-			}
-		}
-		// the commits of now: one that is approved before the run starts is not its
-		var commit, fleetCommit string
-		var none bool
-		if err := tx.QueryRow(ctx, `SELECT p.approved, coalesce(q.approved, ''), p.url <> '' AND p.approved = '' OR coalesce(q.url <> '' AND q.approved = '', false)
-			FROM projects p JOIN fleets f ON f.account = p.account AND f.id = $3 LEFT JOIN projects q ON q.account = f.account AND q.id = f.project_id
-			WHERE p.account = $1 AND p.id = $2`, account, v.Project, v.Fleet).Scan(&commit, &fleetCommit, &none); err != nil {
-			return err
-		}
-		if none {
-			return ErrNoCommit
-		}
-		if a.Of != nil && (a.Of.Commit != commit || a.Of.FleetCommit != fleetCommit) {
-			return fmt.Errorf("%w the simulation: simulate it again", ErrMoved)
-		}
-		if err := tx.QueryRow(ctx, `INSERT INTO runs (account, voyage_id, voyage, mode, params, asked_by, asked_name, commit, fleet_commit, as_asked) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-			account, v.ID, v.Name, a.Mode, all, by.ID, by.Name, commit, fleetCommit, v).Scan(&id); err != nil || a.Key == "" {
-			return err
-		}
-		// a second one at the same time waits here for the first, and finds its row
-		tag, err := tx.Exec(ctx, `INSERT INTO requests AS r (account, user_id, key, hash, run) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (account, user_id, key) DO UPDATE SET hash = excluded.hash, run = excluded.run, made_at = now() WHERE r.made_at < now() - interval '1 day'`,
-			account, by.ID, a.Key, a.Hash, id)
-		if err == nil && tag.RowsAffected() == 0 {
-			return errRepeated
-		}
-		return err
-	})
+	if none {
+		return 0, ErrNoCommit
+	}
+	if a.Of != nil && (a.Of.Commit != commit || a.Of.FleetCommit != fleetCommit) {
+		return 0, fmt.Errorf("%w the simulation: simulate it again", ErrMoved)
+	}
+	var schedule *int64
+	name := ""
+	if a.schedule != nil {
+		schedule, name = &a.schedule.ID, a.schedule.Name
+	}
+	if err := tx.QueryRow(ctx, `INSERT INTO runs (account, voyage_id, voyage, mode, params, asked_by, asked_name, commit, fleet_commit, as_asked, schedule_id, schedule)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+		account, v.ID, v.Name, a.Mode, params, by.ID, by.Name, commit, fleetCommit, v, schedule, name).Scan(&id); err != nil || a.Key == "" {
+		return id, err
+	}
+	// a second one at the same time waits here for the first, and finds its row
+	tag, err := tx.Exec(ctx, `INSERT INTO requests AS r (account, user_id, key, hash, run) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (account, user_id, key) DO UPDATE SET hash = excluded.hash, run = excluded.run, made_at = now() WHERE r.made_at < now() - interval '1 day'`,
+		account, by.ID, a.Key, a.Hash, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return 0, errRepeated
+	}
 	return id, err
 }
 
@@ -313,7 +334,7 @@ func (s *Store) Run(ctx context.Context, account string, by Actor, id int64) (*R
 type RunFilter struct {
 	Voyage int64  // 0: of all that the actor may see
 	State  string // "": in any
-	Text   string // in the voyage's name, who asked, the message, a commit or a value; "": any
+	Text   string // in the voyage's name, who asked, the schedule, the message, a commit or a value; "": any
 	Before int64  // older than this run; 0: from the newest on
 	Limit  int
 }
@@ -341,7 +362,7 @@ func (s *Store) Runs(ctx context.Context, account string, by Actor, f RunFilter)
 		}
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+runColumns+` FROM runs WHERE account = $1 AND (voyage_id = ANY($2) OR $3) AND ($4 = 0 OR id < $4) AND ($5 = '' OR state = $5)
-		AND ($7 = '' OR strpos(lower(concat_ws(' ', voyage, asked_name, message, commit, fleet_commit, (SELECT string_agg(value, ' ') FROM jsonb_each_text(params)))), lower($7)) > 0)
+		AND ($7 = '' OR strpos(lower(concat_ws(' ', voyage, asked_name, schedule, message, commit, fleet_commit, (SELECT string_agg(value, ' ') FROM jsonb_each_text(params)))), lower($7)) > 0)
 		ORDER BY id DESC LIMIT $6`,
 		account, ids, all, f.Before, f.State, f.Limit, strings.ToValidUTF8(strings.ReplaceAll(f.Text, "\x00", ""), ""))
 	if err != nil {
@@ -362,6 +383,16 @@ func (s *Store) Cancel(ctx context.Context, account string, by Actor, id int64) 
 			message = CASE state WHEN 'queued' THEN 'cancelled before it started' ELSE message END,
 			ended_at = CASE state WHEN 'queued' THEN now() ELSE ended_at END
 			WHERE account = $1 AND id = $2 AND state IN ('queued', 'running')`, account, id)))
+	})
+}
+
+// GiveUp ends a run that was interrupted: nobody will resume it, and it no
+// longer holds up its schedule. Cancel does not do this, as a program may ask
+// twice when the first answer is lost.
+func (s *Store) GiveUp(ctx context.Context, account string, by Actor, id int64) error {
+	return s.operate(ctx, account, by, id, "give up", func(tx pgx.Tx) error {
+		return state(one(tx.Exec(ctx, `UPDATE runs SET state = 'aborted', message = 'given up by ' || $3::text || CASE message WHEN '' THEN '' ELSE '; before that: ' || message END
+			WHERE account = $1 AND id = $2 AND state = 'interrupted'`, account, id, by.Name)))
 	})
 }
 

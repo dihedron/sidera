@@ -440,3 +440,42 @@ func TestEventsExpire(t *testing.T) {
 	}
 	t.Error("the events are still there")
 }
+
+// A schedule whose time has come starts a run, with the rights of its program.
+func TestSchedule(t *testing.T) {
+	w := newWorld(t)
+	close(w.two)
+	program, err := w.s.AddProgram(t.Context(), w.account, w.admin, "clock")
+	w.do(err)
+	w.do(w.s.Grant(t.Context(), w.account, w.admin, store.Subject{User: program}, store.Operator, store.Account))
+	schedule, err := w.s.AddSchedule(t.Context(), w.account, w.admin, store.Schedule{Voyage: w.voyage, Name: "yearly", Spec: "0 0 1 1 *", Zone: "UTC", Mode: store.Apply, Program: program, Late: 60})
+	w.do(err)
+	db, err := pgx.Connect(t.Context(), dbostest.Shared(t).URL())
+	w.do(err)
+	defer func() { _ = db.Close(context.Background()) }()
+	came := func() store.Schedule {
+		_, err := db.Exec(t.Context(), `UPDATE sidera_serve.schedules SET next_at = now() WHERE account = $1`, w.account)
+		w.do(err)
+		var c store.Schedule
+		if err := waitFor(func() bool {
+			c, err = w.s.ScheduleOf(t.Context(), w.account, w.admin, schedule)
+			w.do(err)
+			return c.LastAt != nil && c.NextAt.After(time.Now())
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	w.work()
+	c := came()
+	if c.LastRun == nil {
+		t.Fatalf("%+v", c)
+	}
+	if r := w.until(*c.LastRun, store.Succeeded); r.Schedule != "yearly" || r.AskedName != "clock" {
+		t.Errorf("%+v", r)
+	}
+	w.do(w.s.SetDisabled(t.Context(), w.account, w.admin, program, true))
+	if c := came(); c.LastRun != nil || !strings.Contains(c.LastNote, "disabled") {
+		t.Errorf("%+v", c)
+	}
+}

@@ -413,6 +413,7 @@ func TestCancel(t *testing.T) {
 	v.want("resume", 200, "Run "+run)(v.post("/runs/"+run+"/resume", "rerun", "yes"))
 	v.live(run)
 	v.want("done", 200, "succeeded")(v.get("/runs/" + run))
+	v.want("give up what is done", 409, "not in a state")(v.post("/runs/" + run + "/give-up"))
 }
 
 // Each role reaches what it allows, and no more.

@@ -8,6 +8,9 @@
 </dl></div>
 {{if .Operate}}<h2>Run it</h2>
 <div hx-get="/voyages/{{$v.ID}}/form{{with .Again}}?again={{.}}{{end}}" hx-trigger="load" hx-swap="outerHTML" {{hx}} role="status" class="muted">A worker reads the course…</div>{{end}}
+{{if or .Schedules .Change}}<h2>Schedules</h2>
+{{template "schedules" .}}
+{{if .Change}}<p><a class="button button-secondary" href="/voyages/{{$v.ID}}/schedules/new">New schedule</a></p>{{end}}{{end}}
 <h2>Runs</h2>
 {{template "runs-table" .Runs}}
 <p><a href="/runs?voyage={{$v.ID}}">Search its runs</a></p>
@@ -28,3 +31,15 @@
 <div class="actions"><button name="mode" value="simulate">Simulate</button>
 <button name="mode" value="apply" class="button-secondary" hx-post="/voyages/{{.Voyage.ID}}/runs" hx-include="closest form" hx-confirm="Apply {{.Voyage.Name}} to its hosts?" {{hx}}>Apply</button></div>
 </form>{{end}}{{end}}
+
+{{define "schedules"}}{{$change := .Change}}<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Schedule</th><th scope="col">When</th><th scope="col">Mode</th><th scope="col">With the rights of</th><th scope="col">Next</th><th scope="col">Last</th>{{if $change}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+<tbody>{{range .Schedules}}
+<tr><td>{{.Name}}</td><td data-label="When"><span class="mono">{{.Spec}}</span> <span class="muted">{{.Zone}}</span></td><td data-label="Mode">{{.Mode}}</td><td data-label="With the rights of">{{.ProgramName}}</td>
+<td class="nowrap" data-label="Next">{{if not .Enabled}}<span class="badge">off</span>{{else}}{{with when .NextAt}}{{.}}{{else}}<span class="muted">never</span>{{end}}{{end}}</td>
+<td data-label="Last">{{with when .LastAt}}<span class="nowrap">{{.}}</span>{{else}}<span class="muted">not yet</span>{{end}}{{with .LastRun}} <a href="/runs/{{.}}">run {{.}}</a>{{end}}{{with .LastNote}}<div class="muted">{{visible .}}</div>{{end}}</td>
+{{if $change}}<td><div class="actions"><a class="button button-secondary" href="/schedules/{{.ID}}/edit">Change</a>
+<button class="button-secondary" hx-post="/schedules/{{.ID}}/{{if .Enabled}}off{{else}}on{{end}}" {{hx}}>Turn {{if .Enabled}}off{{else}}on{{end}}</button>
+<button class="button-danger" hx-post="/schedules/{{.ID}}/remove" hx-confirm="Remove the schedule {{.Name}}? Its runs stay." {{hx}}>Remove</button></div></td>{{end}}</tr>{{else}}
+<tr><td colspan="{{if $change}}7{{else}}6{{end}}" class="muted">None: it runs when somebody asks.</td></tr>{{end}}
+</tbody></table></div>{{end}}

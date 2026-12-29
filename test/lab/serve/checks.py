@@ -86,6 +86,30 @@ def once(runs, asked):
     return out
 
 
+def came(entries, runs, start, end, limit=600):
+    """What the audit log has of schedules that come each minute, from start to
+    end. entries: (schedule, time, whether it started a run). runs: how many
+    there are of schedules. A minute comes once, and each one has an entry,
+    but for those that pass while no worker reaches the database."""
+    out, times = [], {}
+    for name, at, _ in entries:
+        times.setdefault(name, []).append(at)
+    for name, all_ in sorted(times.items()):
+        all_.sort()
+        for a, b in zip(all_, all_[1:]):
+            if int(a // 60) == int(b // 60):
+                out.append(f"{name} came twice in the minute of {a:.0f}")
+        for a, b in zip([start, *all_], [*all_, end]):
+            if b - a > limit:
+                out.append(f"{name} did not come for {b - a:.0f} s after {a:.0f}")
+    if not times:
+        out.append("no schedule came")
+    started = sum(ran for _, _, ran in entries)
+    if started != runs:
+        out.append(f"{runs} runs of schedules, and {started} entries of the audit log")
+    return out
+
+
 def streamed(seen, there):
     """The IDs of the events that a stream gave, and of all that there are."""
     if seen == there:

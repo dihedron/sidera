@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
+	"github.com/dihedron/sidera/internal/serve/store"
 )
 
 func chrome(t *testing.T) string {
@@ -49,10 +52,10 @@ func again(do chromedp.Action[chromedp.Void]) chromedp.Action[chromedp.Void] {
 // with the keyboard, simulate, follow, apply, cancel, resume; what a host
 // prints stays text.
 func TestBrowser(t *testing.T) {
-	path := chrome(t)
+	browser := chrome(t)
 	w := newSite(t)
 	w.signIn("admin", w.first).furnish()
-	alloc, stop := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(path), chromedp.NoSandbox, chromedp.Env("TZ=Asia/Kolkata"),
+	alloc, stop := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browser), chromedp.NoSandbox, chromedp.Env("TZ=Asia/Kolkata"),
 		chromedp.StartTimeout(time.Minute))...)
 	defer stop()
 	ctx, stop := chromedp.NewContext(alloc)
@@ -200,6 +203,36 @@ func TestBrowser(t *testing.T) {
 	shot("api")
 	step("back to the program", chromedp.Navigate(made[1]), chromedp.WaitVisible(chromedp.CSS(`#tokens form[action$="/remove"] button`)))
 	step("take it away", chromedp.Click(chromedp.CSS(`#tokens form[action$="/remove"] button`)), has("None yet"))
+	// a schedule with the rights of the program
+	id, err := strconv.ParseInt(path.Base(made[1]), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.Grant(t.Context(), w.account, store.Server(), store.Subject{User: id}, store.Operator, store.Account); err != nil {
+		t.Fatal(err)
+	}
+	step("the voyage again", chromedp.Navigate(w.url), chromedp.Click(chromedp.CSS(`td a[href^="/voyages/"]`)), chromedp.Click(chromedp.CSS(`a[href$="/schedules/new"]`)), chromedp.WaitVisible(chromedp.CSS(`input[name=spec]`)), has("The next times appear here"))
+	step("the next times", chromedp.SendKeys(chromedp.CSS(`input[name=spec]`), "30 2 * * *"), has("02:30 IST"), has("02:30:00"))
+	step("a mistake", chromedp.SendKeys(chromedp.CSS(`input[name=spec]`), " *"), has("want the five fields"))
+	step("no mistake", chromedp.KeyEvent(kb.Backspace+kb.Backspace), has("02:30 IST"))
+	shot("schedule")
+	step("add it", chromedp.SetValue(chromedp.CSS(`select[name=program]`), strconv.FormatInt(id, 10)), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "nightly"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/off"]`)), has("not yet"))
+	if _, err := db.Exec(t.Context(), `UPDATE sidera_serve.schedules SET next_at = now() WHERE account = $1`, w.account); err != nil {
+		t.Fatal(err)
+	}
+	if err := func() error {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+			if runs, err := w.s.Runs(t.Context(), w.account, store.Server(), store.RunFilter{Text: "nightly", Limit: 1}); len(runs) > 0 || err != nil {
+				return err
+			}
+		}
+		return errors.New("the schedule starts no run")
+	}(); err != nil {
+		t.Fatal(err)
+	}
+	step("turn it off", chromedp.Click(chromedp.CSS(`button[hx-post$="/off"]`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/on"]`)), has("ci-shop schedule nightly"))
+	shot("schedules")
+	step("its run", chromedp.Click(chromedp.CSS(`td[data-label=Last] a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("by ci-shop, schedule nightly"))
 	step("the menu", chromedp.Click(chromedp.CSS(`.user-menu summary`)))
 	shot("menu-light")
 	step("the menu closes", chromedp.Click(chromedp.CSS(`.user-menu summary`)))

@@ -22,6 +22,7 @@ func (s *server) addProgram(w http.ResponseWriter, r *http.Request, by *asker) e
 type programView struct {
 	store.User
 	Tokens    []store.Token
+	Schedules []store.Schedule
 	Token     string
 	Most      int
 	MostDays  int
@@ -39,6 +40,9 @@ func (s *server) programOf(r *http.Request, by *asker) (*programView, error) {
 		v.PublicURL = "http://" + r.Host // of the development mode, which checked it
 	}
 	v.User, v.Tokens, err = s.Store.ProgramOf(r.Context(), s.Account, by.Actor, n)
+	if err == nil {
+		v.Schedules, err = s.Store.SchedulesOf(r.Context(), s.Account, by.Actor, n)
+	}
 	return v, err
 }
 

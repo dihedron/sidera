@@ -1,6 +1,6 @@
 # Voyages at set times
 
-Status: **approved** on 2026-12-29, with the points at the end. Backlog B-64. Step 5 of [sidera-serve.md](sidera-serve.md).
+Status: **done** (approved on 2026-12-29, with the points at the end). Backlog B-64. Step 5 of [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 
@@ -46,7 +46,7 @@ Each schedule holds the next time at which it is due. Every worker looks for tho
 
 So several workers never start one time twice, and a worker that dies in the middle leaves the schedule due for the next one. The clock is that of the database, not of the workers. The rights are checked again when the run is taken, as for every run.
 
-An **interrupted** run stops its schedule until a person resumes or cancels it, because the hosts may be half done. A failed run does not.
+An **interrupted** run stops its schedule until a person resumes it or gives it up, because the hosts may be half done. To give up is an action of its own on the page of the run: a program that asks twice to cancel, as the first answer was lost, must not end a run that can be resumed. A failed run does not.
 
 If the run cannot be asked for, because the program was disabled, lost its role or no commit is approved, the schedule keeps the reason and goes on to its next time.
 

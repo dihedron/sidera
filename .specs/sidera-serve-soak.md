@@ -37,6 +37,8 @@ A driver on the host uses the pages through `lb`, as people do: it has six users
 
 Two programs ask for four runs in ten over the API, as `sidera-serve-api.md` §7 wants. They ask until there is an answer, with the same `Idempotency-Key`; three times in ten they ask twice at once. Two thirds of these runs are followed, half with `wait` and half as a stream of events that goes on after a break.
 
+Two schedules run the voyage *state* each minute, one applied and one simulated, with the rights of a third program (`sidera-serve-schedules.md` §8). People and programs leave its two targets alone.
+
 Every half hour the driver pushes a commit, has it approved, and goes on with it.
 
 ## 4. The faults
@@ -71,7 +73,9 @@ After every fault, and all of it again at the end:
 
 9. **What a program asks for is there once**: one run for each key, the one that every answer named, also when the web processes were killed in between. A stream that ended had every event of the run, once and in order.
 
-A break of 1, 2, 4, 5 or 7, or of a run that is there twice or not at all, stops the run at once, and leaves everything standing. The others are counted and reported.
+10. **A time comes once**: the audit log has at most one entry for each minute of a schedule, which started a run or says why not; as many runs as entries that started one; and no gap of more than 10 minutes.
+
+A break of 1, 2, 4, 5, 7 or 10, or of a run that is there twice or not at all, stops the run at once, and leaves everything standing. The others are counted and reported.
 
 ## 6. Schedule
 
@@ -94,7 +98,7 @@ Sign-in through LDAP, OpenID Connect or SAML (B-46), an upgrade from one release
 
 ## 9. Result
 
-This run was before the programs of section 3 and check 9 came.
+This run was before the programs and schedules of section 3 and the checks 9 and 10 came.
 
 Run on 2026-12-28 from 18:46, for 8 hours, with sidera 0.19.1 and the LXD plugin 0.8.0; seed 1798480002.
 

@@ -13,7 +13,7 @@
   {{if .Ended}}<dt>{{if eq .Mode "simulate"}}Would change{{else}}Changed{{end}}</dt><dd>{{.Changed}}</dd>{{end}}
   {{with .Commit}}<dt>Commit</dt><dd class="mono">{{.}}</dd>{{end}}
   {{if and .FleetCommit (ne .FleetCommit .Commit)}}<dt>Commit of the fleet</dt><dd class="mono">{{.FleetCommit}}</dd>{{end}}
-  <dt>Asked</dt><dd>{{when .AskedAt}}, by {{.AskedName}}</dd>
+  <dt>Asked</dt><dd>{{when .AskedAt}}, by {{.AskedName}}{{with .Schedule}}, schedule {{.}}{{end}}</dd>
   {{with when .StartedAt}}<dt>Started</dt><dd>{{.}}</dd>{{end}}
   {{with when .EndedAt}}<dt>Ended</dt><dd>{{.}}</dd>{{end}}
   {{range $name, $value := .Params}}<dt class="mono">{{$name}}</dt><dd class="mono">{{$value}}</dd>{{end}}
@@ -21,7 +21,8 @@
 {{if .Operate}}<div class="actions">
   {{if not .Ended}}<button class="button-danger" hx-post="/runs/{{.ID}}/cancel" hx-target="#state" hx-swap="outerHTML" hx-confirm="Stop run {{.ID}}?" {{hx}}{{if .Cancel}} disabled{{end}}>Cancel</button>{{end}}
   {{if eq .State "interrupted"}}<button hx-post="/runs/{{.ID}}/resume" {{hx}}>Resume</button>
-  <button class="button-danger" hx-post="/runs/{{.ID}}/resume" hx-vals='{"rerun": "yes"}' hx-confirm="Run again the operations that were cut short? Some may have been done already." {{hx}}>Resume, and run again what was cut short</button>{{end}}
+  <button class="button-danger" hx-post="/runs/{{.ID}}/resume" hx-vals='{"rerun": "yes"}' hx-confirm="Run again the operations that were cut short? Some may have been done already." {{hx}}>Resume, and run again what was cut short</button>
+  <button class="button-danger" hx-post="/runs/{{.ID}}/give-up" hx-target="#state" hx-swap="outerHTML" hx-confirm="Give up run {{.ID}}? It can then never be resumed, and its hosts stay as they are." {{hx}}>Give it up</button>{{end}}
   {{if and (eq .State "succeeded") (eq .Mode "simulate")}}<button hx-post="/runs/{{.ID}}/apply" hx-confirm="Apply {{.Voyage}} with these parameters? The simulation predicts {{.Changed}} changes." {{hx}}>Apply this</button>{{end}}
   {{if .Ended}}<a class="button button-secondary" href="/voyages/{{.VoyageID}}?again={{.ID}}">Run it again…</a>{{end}}
 </div>{{end}}

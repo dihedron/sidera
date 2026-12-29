@@ -70,11 +70,7 @@ func (s *server) voyageFields(w http.ResponseWriter, r *http.Request, by *asker,
 	if err != nil {
 		return err
 	}
-	var params strings.Builder
-	for _, name := range slices.Sorted(maps.Keys(v.Params)) {
-		fmt.Fprintf(&params, "%s=%s\n", name, v.Params[name])
-	}
-	s.page(w, r, by, http.StatusOK, "voyage-edit", title, map[string]any{"Title": title, "Voyage": v, "Params": params.String(), "Projects": projects, "Fleets": fleets})
+	s.page(w, r, by, http.StatusOK, "voyage-edit", title, map[string]any{"Title": title, "Voyage": v, "Params": showParams(v.Params), "Projects": projects, "Fleets": fleets})
 	return nil
 }
 
@@ -89,18 +85,34 @@ func voyageFrom(r *http.Request) (v store.Voyage, err error) {
 	if err != nil {
 		return v, err
 	}
-	v = store.Voyage{Name: r.FormValue("name"), Project: project, File: r.FormValue("file"), Entry: r.FormValue("entry"), Fleet: fleet, Limit: r.FormValue("limit"), Params: map[string]string{}}
-	for line := range strings.Lines(r.FormValue("params")) {
+	v = store.Voyage{Name: r.FormValue("name"), Project: project, File: r.FormValue("file"), Entry: r.FormValue("entry"), Fleet: fleet, Limit: r.FormValue("limit")}
+	v.Params, err = readParams(r.FormValue("params"))
+	return v, err
+}
+
+// readParams reads values of parameters, one NAME=VALUE to a line.
+func readParams(text string) (map[string]string, error) {
+	params := map[string]string{}
+	for line := range strings.Lines(text) {
 		if line = strings.TrimSpace(line); line == "" {
 			continue
 		}
 		name, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return v, errors.New("the fixed values: want NAME=VALUE on each line")
+			return nil, errors.New("the values: want NAME=VALUE on each line")
 		}
-		v.Params[strings.TrimSpace(name)] = strings.TrimSpace(value)
+		params[strings.TrimSpace(name)] = strings.TrimSpace(value)
 	}
-	return v, nil
+	return params, nil
+}
+
+// showParams is what readParams reads.
+func showParams(params map[string]string) string {
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(params)) {
+		fmt.Fprintf(&b, "%s=%s\n", name, params[name])
+	}
+	return b.String()
 }
 
 // addVoyage adds a voyage.
@@ -159,6 +171,9 @@ func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error
 		return err
 	}
 	data := map[string]any{"Voyage": v, "Operate": operate, "Administer": administer, "Runs": runs}
+	if data["Schedules"], err = s.Store.Schedules(r.Context(), s.Account, by.Actor, n); err != nil {
+		return err
+	}
 	if data["Change"], err = s.may(r, by, store.Administer, store.Account); err != nil {
 		return err
 	}
@@ -403,6 +418,18 @@ func (s *server) cancel(w http.ResponseWriter, r *http.Request, by *asker) error
 	n, err := id(r)
 	if err == nil {
 		err = s.Store.Cancel(r.Context(), s.Account, by.Actor, n)
+	}
+	if err != nil {
+		return err
+	}
+	return s.runState(w, r, by)
+}
+
+// giveUp ends an interrupted run for good, and shows its state.
+func (s *server) giveUp(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err == nil {
+		err = s.Store.GiveUp(r.Context(), s.Account, by.Actor, n)
 	}
 	if err != nil {
 		return err

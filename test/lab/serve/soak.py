@@ -35,8 +35,11 @@ PGS = {"pg1": "10.242.0.11", "pg2": "10.242.0.12", "pg3": "10.242.0.13"}
 WEBS = ["web1", "web2"]
 WORKERS = ["wk1", "wk2", "wk3"]
 TARGETS = {f"t{i}": f"10.242.0.{50 + i}" for i in range(1, 17)}
-HARD = {"ledger", "ensured", "events", "audit", "secrets", "once"}
+HARD = {"ledger", "ensured", "events", "audit", "secrets", "once", "schedule"}
 STEPS = {"ledger": (30, 1), "state": (30, 1), "long": (6, 20), "broken": (1, 1)}
+# The voyage "state" at each minute, applied and simulated, with the rights of
+# the program "clock". People and programs leave its two targets alone.
+CLOCKS, CLOCK_FIRST = {"minutely": "apply", "look": "simulate"}, 14
 OVER = ("succeeded", "failed", "aborted", "refused")
 
 
@@ -196,6 +199,8 @@ class Soak:
         self.samples = {}
         self.ledgers = self.clashes = 0
         self.follows = {"ended": 0, "again": 0}
+        self.came = {}  # of the schedules, known at the end
+        self.clocks, self.turned = {}, {}  # the schedules, and when they were turned on and off
         self.asked = {}  # name of a run that a program asked for -> the numbers that it was given
         self.asking = []  # the threads that ask over the API
         self.values = {}
@@ -266,6 +271,7 @@ class Soak:
         self.programs = [Program(self, n, t) for n, t in json.load(open(f"{HERE}/.state/programs.json")).items()]
         self.approve(self.admin)
         self.voyages = {v["name"]: v["id"] for v in query("SELECT id, name FROM voyages")}
+        self.wind()
         # what a run before this one left is not counted
         self.before = {
             "run": query("SELECT coalesce(max(id), 0) AS n FROM runs")[0]["n"],
@@ -277,6 +283,30 @@ class Soak:
         self.values |= {"the first password": first, "the password of the database": read("secrets/sidera.password"),
                         "the password of the web role": read("secrets/sidera_web.password"), "the key of the state": read(".state/pki/state.key"),
                         "the SSH key": read(".state/pki/ssh").split("\n")[2]}
+
+    def wind(self):
+        """Makes the schedules, if this lab has none yet."""
+        self.clocks = {c["name"]: c["id"] for c in query("SELECT id, name FROM schedules")}
+        if self.clocks:
+            return
+        self.must(self.admin.ask("/programs", {"name": "clock"}))
+        number = query("SELECT id FROM users WHERE name = 'clock'")[0]["id"]
+        self.must(self.admin.ask("/grants/add", {"who": f"user {number}", "role": "operator", "on": f"voyage {self.voyages['state']}"}))
+        for name, mode in CLOCKS.items():
+            self.must(self.admin.ask(f"/voyages/{self.voyages['state']}/schedules", {
+                "name": name, "spec": "* * * * *", "zone": "Europe/Rome", "mode": mode, "program": number, "late": 60, "params": f"name=clock-{name}\nfirst={CLOCK_FIRST}"}))
+        self.clocks = {c["name"]: c["id"] for c in query("SELECT id, name FROM schedules")}
+
+    def turn(self, action):
+        """Turns the schedules on or off, however long the pages take to answer."""
+        for name, number in self.clocks.items():
+            for _ in range(100):
+                if self.admin.ask(f"/schedules/{number}/{action}", {})[0] == 200:
+                    break
+                time.sleep(3)
+            else:
+                self.broken("lab", f"the schedule {name} cannot be turned {action}")
+        self.turned[action] = time.time()
 
     def program(self, admin, name, on):
         """Adds a program that may run everything, and gives its token."""
@@ -432,6 +462,7 @@ class Soak:
         with self.lock:
             going = {int(r["params"].get("first", 0)) for r in self.runs.values() if not r.get("checked")}
         going |= {f for f, at in self.taken.items() if time.time() - at < 15}  # not seen in the database yet
+        going.add(CLOCK_FIRST)
         left = [f for f in range(n) if not any((f - g) % n in (0, 1, n - 1) for g in going)]
         return self.dice.choice(left) if left else None
 
@@ -821,15 +852,20 @@ class Soak:
                 self.broken("leak", f"{key} {re.sub('[0-9]+$', '', text)}")
 
     def judge_audit(self):
-        rows = query(f"SELECT result, count(*) AS n FROM audit WHERE id > {self.before['audit']} AND action IN ('apply', 'simulate') AND source <> 'worker' GROUP BY 1")
-        ids = [r["id"] for r in query(f"SELECT id FROM runs WHERE id > {self.before['run']}")]
+        rows = query(f"SELECT result, count(*) AS n FROM audit WHERE id > {self.before['audit']} AND action IN ('apply', 'simulate') AND source NOT IN ('worker', 'schedule') GROUP BY 1")
+        ids = [r["id"] for r in query(f"SELECT id FROM runs WHERE id > {self.before['run']} AND schedule = ''")]
         with self.lock:
             asked = dict(self.asked)
-        names = query(f"SELECT id, params->>'name' AS name FROM runs WHERE id > {self.before['run']}")
+        names = query(f"SELECT id, params->>'name' AS name FROM runs WHERE id > {self.before['run']} AND schedule = ''")
         for text in checks.once([(r["id"], r["name"]) for r in names], asked):
             self.broken("once", text)
         for text in checks.audit({r["result"]: r["n"] for r in rows}, ids, self.accepted, self.unsure, self.denied, self.unsure_denied):
             self.broken("audit", text)
+        entries = query(f"SELECT split_part(object, ' ', 2) AS name, extract(epoch FROM at) AS at, action <> 'leave out' AS ran FROM audit WHERE id > {self.before['audit']} AND source = 'schedule'")
+        runs = query(f"SELECT count(*) AS n FROM runs WHERE id > {self.before['run']} AND schedule <> ''")[0]["n"]
+        self.came = {"started": runs, "left_out": len(entries) - sum(e["ran"] for e in entries)}
+        for text in checks.came([(e["name"], e["at"], e["ran"]) for e in entries], runs, self.turned["on"], self.turned["off"]):
+            self.broken("schedule", text)
 
     def status(self, name="status.json"):
         with self.lock:
@@ -844,7 +880,7 @@ class Soak:
                 "seed": self.seed, "minutes": round((time.time() - self.start) / 60, 1), "of": self.minutes, "runs": states, "checked": self.ledgers,
                 "resumed_by_a_person": sum(r.get("resumed", 0) for r in self.runs.values()), "taken_over_or_resumed": sum(p > 1 for p in parts), "most_parts": max(parts, default=0),
                 "steps_done_again_on_purpose": sum(len(v) for r in self.reruns.values() for v in r.values()),
-                "faults": hit, "requests_failed": len(self.failures), "refused": self.denied, "leased_by_another": self.clashes, "followed": self.follows, "over_the_api": len(self.asked), "asked_twice": sum(len(g) > 1 for g in self.asked.values()), "breaks": self.breaks,
+                "faults": hit, "requests_failed": len(self.failures), "refused": self.denied, "leased_by_another": self.clashes, "followed": self.follows, "over_the_api": len(self.asked), "asked_twice": sum(len(g) > 1 for g in self.asked.values()), "schedules": self.came, "breaks": self.breaks,
                 "last": {k: v[-1][1] for k, v in self.samples.items() if time.time() - v[-1][0] < 150},
             }
         with open(f"{self.dir}/{name}.new", "w") as f:
@@ -857,6 +893,7 @@ class Soak:
             sys.exit(f"the lab is not whole in the project {PROJECT}: serve.sh up")
         self.prepare()
         self.log(f"{self.dir}: {self.minutes} minutes, seed {self.seed}")
+        self.turn("on")
         signal.signal(signal.SIGTERM, lambda *_: self.over.set())
         signal.signal(signal.SIGINT, lambda *_: self.over.set())
         threads = [threading.Thread(target=self.guard, args=(f,), daemon=True) for f in (self.load, self.watch, self.commits, self.chaos)]
@@ -872,6 +909,7 @@ class Soak:
             self.status()
         self.over.set()
         self.log("no new runs and no new faults: those that go on end")
+        self.turn("off")
         deadline = time.time() + 1500
         for t in (threads[3], threads[0], threads[1]):
             t.join(max(deadline - time.time(), 1))

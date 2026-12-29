@@ -20,7 +20,13 @@
 </form>{{else}}<p class="muted">A program has at most {{.Most}} tokens. Take one away to make another.</p>{{end}}
 </div>{{end}}
 {{define "content"}}<h1>{{.Name}}</h1>
-<p>A program that calls the API of this server with a token.{{if .Disabled}} <span class="badge">disabled</span> None of its tokens counts.{{end}} It may do what its <a href="/people">roles</a> say, but it never administers or approves.</p>
+<p>A program that calls the API of this server with a token, or whose rights schedules have.{{if .Disabled}} <span class="badge">disabled</span> None of its tokens counts.{{end}} It may do what its <a href="/people">roles</a> say, but it never administers or approves.</p>
 {{template "tokens" .}}
+{{if .Schedules}}<h2>Schedules with its rights</h2>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Voyage</th><th scope="col">Schedule</th><th scope="col">Mode</th><th scope="col">Next</th></tr></thead>
+<tbody>{{range .Schedules}}
+<tr><td><a href="/voyages/{{.Voyage}}">{{.VoyageName}}</a></td><td data-label="Schedule">{{.Name}}</td><td data-label="Mode">{{.Mode}}</td><td class="nowrap" data-label="Next">{{with when .NextAt}}{{.}}{{else}}<span class="muted">off</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
 <h2>Try a token</h2>
 <div class="card"><pre>echo "Authorization: Bearer $SIDERA_TOKEN" | curl -H @- {{.PublicURL}}/api/v1/me</pre></div>{{end}}

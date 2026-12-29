@@ -90,7 +90,7 @@ A role is granted to a user or a group on a project, a fleet, a voyage or the wh
 | operator | Simulate, apply, cancel and resume its voyages |
 | fleet manager | Change the hosts, groups and variables of a fleet |
 | approver | Approve a commit of a project |
-| administrator | Grant roles; manage users, projects and voyages |
+| administrator | Grant roles; manage users, projects, voyages and their schedules. The last two take the role on the whole account |
 
 To apply a voyage takes `operator` on the voyage, or on both its project and its fleet. Rights are checked when a request is made and again when the worker takes it. A person who loses a right does not stop a run that has started.
 
@@ -121,7 +121,7 @@ A session is a random value in a cookie (`Secure`, `HttpOnly`, `SameSite=Lax`); 
 
 In the schema `sidera_serve`, apart from the tables of runs:
 
-`users`, `groups`, `members`, `sessions`, `attempts`, `grants`, `projects`, `revisions`, `fleets`, `hosts`, `host_groups`, `voyages`, `runs`, `events`, `courses`, `audit`. PostgreSQL 15 or later.
+`users`, `groups`, `members`, `sessions`, `attempts`, `grants`, `projects`, `revisions`, `fleets`, `hosts`, `host_groups`, `voyages`, `schedules`, `runs`, `events`, `courses`, `audit`. PostgreSQL 15 or later.
 
 A run has one row, from the request to its end: queued, running, then succeeded, failed, aborted, interrupted or refused. A run whose database does not answer before it starts goes back to queued, and after five starts it waits for a person. To cancel or to resume changes that row, and the audit log says who asked. A run outlives its voyage, and then only a role on the whole account shows it. A parameter whose name marks it as a secret (`*password*`, `*token*` and so on, as for redaction) is refused unless it is a reference.
 
@@ -212,7 +212,7 @@ Each is a release of its own that can be used:
 2. Development mode: projects, fleets, voyages, simulate and apply, live events, local users, all five roles, the audit log, projects from Git with approval. Done, in 0.16.0, but for the limits on events and their expiry.
 3. Production: the two roles apart, several workers, resuming after a crash, TLS, packages with systemd units, the audit log to syslog (B-48). Done, in 0.19.0. Tried on Debian 13 with the package and its units, the database over TLS and two workers: one was killed in the middle of a run, and the other went on two seconds later and repeated nothing. Not tried yet: a replicated PostgreSQL, a load balancer, random failures over hours.
 4. B-46: OpenID Connect, then LDAP, then SAML.
-5. Tokens for programs; then, if wanted, runs at a given time and several accounts.
+5. Tokens for programs, done in 0.22.0; runs at set times (`sidera-serve-schedules.md`), done; then, if wanted, several accounts.
 
 ## 11. Open questions
 
