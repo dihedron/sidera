@@ -72,6 +72,8 @@ dt { margin-top: .5rem; overflow-wrap: anywhere; }
 dd { margin: 0 0 0 1.25rem; overflow-wrap: anywhere; }
 .nested .nested { margin-left: 1.25rem; }
 
+/* one server and no token: there is nothing to set */
+.setup:not(:has(.field)) { display: none; }
 .setup { margin: 1rem 0; padding: .25rem .75rem; border: 1px solid var(--line); border-radius: 6px; }
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .field { margin: .75rem 0; }
