@@ -1,6 +1,6 @@
 # Ubuntu 26.04 and Enterprise Linux 10: the labs and the CIS modules
 
-Status: **approved** (2026-12-29). Backlog B-61. Extends [sidera-lab.md](sidera-lab.md) and [sidera-module-platforms.md](sidera-module-platforms.md).
+Status: **built** (approved 2026-12-29). Backlog B-61. Extends [sidera-lab.md](sidera-lab.md) and [sidera-module-platforms.md](sidera-module-platforms.md).
 
 ## 1. Why
 
