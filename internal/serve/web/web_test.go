@@ -457,6 +457,22 @@ func TestPrograms(t *testing.T) {
 		return v.read(v.c.Do(r))
 	}
 	v.want("the token", 200, `"name":"ci-shop"`)(call(w.visitor(), "/api/v1/me"))
+	// with a role, it starts a voyage and waits for its end, as a build server does
+	v.furnish()
+	voyage := v.find("/", `href="/voyages/(\d+)"`)
+	v.want("grant", 200, "ci-shop")(v.post("/grants/add", "who", "user "+strings.TrimPrefix(page, "/programs/"), "role", "operator", "on", "voyage "+voyage))
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, w.url+"/api/v1/voyages/"+voyage+"/runs", strings.NewReader(`{"mode": "apply", "params": {"size": "large"}}`))
+	w.do(err)
+	r.Header.Set("Authorization", "Bearer "+made)
+	r.Header.Set("Content-Type", "application/json")
+	status, body := w.visitor().read(http.DefaultClient.Do(r))
+	run := regexp.MustCompile(`"id":(\d+)`).FindStringSubmatch(body)
+	if status != 201 || run == nil {
+		t.Fatalf("start: %d %s", status, body)
+	}
+	v.want("the course", 200, `"name":"size"`)(call(w.visitor(), "/api/v1/voyages/"+voyage+"/course"))
+	v.want("wait for the run", 200, `"state":"succeeded"`)(call(w.visitor(), "/api/v1/runs/"+run[1]+"?wait=25"))
+	v.want("its page", 200, "ci-shop/build")(v.get("/runs/" + run[1]))
 	v.want("a session at the API", 401, "no_token")(v.get("/api/v1/me"))
 	v.want("a token at the pages", 200, "Sign in to sidera")(call(w.visitor(), "/runs"))
 	v.want("take away", 200, "None yet")(v.post(v.find(page, `action="(/programs/\d+/tokens/\d+/remove)"`)))

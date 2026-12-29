@@ -237,10 +237,10 @@ func TestRuns(t *testing.T) {
 	want(t, "the voyage goes", s.RemoveVoyage(ctx, w.account, w.admin, w.voyage), nil)
 	_, err = s.Run(ctx, w.account, w.bob, run)
 	want(t, "bob", err, ErrDenied)
-	if rs, err := s.Runs(ctx, w.account, w.bob, 0, 10); len(rs) != 0 || err != nil {
+	if rs, err := s.Runs(ctx, w.account, w.bob, RunFilter{Limit: 10}); len(rs) != 0 || err != nil {
 		t.Errorf("%v, %v", rs, err)
 	}
-	if rs, err := s.Runs(ctx, w.account, w.admin, waits, 10); len(rs) != 1 || rs[0].Voyage != "deploy" || err != nil {
+	if rs, err := s.Runs(ctx, w.account, w.admin, RunFilter{Before: waits, Limit: 10}); len(rs) != 1 || rs[0].Voyage != "deploy" || err != nil {
 		t.Errorf("%v, %v", rs, err)
 	}
 	_, err = s.Run(ctx, "another", w.admin, run)

@@ -25,7 +25,7 @@ func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *asker) erro
 	if err != nil {
 		return err
 	}
-	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, 0, 10)
+	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, store.RunFilter{Limit: 10})
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error
 	if err != nil {
 		return err
 	}
-	runs, err := s.Store.RunsOf(r.Context(), s.Account, by.Actor, n, 0, perPage)
+	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, store.RunFilter{Voyage: n, Limit: perPage})
 	if err != nil {
 		return err
 	}
@@ -206,7 +206,7 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, by *asker, voyage
 // page above.
 func (s *server) runs(w http.ResponseWriter, r *http.Request, by *asker) error {
 	before, _ := strconv.ParseInt(r.FormValue("before"), 10, 64)
-	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, before, perPage)
+	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, store.RunFilter{Before: before, Limit: perPage})
 	if err != nil {
 		return err
 	}
@@ -237,7 +237,7 @@ func (s *server) runOf(r *http.Request, by *asker) (*runView, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &runView{Run: run, Ended: run.State != store.Queued && run.State != store.Running}
+	v := &runView{Run: run, Ended: run.Over()}
 	if run.VoyageID != nil {
 		voyage, err := s.Store.VoyageOf(r.Context(), s.Account, by.Actor, *run.VoyageID)
 		if err == nil {
@@ -300,28 +300,7 @@ func (s *server) applySimulated(w http.ResponseWriter, r *http.Request, by *aske
 	if err != nil {
 		return err
 	}
-	if v.VoyageID == nil || v.Mode != store.Simulate || v.State != store.Succeeded {
-		return store.ErrState
-	}
-	voyage, err := s.Store.VoyageOf(r.Context(), s.Account, by.Actor, *v.VoyageID)
-	if err != nil {
-		return err
-	}
-	params := map[string]string{}
-	for name, value := range v.Params {
-		fixed, ok := voyage.Params[name]
-		if !ok {
-			params[name] = value
-		} else if fixed != value {
-			return fmt.Errorf("the voyage has another value for %s since the simulation: simulate it again", name)
-		}
-	}
-	for name := range voyage.Params {
-		if _, ok := v.Params[name]; !ok {
-			return fmt.Errorf("the voyage sets %s since the simulation: simulate it again", name)
-		}
-	}
-	run, err := s.Store.AskAgain(r.Context(), s.Account, by.Actor, v.Run, params)
+	run, err := s.Store.AskAgain(r.Context(), s.Account, by.Actor, v.Run)
 	if err == nil {
 		s.to(w, r, "/runs/"+strconv.FormatInt(run, 10))
 	}

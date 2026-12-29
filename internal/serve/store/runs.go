@@ -1,11 +1,13 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -30,6 +32,9 @@ const (
 	Aborted     = "aborted"
 	Refused     = "refused" // before anything ran
 )
+
+// States are all of them.
+var States = []string{Queued, Running, Interrupted, Succeeded, Failed, Aborted, Refused}
 
 // Run is a run that somebody asked for.
 type Run struct {
@@ -59,35 +64,121 @@ type Run struct {
 
 const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed, expired`
 
-// Ask asks for a run of a voyage. params are the values for this run: not
-// those that the voyage has.
-func (s *Store) Ask(ctx context.Context, account string, by Actor, voyageID int64, mode string, params map[string]string) (id int64, err error) {
-	return s.ask(ctx, account, by, voyageID, mode, params, nil)
+// Asking is a request for a run.
+type Asking struct {
+	Voyage int64
+	Mode   string
+	Params map[string]string // for this run: not those that the voyage has
+	// Of is a simulation to apply, instead of the three above: with its
+	// parameters, and with the same commits.
+	Of *Run
+	// Key, if it is not "", makes the same request within a day give the same
+	// run again. Hash tells whether it is the same.
+	Key  string
+	Hash []byte
 }
 
-// ErrMoved is returned when another commit has been approved meanwhile.
-var ErrMoved = errors.New("another commit has been approved since")
+// The answers to a request for a run that a caller tells apart.
+var (
+	ErrMoved       = errors.New("another commit has been approved since")
+	ErrChanged     = errors.New("the voyage has changed since the simulation: simulate it again")
+	ErrNoCommit    = errors.New("no commit of the project is approved yet")
+	ErrFixed       = errors.New("the voyage sets the parameter")
+	ErrPlainSecret = errors.New("want a reference to a secret, such as vault:kv/db#password, never its value")
+	ErrKeyReused   = errors.New("the key was used for another request")
+	ErrTooMany     = fmt.Errorf("%d runs that the program asked for wait already", MaxQueued)
+	errRepeated    = errors.New("the request came before")
+)
+
+// MaxQueued is how many runs that a program asked for may wait.
+const MaxQueued = 50
+
+// Ask asks for a run of a voyage.
+func (s *Store) Ask(ctx context.Context, account string, by Actor, voyage int64, mode string, params map[string]string) (id int64, err error) {
+	id, _, err = s.Start(ctx, account, by, Asking{Voyage: voyage, Mode: mode, Params: params})
+	return id, err
+}
 
 // AskAgain asks to apply what a simulation did, with the same commits, or
 // gives ErrMoved.
-func (s *Store) AskAgain(ctx context.Context, account string, by Actor, simulation *Run, params map[string]string) (id int64, err error) {
-	if simulation.VoyageID == nil || simulation.Mode != Simulate || simulation.State != Succeeded {
-		return 0, ErrState
+func (s *Store) AskAgain(ctx context.Context, account string, by Actor, simulation *Run) (id int64, err error) {
+	id, _, err = s.Start(ctx, account, by, Asking{Of: simulation})
+	return id, err
+}
+
+// Start queues a run, or gives the one that the same request got before; again
+// tells which.
+func (s *Store) Start(ctx context.Context, account string, by Actor, a Asking) (id int64, again bool, err error) {
+	if a.Key != "" {
+		if id, err := s.repeated(ctx, account, by, a); err != nil || id != 0 {
+			return id, id != 0, err
+		}
 	}
-	return s.ask(ctx, account, by, *simulation.VoyageID, Apply, params, simulation)
+	if a.Of != nil {
+		if a.Of.VoyageID == nil || a.Of.Mode != Simulate || a.Of.State != Succeeded {
+			return 0, false, ErrState
+		}
+		a.Voyage, a.Mode = *a.Of.VoyageID, Apply
+	}
+	id, err = s.ask(ctx, account, by, a)
+	if errors.Is(err, errRepeated) { // both came at once, and the other one was first
+		id, err = s.repeated(ctx, account, by, a)
+		return id, true, err
+	}
+	return id, false, err
+}
+
+// repeated is the run that a request with the same key got; 0 if there was
+// none.
+func (s *Store) repeated(ctx context.Context, account string, by Actor, a Asking) (id int64, err error) {
+	var hash []byte
+	err = s.pool.QueryRow(ctx, `SELECT run, hash FROM requests WHERE account = $1 AND user_id = $2 AND key = $3 AND made_at >= now() - interval '1 day'`, account, by.ID, a.Key).Scan(&id, &hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err == nil && !bytes.Equal(hash, a.Hash) {
+		return 0, ErrKeyReused
+	}
+	return id, err
+}
+
+// asSimulated are the parameters of a simulation but for those that its voyage
+// sets, which must be what they were.
+func asSimulated(v Voyage, simulation *Run) (map[string]string, error) {
+	params := map[string]string{}
+	for name, value := range simulation.Params {
+		fixed, ok := v.Params[name]
+		if !ok {
+			params[name] = value
+		} else if fixed != value {
+			return nil, fmt.Errorf("%w (%s)", ErrChanged, name)
+		}
+	}
+	for name := range v.Params {
+		if _, ok := simulation.Params[name]; !ok {
+			return nil, fmt.Errorf("%w (%s)", ErrChanged, name)
+		}
+	}
+	return params, nil
 }
 
 // ask queues a run of a voyage, with the commits that are approved now. The
 // parameters are those given and those the voyage sets, which nobody can
-// change. If as is a simulation, the run is refused when a commit has changed
-// since it, as it would not do what was shown.
-func (s *Store) ask(ctx context.Context, account string, by Actor, voyageID int64, mode string, params map[string]string, as *Run) (id int64, err error) {
-	if mode != Apply && mode != Simulate {
-		return 0, fmt.Errorf("unknown mode %q", mode)
+// change. A simulation is refused when a commit has changed since, as it would
+// not do what was shown.
+func (s *Store) ask(ctx context.Context, account string, by Actor, a Asking) (id int64, err error) {
+	if a.Mode != Apply && a.Mode != Simulate {
+		return 0, fmt.Errorf("unknown mode %q: want %s or %s", a.Mode, Simulate, Apply)
 	}
-	v, err := s.ofVoyage(ctx, account, voyageID)
+	v, err := s.ofVoyage(ctx, account, a.Voyage)
 	if err != nil {
 		return 0, err
+	}
+	params := a.Params
+	if a.Of != nil {
+		if params, err = asSimulated(v, a.Of); err != nil {
+			return 0, err
+		}
 	}
 	all := maps.Clone(params)
 	if all == nil {
@@ -95,14 +186,19 @@ func (s *Store) ask(ctx context.Context, account string, by Actor, voyageID int6
 	}
 	for name, value := range v.Params {
 		if _, given := params[name]; given {
-			return 0, fmt.Errorf("the voyage sets the parameter %s", name)
+			return 0, fmt.Errorf("%w %s", ErrFixed, name)
 		}
 		all[name] = value
 	}
 	if err := checkParams(all); err != nil {
 		return 0, err
 	}
-	err = s.change(ctx, account, by, Operate, v.object(), mode, "voyage "+v.Name, func(tx pgx.Tx) error {
+	err = s.change(ctx, account, by, Operate, v.object(), a.Mode, "voyage "+v.Name, func(tx pgx.Tx) error {
+		if by.program {
+			if err := queue(ctx, tx, account, by.ID); err != nil {
+				return err
+			}
+		}
 		// the commits of now: one that is approved before the run starts is not its
 		var commit, fleetCommit string
 		var none bool
@@ -112,15 +208,41 @@ func (s *Store) ask(ctx context.Context, account string, by Actor, voyageID int6
 			return err
 		}
 		if none {
-			return errNoCommit
+			return ErrNoCommit
 		}
-		if as != nil && (as.Commit != commit || as.FleetCommit != fleetCommit) {
+		if a.Of != nil && (a.Of.Commit != commit || a.Of.FleetCommit != fleetCommit) {
 			return fmt.Errorf("%w the simulation: simulate it again", ErrMoved)
 		}
-		return tx.QueryRow(ctx, `INSERT INTO runs (account, voyage_id, voyage, mode, params, asked_by, asked_name, commit, fleet_commit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-			account, v.ID, v.Name, mode, all, by.ID, by.Name, commit, fleetCommit).Scan(&id)
+		if err := tx.QueryRow(ctx, `INSERT INTO runs (account, voyage_id, voyage, mode, params, asked_by, asked_name, commit, fleet_commit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			account, v.ID, v.Name, a.Mode, all, by.ID, by.Name, commit, fleetCommit).Scan(&id); err != nil || a.Key == "" {
+			return err
+		}
+		// a second one at the same time waits here for the first, and finds its row
+		tag, err := tx.Exec(ctx, `INSERT INTO requests AS r (account, user_id, key, hash, run) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (account, user_id, key) DO UPDATE SET hash = excluded.hash, run = excluded.run, made_at = now() WHERE r.made_at < now() - interval '1 day'`,
+			account, by.ID, a.Key, a.Hash, id)
+		if err == nil && tag.RowsAffected() == 0 {
+			return errRepeated
+		}
+		return err
 	})
 	return id, err
+}
+
+// queue refuses a program that has asked for too many runs which wait. Its
+// requests go one after the other from here on, so that all are counted.
+func queue(ctx context.Context, tx pgx.Tx, account string, program int64) error {
+	var waiting int
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE account = $1 AND id = $2 FOR NO KEY UPDATE`, account, program).Scan(&program); err != nil {
+		return err
+	}
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM runs WHERE account = $1 AND state = 'queued' AND asked_by = $2`, account, program).Scan(&waiting); err != nil {
+		return err
+	}
+	if waiting >= MaxQueued {
+		return ErrTooMany
+	}
+	return nil
 }
 
 // checkParams refuses a secret that is given as text: the database holds
@@ -128,8 +250,11 @@ func (s *Store) ask(ctx context.Context, account string, by Actor, voyageID int6
 func checkParams(params map[string]string) error {
 	names := redact.New()
 	for name, value := range params {
+		if strings.ContainsRune(name+value, 0) {
+			return errors.New("a parameter is no text: it has a NUL")
+		}
 		if _, err := secret.Parse(value); err != nil && names.Sensitive(name) {
-			return fmt.Errorf("the parameter %s: want a reference to a secret, such as vault:kv/db#password, never its value", name)
+			return fmt.Errorf("the parameter %s: %w", name, ErrPlainSecret)
 		}
 	}
 	return nil
@@ -162,6 +287,10 @@ func (s *Store) run(ctx context.Context, account string, id int64) (*Run, error)
 	return r, known(err)
 }
 
+// Over says whether nothing more happens to the run, unless somebody resumes
+// it.
+func (r *Run) Over() bool { return r.State != Queued && r.State != Running }
+
 // Run is a run that the actor may see.
 func (s *Store) Run(ctx context.Context, account string, by Actor, id int64) (*Run, error) {
 	r, err := s.run(ctx, account, id)
@@ -175,23 +304,38 @@ func (s *Store) Run(ctx context.Context, account string, by Actor, id int64) (*R
 	return r, s.Allowed(ctx, account, by, See, o)
 }
 
-// Runs lists the newest runs that the actor may see and that are older than
-// before, or the newest of all if before is 0.
-func (s *Store) Runs(ctx context.Context, account string, by Actor, before int64, limit int) ([]Run, error) {
-	voyages, err := s.Voyages(ctx, account, by)
-	if err != nil {
-		return nil, err
+// RunFilter says which runs are wanted.
+type RunFilter struct {
+	Voyage int64  // 0: of all that the actor may see
+	State  string // "": in any
+	Before int64  // older than this run; 0: from the newest on
+	Limit  int
+}
+
+// Runs lists runs that the actor may see, the newest first.
+func (s *Store) Runs(ctx context.Context, account string, by Actor, f RunFilter) ([]Run, error) {
+	ids, all := []int64{f.Voyage}, false
+	if f.Voyage != 0 {
+		if _, err := s.VoyageOf(ctx, account, by, f.Voyage); err != nil {
+			return nil, err
+		}
+	} else {
+		voyages, err := s.Voyages(ctx, account, by)
+		if err != nil {
+			return nil, err
+		}
+		ids = make([]int64, len(voyages))
+		for i, v := range voyages {
+			ids[i] = v.ID
+		}
+		// also the runs of voyages that are gone
+		err = s.Allowed(ctx, account, by, See, Account)
+		if all = err == nil; err != nil && !errors.Is(err, ErrDenied) {
+			return nil, err
+		}
 	}
-	ids := make([]int64, len(voyages))
-	for i, v := range voyages {
-		ids[i] = v.ID
-	}
-	all := s.Allowed(ctx, account, by, See, Account)
-	if all != nil && !errors.Is(all, ErrDenied) {
-		return nil, all
-	}
-	rows, err := s.pool.Query(ctx, `SELECT `+runColumns+` FROM runs WHERE account = $1 AND (voyage_id = ANY($2) OR $3) AND ($4 = 0 OR id < $4) ORDER BY id DESC LIMIT $5`,
-		account, ids, all == nil, before, limit)
+	rows, err := s.pool.Query(ctx, `SELECT `+runColumns+` FROM runs WHERE account = $1 AND (voyage_id = ANY($2) OR $3) AND ($4 = 0 OR id < $4) AND ($5 = '' OR state = $5) ORDER BY id DESC LIMIT $6`,
+		account, ids, all, f.Before, f.State, f.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -266,16 +410,4 @@ func (s *Store) Events(ctx context.Context, account string, by Actor, run int64,
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Event])
-}
-
-// RunsOf is Runs, for one voyage.
-func (s *Store) RunsOf(ctx context.Context, account string, by Actor, voyage, before int64, limit int) ([]Run, error) {
-	if _, err := s.VoyageOf(ctx, account, by, voyage); err != nil {
-		return nil, err
-	}
-	rows, err := s.pool.Query(ctx, `SELECT `+runColumns+` FROM runs WHERE account = $1 AND voyage_id = $2 AND ($3 = 0 OR id < $3) ORDER BY id DESC LIMIT $4`, account, voyage, before, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Run])
 }

@@ -12,8 +12,6 @@ import (
 	"github.com/dihedron/sidera/internal/lang"
 )
 
-var errNoCommit = errors.New("no commit of the project is approved yet")
-
 // Revision is a commit of a project that a worker found at the end of its
 // branch.
 type Revision struct {

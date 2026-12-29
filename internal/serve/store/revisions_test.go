@@ -75,7 +75,7 @@ func TestRevisions(t *testing.T) {
 		}
 		return s.Run(ctx, w.account, w.admin, n)
 	}
-	if _, err := ask(); !errors.Is(err, errNoCommit) {
+	if _, err := ask(); !errors.Is(err, ErrNoCommit) {
 		t.Errorf("a run without a commit: %v", err)
 	}
 	want(t, "bob sees", second(s.Revisions(ctx, w.account, w.bob, project, 9)), ErrDenied)
@@ -118,12 +118,12 @@ func TestRevisions(t *testing.T) {
 	if needed := must[[]string](t)(k.Needed(ctx, w.account)); !slices.Contains(needed, a) || !slices.Contains(needed, b) || slices.Contains(needed, c) {
 		t.Errorf("needed: %v", needed)
 	}
-	want(t, "apply what goes on", second(s.AskAgain(ctx, w.account, w.admin, run, nil)), ErrState)
+	want(t, "apply what goes on", second(s.AskAgain(ctx, w.account, w.admin, run)), ErrState)
 	want(t, "finish", k.Finish(ctx, w.account, j.ID, Succeeded, "", 0, nil), nil)
 	run = must[*Run](t)(s.Run(ctx, w.account, w.admin, run.ID))
-	want(t, "apply what was simulated with a", second(s.AskAgain(ctx, w.account, w.admin, run, nil)), ErrMoved)
+	want(t, "apply what was simulated with a", second(s.AskAgain(ctx, w.account, w.admin, run)), ErrMoved)
 	want(t, "go back", s.Approve(ctx, w.account, w.bob, project, a, b), nil)
-	want(t, "apply it now", second(s.AskAgain(ctx, w.account, w.admin, run, nil)), nil)
+	want(t, "apply it now", second(s.AskAgain(ctx, w.account, w.admin, run)), nil)
 
 	// without approval, the newest is the one
 	want(t, "without a person", s.SetApproval(ctx, w.account, w.admin, project, false), nil)

@@ -211,6 +211,12 @@ func (w *Worker) Expire(ctx context.Context, account string, before time.Time) (
 	return tag.RowsAffected(), err
 }
 
+// Forget deletes the keys of requests that count no more.
+func (w *Worker) Forget(ctx context.Context, account string) error {
+	_, err := w.s.pool.Exec(ctx, `DELETE FROM requests WHERE account = $1 AND made_at < now() - interval '1 day'`, account)
+	return err
+}
+
 // clean replaces what a text column refuses.
 func clean(text string) string {
 	return strings.ReplaceAll(strings.ToValidUTF8(text, "\uFFFD"), "\x00", "\uFFFD")

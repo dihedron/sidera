@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -192,6 +193,9 @@ func (s *Store) change(ctx context.Context, account string, by Actor, action Act
 		s.audited(account, kept)
 		return nil
 	}
+	if errors.Is(err, errRepeated) {
+		return err // nothing was tried: the entry of the first one is there
+	}
 	result := "failed"
 	if errors.Is(err, ErrDenied) {
 		result = "denied"
@@ -212,6 +216,17 @@ func known(err error) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+// Broken says whether an error is of the database or the way to it, and so
+// nothing for whoever asked to read.
+func Broken(err error) bool {
+	var (
+		pe *pgconn.PgError
+		ce *pgconn.ConnectError
+		ne net.Error
+	)
+	return errors.As(err, &pe) || errors.As(err, &ce) || errors.As(err, &ne) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // one is ErrNotFound for a statement that found no row.

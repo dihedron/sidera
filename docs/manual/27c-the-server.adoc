@@ -115,10 +115,62 @@ The program sends the token in a header, and nowhere else. This is how to try on
 
 [source,sh]
 ----
-curl -H "Authorization: Bearer $SIDERA_TOKEN" https://sidera.example.org/api/v1/me
+echo "Authorization: Bearer $SIDERA_TOKEN" | curl -H @- https://sidera.example.org/api/v1/me
 ----
 
+`curl` reads the header from its input here, as others on the machine can see the arguments of a command.
+
 The answer has the name of the program, the end of the token and the roles. An error is `application/problem+json`, with a `code` that a program can tell apart, such as `invalid_token`. The answer does not say what is wrong with a token; the audit log does, at most once a minute for each address.
+
+==== Runs over the API
+
+This starts a voyage and waits for its run, in a shell with `curl` and `jq`:
+
+[source,sh]
+----
+api=https://sidera.example.org/api/v1
+call() { echo "Authorization: Bearer $SIDERA_TOKEN" | curl -fsS -H @- "$@"; }
+run=$(call "$api/voyages/12/runs" -H "Idempotency-Key: build-4711" \
+  --json '{"mode": "apply", "params": {"version": "1.4.2"}}' | jq .id)
+state=queued
+while [ "$state" = queued ] || [ "$state" = running ]; do
+  state=$(call "$api/runs/$run?wait=50" | jq -r .state)
+done
+[ "$state" = succeeded ]
+----
+
+* The number of a voyage is in the address of its page. The program needs the role of operator on it.
+* A value has its JSON type. A secret is a reference, as in the pages. A worker checks the values when the run starts, and one with a wrong value ends as `refused`.
+* `wait` holds the answer back until the run is over, for up to 60 seconds. A proxy in between must wait longer than that for an answer.
+* The same request with the same `Idempotency-Key` gives the same run for a day, and starts no second one. Always send one, such as the number of the build: a program that got no answer cannot know whether the run was started, and can then ask again.
+* An `interrupted` run can be resumed, by a person on its page or over the API.
+
+[cols="2,3"]
+|===
+| Request | What it does
+
+| `GET /voyages`, `/voyages/{id}`
+| The voyages that the program may see
+
+| `GET /voyages/{id}/course`
+| The parameters that a run takes
+
+| `POST /voyages/{id}/runs`
+| Asks for a run
+
+| `GET /runs`, `/runs/{id}`
+| Runs, the newest first; with `?voyage=` and `?state=` some of them
+
+| `POST /runs/{id}/apply`
+| Applies what a simulation showed, if neither the voyage nor the commit has changed since
+
+| `POST /runs/{id}/cancel`, `/resume`
+| As the buttons do
+|===
+
+The server describes all of it at `/api/v1/openapi.yaml`, in OpenAPI 3.1, from which clients can be generated. What the program may not see is `404`. A list has up to 50 entries, or `?limit=` up to 200, and `next`, which is `?after=` for those that follow.
+
+A program may ask 20 times in a second and follow 10 runs at once, of each web process, and have 50 runs waiting. Beyond that the answer is `429`, with `Retry-After`. The API does not give what a course returned.
 
 A token begins with `sidera_`, so that scanners of secrets can find one that leaked. sidera masks whatever has the form of one in the output of its runs.
 
