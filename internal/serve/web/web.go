@@ -121,6 +121,8 @@ func (s *server) routes() http.Handler {
 		"POST /voyages":                             s.addVoyage,
 		"GET /voyages/{id}":                         s.voyage,
 		"GET /voyages/{id}/form":                    s.voyageForm,
+		"GET /voyages/{id}/edit":                    s.editVoyage,
+		"POST /voyages/{id}":                        s.changeVoyage,
 		"POST /voyages/{id}/runs":                   s.ask,
 		"POST /voyages/{id}/remove":                 s.removeVoyage,
 		"GET /runs":                                 s.runs,
@@ -267,6 +269,15 @@ func (s *server) in(h handler) http.HandlerFunc {
 			s.fail(w, r, by, err)
 		}
 	}
+}
+
+// may tells whether the person may do action on o, for what a page offers.
+func (s *server) may(r *http.Request, by *asker, action store.Action, o store.Object) (bool, error) {
+	err := s.Store.Allowed(r.Context(), s.Account, by.Actor, action, o)
+	if errors.Is(err, store.ErrDenied) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // settled sends who has a password of somebody else's making to change it.

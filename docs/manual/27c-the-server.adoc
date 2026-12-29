@@ -67,9 +67,21 @@ Each run is a process of its own. Cancelling a run, and stopping the server, int
 
 A resumed run keeps the hosts that it began with, and refuses to go on if its courses have changed.
 
+The page of a run that has ended shows what the course returned, with its secrets masked, and what the run did on each host: how many operations, how many of them changed something, and how many failed. One that failed and was tried again counts as failed too, so a run can succeed with some of them. Who may see a run sees all of this. It is gone once the events of the run are deleted.
+
+*Run it again* opens the form of the voyage with the values of that run, to be changed or not. It starts a new run, with the commits that are approved now. The page *Runs* finds runs by their voyage and state, and by a text in the name of the voyage, who asked, a value, a commit or the reason why a run ended.
+
 `--runs`, or `runs` in the configuration, says how many go on at once in one worker. SSH uses the keys, the agent and the known hosts of the user who started the server, and the settings of the project's `sidera.yaml`.
 
 The pages show times in the time zone of the browser, with UTC in the tooltip. Without JavaScript they are in UTC, as in the logs.
+
+=== Changing a voyage
+
+*Change the voyage* on its page replaces its name, course, fleet, hosts and fixed values. The roles granted on it stay, so whoever may run it may run what it is now.
+
+A run keeps the voyage as it was when it was asked for, also if it still waits or is resumed later. A simulation can no longer be applied once the course, the fleet, the hosts or the fixed values are others: simulate it again.
+
+It takes the role of administrator on everything, as adding a voyage does. An administrator of the voyage alone could otherwise make it a course of another project, on another fleet.
 
 === Who may do what
 
@@ -190,7 +202,7 @@ The server describes all of it at `/api/v1/openapi.yaml`, in OpenAPI 3.1, from w
 
 What the program may not see is `404`. A list has up to 50 entries, or `?limit=` up to 200, and `next`, which is `?after=` for those that follow.
 
-A program may ask 20 times in a second and follow 10 runs at once, of each web process, and have 50 runs waiting. Beyond that the answer is `429`, with `Retry-After`. The API does not give what a course returned.
+A program may ask 20 times in a second and follow 10 runs at once, of each web process, and have 50 runs waiting. Beyond that the answer is `429`, with `Retry-After`. What a course returned is `main` in the attributes of the last event, `run.end`.
 
 A token begins with `sidera_`, so that scanners of secrets can find one that leaked. sidera masks whatever has the form of one in the output of its runs.
 

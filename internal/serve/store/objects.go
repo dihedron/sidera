@@ -280,27 +280,50 @@ func (v Voyage) object() Object {
 
 const voyageColumns = `id, name, project_id, file, entry, fleet_id, params, hosts`
 
-// AddVoyage adds a voyage; an empty entry is "main".
-func (s *Store) AddVoyage(ctx context.Context, account string, by Actor, v Voyage) (id int64, err error) {
+// check refuses a voyage that cannot be, and fills in what is empty: the entry
+// is then "main".
+func (v *Voyage) check() error {
 	if err := errors.Join(CheckName(v.Name), checkFile(v.File), checkParams(v.Params)); err != nil {
-		return 0, err
+		return err
 	}
 	if v.Entry == "" {
 		v.Entry = lang.DefaultEntry
 	}
 	if v.Limit != "" {
 		if _, err := fleet.Parse(v.Limit); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	if v.Params == nil {
 		v.Params = map[string]string{}
+	}
+	return nil
+}
+
+// AddVoyage adds a voyage; an empty entry is "main".
+func (s *Store) AddVoyage(ctx context.Context, account string, by Actor, v Voyage) (id int64, err error) {
+	if err := v.check(); err != nil {
+		return 0, err
 	}
 	err = s.change(ctx, account, by, Administer, Account, "add voyage", v.Name, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `INSERT INTO voyages (account, name, project_id, file, entry, fleet_id, params, hosts) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
 			account, v.Name, v.Project, v.File, v.Entry, v.Fleet, v.Params, v.Limit).Scan(&id)
 	})
 	return id, err
+}
+
+// ChangeVoyage replaces all of a voyage but its ID. Its roles stay, and the
+// runs that were asked for before do what the voyage was then. It takes the
+// right to add one: with a role on the voyage alone, somebody could make it a
+// course of another project, on another fleet.
+func (s *Store) ChangeVoyage(ctx context.Context, account string, by Actor, v Voyage) error {
+	if err := v.check(); err != nil {
+		return err
+	}
+	return s.change(ctx, account, by, Administer, Account, "change voyage", fmt.Sprintf("voyage %d, %s", v.ID, v.Name), func(tx pgx.Tx) error {
+		return one(tx.Exec(ctx, `UPDATE voyages SET name = $3, project_id = $4, file = $5, entry = $6, fleet_id = $7, params = $8, hosts = $9 WHERE account = $1 AND id = $2`,
+			account, v.ID, v.Name, v.Project, v.File, v.Entry, v.Fleet, v.Params, v.Limit))
+	})
 }
 
 // RemoveVoyage removes a voyage. Its runs stay.

@@ -51,23 +51,35 @@
     }
   });
 
-  // light, dark, or that of the system; the server reads the cookie
   document.addEventListener('click', function (evt) {
     closeMenus(evt.target.closest('details.user-menu'));
-    var button = evt.target.closest('[data-theme-choice]');
-    if (!button) {
-      return;
-    }
-    var choice = button.dataset.themeChoice;
-    if (choice === 'system') {
-      document.documentElement.removeAttribute('data-theme');
-      document.cookie = 'sidera_theme=; Path=/; Max-Age=0; SameSite=Strict';
-    } else {
-      document.documentElement.setAttribute('data-theme', choice);
-      document.cookie = 'sidera_theme=' + choice + '; Path=/; Max-Age=31536000; SameSite=Strict';
-    }
-    document.querySelectorAll('[data-theme-choice]').forEach(function (b) {
-      b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
-    });
   });
+
+  // The theme is that of the system until the person switches it; switching
+  // back to that of the system follows the system again. The server reads the
+  // cookie.
+  var root = document.documentElement;
+  var system = window.matchMedia('(prefers-color-scheme: dark)');
+  var themeSwitch = document.getElementById('theme-switch');
+  function isDark() {
+    return root.dataset.theme ? root.dataset.theme === 'dark' : system.matches;
+  }
+  function showTheme() {
+    themeSwitch.setAttribute('aria-checked', String(isDark()));
+  }
+  if (themeSwitch) { // not on the page to sign in
+    showTheme();
+    system.addEventListener('change', showTheme);
+    themeSwitch.addEventListener('click', function () {
+      var dark = !isDark();
+      if (dark === system.matches) {
+        delete root.dataset.theme;
+        document.cookie = 'sidera_theme=; Path=/; Max-Age=0; SameSite=Strict';
+      } else {
+        root.dataset.theme = dark ? 'dark' : 'light';
+        document.cookie = 'sidera_theme=' + root.dataset.theme + '; Path=/; Max-Age=31536000; SameSite=Strict';
+      }
+      showTheme();
+    });
+  }
 })();

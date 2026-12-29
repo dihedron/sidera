@@ -28,11 +28,7 @@
   <details class="user-menu">
     <summary aria-label="Account menu of {{.User}}"><span class="user-summary">{{.User}}</span></summary>
     <div class="user-menu-panel">
-      {{$t := theme}}<div class="theme-row"><span id="theme-label">Theme</span><div role="group" aria-labelledby="theme-label" class="cell-actions">
-        <button type="button" class="button-secondary" data-theme-choice="system" aria-pressed="{{if $t}}false{{else}}true{{end}}">System</button>
-        <button type="button" class="button-secondary" data-theme-choice="light" aria-pressed="{{eq $t "light"}}">Light</button>
-        <button type="button" class="button-secondary" data-theme-choice="dark" aria-pressed="{{eq $t "dark"}}">Dark</button>
-      </div></div>
+      <div class="theme-row"><span id="theme-label">Dark theme</span><button type="button" id="theme-switch" class="switch" role="switch" aria-labelledby="theme-label" aria-checked="{{eq theme "dark"}}"></button></div>
       {{if .Local}}<a class="user-menu-item" href="/password">Change the password</a>{{end}}
       <form method="post" action="/logout"><button class="user-menu-item menu-link">Sign out</button></form>
     </div>

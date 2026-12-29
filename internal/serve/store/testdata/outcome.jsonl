@@ -1,0 +1,8 @@
+{"Part":1,"Seq":1,"Event":{"type":"op.end","attrs":{"host":"web1","op":"cmd.run","ok":false,"error":"a \u0000 b"}}}
+{"Part":1,"Seq":2,"Event":{"type":"run.end","attrs":{"error":"stopped"}}}
+{"Part":2,"Seq":1,"Event":{"type":"op.end","attrs":{"host":"web1","op":"cmd.run","ok":false,"replayed":true}}}
+{"Part":2,"Seq":2,"Event":{"type":"op.end","attrs":{"host":"web1","op":"file.copy","ok":true,"changed":true}}}
+{"Part":2,"Seq":3,"Event":{"type":"op.end","attrs":{"host":"db1","op":"cmd.run","ok":true,"skipped":true}}}
+{"Part":2,"Seq":4,"Event":{"type":"op.end","attrs":{"op":"http.get","ok":true}}}
+{"Part":2,"Seq":5,"Event":{"type":"task.end","attrs":{"host":"db1","ok":false}}}
+{"Part":2,"Seq":6,"Event":{"type":"run.end","attrs":{"main":{"b":1, "a":"\u0000 \\u0000"}}}}
