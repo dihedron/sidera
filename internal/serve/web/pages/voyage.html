@@ -1,23 +1,27 @@
 {{define "content"}}{{$v := .Voyage}}<h1>{{$v.Name}}</h1>
 <div class="card"><dl class="facts">
-  <dt>Course</dt><dd class="mono">{{$v.File}}:{{$v.Entry}}</dd>
-  <dt>Fleet</dt><dd><a href="/fleets/{{$v.Fleet}}">Its hosts</a></dd>
-  <dt>Only</dt><dd>{{with $v.Limit}}<span class="mono">{{.}}</span>{{else}}all hosts{{end}}</dd>
+  {{with .Project}}<dt>Project</dt><dd>{{if .URL}}<a href="/projects/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</dd>
+  {{end}}<dt>Course</dt><dd class="mono">{{$v.File}}:{{$v.Entry}}</dd>
+  {{with .Fleet}}<dt>Fleet</dt><dd><a href="/fleets/{{.ID}}">{{.Name}}</a></dd>
+  {{end}}  <dt>Only</dt><dd>{{with $v.Limit}}<span class="mono">{{.}}</span>{{else}}all hosts{{end}}</dd>
   {{range $name, $value := $v.Params}}<dt class="mono">{{$name}}</dt><dd class="mono">{{$value}}</dd>{{end}}
 </dl></div>
 {{if .Operate}}<h2>Run it</h2>
-<div hx-get="/voyages/{{$v.ID}}/form" hx-trigger="load" hx-swap="outerHTML" {{hx}} role="status" class="muted">A worker reads the course…</div>{{end}}
+<div hx-get="/voyages/{{$v.ID}}/form{{with .Again}}?again={{.}}{{end}}" hx-trigger="load" hx-swap="outerHTML" {{hx}} role="status" class="muted">A worker reads the course…</div>{{end}}
 <h2>Runs</h2>
 {{template "runs-table" .Runs}}
-{{if .Administer}}<p><button class="button-danger" hx-post="/voyages/{{$v.ID}}/remove" hx-confirm="Remove the voyage {{$v.Name}}? Its runs stay." {{hx}}>Remove the voyage</button></p>{{end}}{{end}}
+<p><a href="/runs?voyage={{$v.ID}}">Search its runs</a></p>
+{{if or .Change .Administer}}<div class="actions">{{if .Change}}<a class="button button-secondary" href="/voyages/{{$v.ID}}/edit">Change the voyage</a>{{end}}
+{{if .Administer}}<button class="button-danger" hx-post="/voyages/{{$v.ID}}/remove" hx-confirm="Remove the voyage {{$v.Name}}? Its runs stay." {{hx}}>Remove the voyage</button>{{end}}</div>{{end}}{{end}}
 
 {{define "form"}}{{with .Error}}<div class="alert" role="alert"><pre>{{visible .}}</pre></div>{{else}}{{range .Warnings}}<div class="alert alert-warning">{{visible .}}</div>{{end}}
 <form class="card" method="post" action="/voyages/{{.Voyage.ID}}/runs" hx-post="/voyages/{{.Voyage.ID}}/runs" {{hx}}>
-{{range .Fields}}{{$id := print "p-" .Name}}<div class="field">
+{{with .Again}}<p class="hint">With the values of <a href="/runs/{{.}}">run {{.}}</a>. Change them, or run it as it is.</p>{{end}}
+{{range .Fields}}{{$given := .Given}}{{$id := print "p-" .Name}}<div class="field">
   <label for="{{$id}}"><span class="mono">{{.Name}}{{if .Required}} <span class="muted">(required)</span>{{end}}</span></label>
-  {{if .Values}}<select id="{{$id}}" name="p.{{.Name}}"{{if .Required}} required{{end}} aria-describedby="{{$id}}-hint"><option value="">{{if .Required}}Choose one{{else}}Default: {{.Hint}}{{end}}</option>{{range .Values}}<option>{{.}}</option>{{end}}</select>
-  {{else if eq .Type "bool"}}<select id="{{$id}}" name="p.{{.Name}}"{{if .Required}} required{{end}} aria-describedby="{{$id}}-hint"><option value="">{{if .Required}}Choose one{{else}}Default: {{.Hint}}{{end}}</option><option>true</option><option>false</option></select>
-  {{else}}<input id="{{$id}}" name="p.{{.Name}}" class="mono" spellcheck="false" autocomplete="off"{{if .Required}} required{{end}}{{with .Hint}} placeholder="{{.}}"{{end}} aria-describedby="{{$id}}-hint">{{end}}
+  {{if .Values}}<select id="{{$id}}" name="p.{{.Name}}"{{if .Required}} required{{end}} aria-describedby="{{$id}}-hint"><option value="">{{if .Required}}Choose one{{else}}Default: {{.Hint}}{{end}}</option>{{range .Values}}<option{{if eq (print .) $given}} selected{{end}}>{{.}}</option>{{end}}</select>
+  {{else if eq .Type "bool"}}<select id="{{$id}}" name="p.{{.Name}}"{{if .Required}} required{{end}} aria-describedby="{{$id}}-hint"><option value="">{{if .Required}}Choose one{{else}}Default: {{.Hint}}{{end}}</option><option{{if eq $given "true"}} selected{{end}}>true</option><option{{if eq $given "false"}} selected{{end}}>false</option></select>
+  {{else}}<input id="{{$id}}" name="p.{{.Name}}" class="mono" value="{{.Given}}" spellcheck="false" autocomplete="off"{{if .Required}} required{{end}}{{with .Hint}} placeholder="{{.}}"{{end}} aria-describedby="{{$id}}-hint">{{end}}
   <p id="{{$id}}-hint" class="hint">{{visible .Doc}} <span class="muted">{{.Type}}{{if eq .Type "secret"}}: a reference, such as vault:kv/db#password{{end}}</span></p>
 </div>{{else}}<p class="muted">The course has nothing to choose.</p>{{end}}
 <p class="muted">This course {{visible .Effects}}.</p>

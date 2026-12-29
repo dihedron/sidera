@@ -7,7 +7,8 @@
 {{define "state"}}<section id="state" aria-live="polite" hx-get="/runs/{{.ID}}/state" hx-trigger="state from:#events" hx-swap="outerHTML" {{hx}}>
 <div class="card"><dl class="facts">
   <dt>State</dt><dd><span class="{{badge .State}}">{{.State}}</span>{{if and .Cancel (not .Ended)}} <span class="muted">stopping</span>{{end}}</dd>
-  <dt>Mode</dt><dd>{{.Mode}}</dd>
+  {{with .VoyageID}}<dt>Voyage</dt><dd><a href="/voyages/{{.}}">{{$.Voyage}}</a></dd>
+  {{end}}<dt>Mode</dt><dd>{{.Mode}}</dd>
   {{with .Message}}<dt>Why</dt><dd><pre>{{visible .}}</pre></dd>{{end}}
   {{if .Ended}}<dt>{{if eq .Mode "simulate"}}Would change{{else}}Changed{{end}}</dt><dd>{{.Changed}}</dd>{{end}}
   {{with .Commit}}<dt>Commit</dt><dd class="mono">{{.}}</dd>{{end}}
@@ -22,7 +23,16 @@
   {{if eq .State "interrupted"}}<button hx-post="/runs/{{.ID}}/resume" {{hx}}>Resume</button>
   <button class="button-danger" hx-post="/runs/{{.ID}}/resume" hx-vals='{"rerun": "yes"}' hx-confirm="Run again the operations that were cut short? Some may have been done already." {{hx}}>Resume, and run again what was cut short</button>{{end}}
   {{if and (eq .State "succeeded") (eq .Mode "simulate")}}<button hx-post="/runs/{{.ID}}/apply" hx-confirm="Apply {{.Voyage}} with these parameters? The simulation predicts {{.Changed}} changes." {{hx}}>Apply this</button>{{end}}
+  {{if .Ended}}<a class="button button-secondary" href="/voyages/{{.VoyageID}}?again={{.ID}}">Run it again…</a>{{end}}
 </div>{{end}}
+{{if .Returned}}<h2>What the course returned</h2>
+<pre>{{visible .Returned}}</pre>{{end}}
+{{if .Hosts}}<h2>Hosts</h2>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Host</th><th scope="col" class="num">Operations</th><th scope="col" class="num">{{if eq .Mode "simulate"}}Would change{{else}}Changed{{end}}</th><th scope="col" class="num">Failed</th></tr></thead>
+<tbody>{{$would := eq .Mode "simulate"}}{{range .Hosts}}
+<tr><td>{{if eq .Host "-"}}<span class="muted">the controller</span>{{else}}{{visible .Host}}{{end}}</td><td class="num" data-label="Operations">{{.Operations}}</td><td class="num" data-label="{{if $would}}Would change{{else}}Changed{{end}}">{{.Changed}}</td><td class="num" data-label="Failed">{{if .Failed}}<span class="badge badge-danger">{{.Failed}}</span>{{else}}0{{end}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
 </section>{{end}}
 
 {{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}" data-local="time">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span><span class="what">{{.What}} <span class="muted">{{visible .Text}}</span></span>{{with .Details}}<details><summary>Changes</summary><pre>{{visible .}}</pre></details>{{end}}</li>

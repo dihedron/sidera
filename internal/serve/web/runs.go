@@ -7,11 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/serve/store"
 	"github.com/dihedron/sidera/pkg/engine"
 )
@@ -28,13 +32,36 @@ func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *asker) erro
 	if err != nil {
 		return err
 	}
-	s.page(w, r, by, http.StatusOK, "voyages", "Voyages", map[string]any{"Voyages": voyages, "Runs": runs})
-	return nil
+	add, err := s.may(r, by, store.Administer, store.Account)
+	if err == nil {
+		s.page(w, r, by, http.StatusOK, "voyages", "Voyages", map[string]any{"Voyages": voyages, "Runs": runs, "Add": add})
+	}
+	return err
 }
 
-// newVoyage shows the form for a voyage, with the projects and the fleets
-// that the person can see.
+// newVoyage shows the form for a new voyage.
 func (s *server) newVoyage(w http.ResponseWriter, r *http.Request, by *asker) error {
+	return s.voyageFields(w, r, by, "New voyage", store.Voyage{File: "main.star", Entry: lang.DefaultEntry})
+}
+
+// editVoyage shows the form with what a voyage is now.
+func (s *server) editVoyage(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err != nil {
+		return err
+	}
+	v, err := s.Store.VoyageOf(r.Context(), s.Account, by.Actor, n)
+	if err != nil {
+		return err
+	}
+	return s.voyageFields(w, r, by, "Change "+v.Name, v)
+}
+
+// voyageFields is the form for a voyage, for those who may add one.
+func (s *server) voyageFields(w http.ResponseWriter, r *http.Request, by *asker, title string, v store.Voyage) error {
+	if err := s.Store.Allowed(r.Context(), s.Account, by.Actor, store.Administer, store.Account); err != nil {
+		return err
+	}
 	projects, err := s.Store.Projects(r.Context(), s.Account, by.Actor)
 	if err != nil {
 		return err
@@ -43,31 +70,44 @@ func (s *server) newVoyage(w http.ResponseWriter, r *http.Request, by *asker) er
 	if err != nil {
 		return err
 	}
-	s.page(w, r, by, http.StatusOK, "voyage-new", "New voyage", map[string]any{"Projects": projects, "Fleets": fleets})
+	var params strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(v.Params)) {
+		fmt.Fprintf(&params, "%s=%s\n", name, v.Params[name])
+	}
+	s.page(w, r, by, http.StatusOK, "voyage-edit", title, map[string]any{"Title": title, "Voyage": v, "Params": params.String(), "Projects": projects, "Fleets": fleets})
 	return nil
 }
 
-// addVoyage adds a voyage. The parameters it sets come one to a line, as
-// NAME=VALUE.
-func (s *server) addVoyage(w http.ResponseWriter, r *http.Request, by *asker) error {
+// voyageFrom reads the form for a voyage. The parameters it sets come one to
+// a line, as NAME=VALUE.
+func voyageFrom(r *http.Request) (v store.Voyage, err error) {
 	project, err := number(r, "project")
 	if err != nil {
-		return err
+		return v, err
 	}
 	fleet, err := number(r, "fleet")
 	if err != nil {
-		return err
+		return v, err
 	}
-	v := store.Voyage{Name: r.FormValue("name"), Project: project, File: r.FormValue("file"), Entry: r.FormValue("entry"), Fleet: fleet, Limit: r.FormValue("limit"), Params: map[string]string{}}
+	v = store.Voyage{Name: r.FormValue("name"), Project: project, File: r.FormValue("file"), Entry: r.FormValue("entry"), Fleet: fleet, Limit: r.FormValue("limit"), Params: map[string]string{}}
 	for line := range strings.Lines(r.FormValue("params")) {
 		if line = strings.TrimSpace(line); line == "" {
 			continue
 		}
 		name, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return errors.New("the fixed values: want NAME=VALUE on each line")
+			return v, errors.New("the fixed values: want NAME=VALUE on each line")
 		}
 		v.Params[strings.TrimSpace(name)] = strings.TrimSpace(value)
+	}
+	return v, nil
+}
+
+// addVoyage adds a voyage.
+func (s *server) addVoyage(w http.ResponseWriter, r *http.Request, by *asker) error {
+	v, err := voyageFrom(r)
+	if err != nil {
+		return err
 	}
 	id, err := s.Store.AddVoyage(r.Context(), s.Account, by.Actor, v)
 	if err != nil {
@@ -77,8 +117,26 @@ func (s *server) addVoyage(w http.ResponseWriter, r *http.Request, by *asker) er
 	return nil
 }
 
+// changeVoyage replaces what a voyage is.
+func (s *server) changeVoyage(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err != nil {
+		return err
+	}
+	v, err := voyageFrom(r)
+	if err != nil {
+		return err
+	}
+	v.ID = n
+	if err := s.Store.ChangeVoyage(r.Context(), s.Account, by.Actor, v); err != nil {
+		return err
+	}
+	s.to(w, r, "/voyages/"+strconv.FormatInt(n, 10))
+	return nil
+}
+
 // voyage shows a voyage and its runs, with the buttons for what the person
-// may do.
+// may do. With again, the form that starts it has the values of that run.
 func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err != nil {
@@ -100,7 +158,29 @@ func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error
 	if err != nil {
 		return err
 	}
-	s.page(w, r, by, http.StatusOK, "voyage", "Voyage "+v.Name, map[string]any{"Voyage": v, "Operate": operate, "Administer": administer, "Runs": runs})
+	data := map[string]any{"Voyage": v, "Operate": operate, "Administer": administer, "Runs": runs}
+	if data["Change"], err = s.may(r, by, store.Administer, store.Account); err != nil {
+		return err
+	}
+	// a role on the voyage alone does not show its project and its fleet
+	projects, err := s.Store.Projects(r.Context(), s.Account, by.Actor)
+	if err != nil {
+		return err
+	}
+	if i := slices.IndexFunc(projects, func(p store.Project) bool { return p.ID == v.Project }); i >= 0 {
+		data["Project"] = projects[i]
+	}
+	fleets, err := s.Store.Fleets(r.Context(), s.Account, by.Actor)
+	if err != nil {
+		return err
+	}
+	if i := slices.IndexFunc(fleets, func(f store.Fleet) bool { return f.ID == v.Fleet }); i >= 0 {
+		data["Fleet"] = fleets[i]
+	}
+	if again, err := strconv.ParseInt(r.FormValue("again"), 10, 64); err == nil {
+		data["Again"] = again
+	}
+	s.page(w, r, by, http.StatusOK, "voyage", "Voyage "+v.Name, data)
 	return nil
 }
 
@@ -119,11 +199,14 @@ func (s *server) removeVoyage(w http.ResponseWriter, r *http.Request, by *asker)
 // field is a parameter in the form that starts a voyage.
 type field struct {
 	engine.Param
-	Hint string // the default, as text
+	Hint  string // the default, as text
+	Given string // the value of the run to repeat
 }
 
 // voyageForm is the form that starts a voyage: a part of its page, as a worker
-// has to read the course first.
+// has to read the course first. With again, it has the values of that run of
+// the voyage; those that the course or the voyage no longer lets one choose are
+// left out.
 func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) error {
 	n, err := id(r)
 	if err != nil {
@@ -136,6 +219,17 @@ func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) e
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
 	data := map[string]any{"Voyage": v}
+	var given map[string]string
+	if again, err := strconv.ParseInt(r.FormValue("again"), 10, 64); err == nil {
+		run, err := s.Store.Run(ctx, s.Account, by.Actor, again)
+		if err != nil {
+			return err
+		}
+		if run.VoyageID == nil || *run.VoyageID != n {
+			return store.ErrNotFound
+		}
+		data["Again"], given = again, run.Params
+	}
 	c, err := s.Store.Course(ctx, s.Account, by.Actor, n)
 	var ce *store.CourseError
 	switch {
@@ -151,7 +245,7 @@ func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) e
 			if _, fixed := v.Params[p.Name]; fixed {
 				continue
 			}
-			f := field{Param: p}
+			f := field{Param: p, Given: given[p.Name]}
 			switch d := p.Default.(type) {
 			case nil:
 			case string:
@@ -201,17 +295,29 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, by *asker, voyage
 	return nil
 }
 
-// runs shows a page of runs, the newest first; before is the last one of the
-// page above.
+// runs shows a page of runs, the newest first: all, or those of a voyage, in a
+// state, or with a text. before is the last one of the page above.
 func (s *server) runs(w http.ResponseWriter, r *http.Request, by *asker) error {
 	before, _ := strconv.ParseInt(r.FormValue("before"), 10, 64)
-	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, store.RunFilter{Before: before, Limit: perPage})
+	f := store.RunFilter{Before: before, Limit: perPage, State: r.FormValue("state"), Text: strings.TrimSpace(r.FormValue("text"))}
+	f.Voyage, _ = strconv.ParseInt(r.FormValue("voyage"), 10, 64)
+	voyages, err := s.Store.Voyages(r.Context(), s.Account, by.Actor)
 	if err != nil {
 		return err
 	}
-	data := map[string]any{"Runs": runs}
+	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, f)
+	if err != nil {
+		return err
+	}
+	data := map[string]any{"Runs": runs, "Filter": f, "States": store.States, "Voyages": voyages}
 	if len(runs) == perPage {
-		data["Next"] = runs[len(runs)-1].ID
+		q := url.Values{"before": {strconv.FormatInt(runs[len(runs)-1].ID, 10)}}
+		for _, name := range []string{"voyage", "state", "text"} {
+			if v := r.FormValue(name); v != "" {
+				q.Set(name, v)
+			}
+		}
+		data["Next"] = "/runs?" + q.Encode()
 	}
 	s.page(w, r, by, http.StatusOK, "runs", "Runs", data)
 	return nil
@@ -222,6 +328,9 @@ type runView struct {
 	*store.Run
 	Operate bool
 	Ended   bool
+	// Hosts and Returned are there once the run has ended.
+	Hosts    []store.HostSummary
+	Returned string // what the course returned: a text as it is, the rest as JSON
 }
 
 // runOf is the run of the request, and whether the person may operate it. A
@@ -246,7 +355,29 @@ func (s *server) runOf(r *http.Request, by *asker) (*runView, error) {
 			return nil, err
 		}
 	}
+	if !v.Ended {
+		return v, nil
+	}
+	hosts, returned, err := s.Store.Outcome(r.Context(), s.Account, by.Actor, n)
+	if err != nil {
+		return nil, err
+	}
+	v.Hosts, v.Returned = hosts, readable(returned)
 	return v, nil
+}
+
+// readable is a value of a course for people: a text as it is, and anything
+// else as JSON with a line for each field. It is "" for none.
+func readable(value json.RawMessage) string {
+	var text string
+	if len(value) == 0 || json.Unmarshal(value, &text) == nil {
+		return text
+	}
+	var b bytes.Buffer
+	if json.Indent(&b, value, "", "  ") != nil {
+		return string(value)
+	}
+	return b.String()
 }
 
 // run shows a run.

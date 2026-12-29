@@ -133,16 +133,15 @@ func (w *Worker) take(ctx context.Context, account string) (*Job, error) {
 	return &Job{Run: r}, nil
 }
 
-// prepare completes a job with its voyage, project and fleet. The rights of
+// prepare completes a job with its voyage, as it was when the run was asked
+// for, and with its project and fleet. The rights of
 // the person who asked are checked again, since they may have lost them while
 // the run waited.
 func (s *Store) prepare(ctx context.Context, account string, j *Job) (err error) {
 	if j.VoyageID == nil {
 		return fmt.Errorf("the voyage: %w", ErrNotFound)
 	}
-	if j.Course, err = s.ofVoyage(ctx, account, *j.VoyageID); err != nil {
-		return err
-	}
+	j.Course = j.AsAsked
 	if err := s.Allowed(ctx, account, Actor{ID: j.AskedBy, Name: j.AskedName}, Operate, j.Course.object()); err != nil {
 		return err
 	}

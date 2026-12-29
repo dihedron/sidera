@@ -140,6 +140,12 @@ func TestBrowser(t *testing.T) {
 	}
 	step("resume", chromedp.Click(chromedp.CSS(`button[hx-post$="/resume"]`)), has("served /large"), has("succeeded"))
 	shot("resumed")
+	step("run it again", chromedp.Click(chromedp.CSS(`a[href*="?again="]`)), chromedp.WaitVisible(chromedp.CSS(`button[value=simulate]`)), has("With the values of"))
+	shot("again")
+	step("change it", chromedp.Click(chromedp.CSS(`a[href$="/edit"]`)), chromedp.WaitVisible(chromedp.CSS(`textarea[name=params]`)), chromedp.SendKeys(chromedp.CSS(`input[name=limit]`), "host:web1"+kb.Enter), has("host:web1"))
+	step("search", chromedp.Navigate(w.url+"/runs"), chromedp.SendKeys(chromedp.CSS(`input[name=text]`), "nobody"+kb.Enter), has("No runs."), chromedp.SetValue(chromedp.CSS(`input[name=text]`), "large"), chromedp.Click(chromedp.CSS(`.filters button`)), chromedp.WaitVisible(chromedp.CSS(`td a[href^="/runs/"]`)))
+	shot("search")
+	step("back to the run", chromedp.Click(chromedp.CSS(`td a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("What the course returned"), has("end served /large"))
 	// those of the page, and those of the events that came later
 	times, err := chromedp.Run(ctx, chromedp.Evaluate[[][3]string](`[...document.querySelectorAll("main time")].map(t => [t.dateTime, t.textContent, t.title])`))
 	if err != nil || len(times) < 5 {
