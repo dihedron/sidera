@@ -1,6 +1,6 @@
 # An API for programs in `sidera serve`
 
-Status: **approved** on 2026-12-29, with the four points of section 10. Backlog B-62. Step 5 of [sidera-serve.md](sidera-serve.md), whose sections 4.4 and 4.5 it completes.
+Status: **done**, in 0.22.0 (approved on 2026-12-29, with the four points of section 10). Backlog B-62. Step 5 of [sidera-serve.md](sidera-serve.md), whose sections 4.4 and 4.5 it completes.
 
 ## 1. Purpose
 
