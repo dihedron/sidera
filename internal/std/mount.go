@@ -433,7 +433,7 @@ func systemSwap(ctx sdk.Ctx, h sdk.Host, in mountIn) (p sdk.Plan[pathOut], _ fun
 	}
 	p.Out.Path = "none"
 	run := func(action string, args ...string) (*sdk.Output, error) {
-		return do(ctx, h, sdk.Script{Name: "swap", Args: append([]string{action, in.Src}, args...)})
+		return do(ctx, h, sdk.Script{Name: "swap", Text: text("disk", "swap"), Args: append([]string{action, in.Src}, args...)})
 	}
 	o, err := run("look")
 	if err != nil {

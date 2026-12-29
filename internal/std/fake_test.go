@@ -166,7 +166,7 @@ func TestShellcheck(t *testing.T) {
 	}
 	preludes := map[string][]string{
 		"group": {"change"}, "user": {"change", "keep_out"}, "file_set": {"keep_out"}, "package": {"change"}, "hostname": {"change"},
-		"disk_filesystem": {"disk"}, "disk_lvm": {"disk"}, "disk_partitions": {"disk"}, "disk_list": {"disk"},
+		"disk_filesystem": {"disk"}, "disk_lvm": {"disk"}, "disk_partitions": {"disk"}, "disk_list": {"disk"}, "swap": {"disk"},
 		"service": {"change", "backend"}, "service_do": {"change", "backend"},
 	}
 	for _, f := range files {

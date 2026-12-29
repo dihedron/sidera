@@ -3,19 +3,23 @@
 action=$1 src=$2
 [ "$(sr_os)" = Linux ] || sr_fail "swap is for Linux" unsupported
 
+# name PATH prints the one name of a device or a file
+name() {
+	if [ -b "$1" ]; then disk_name "$1"; else readlink -f -- "$1"; fi
+}
 # found prints the device
 found() {
 	case $src in
-	UUID=* | LABEL=* | PARTUUID=* | PARTLABEL=*) readlink -f -- "$(findfs "$src" 2>/dev/null)" ;;
-	*) readlink -f -- "$src" ;;
+	UUID=* | LABEL=* | PARTUUID=* | PARTLABEL=*) name "$(findfs "$src" 2>/dev/null)" ;;
+	*) name "$src" ;;
 	esac
 }
 # used: the kernel swaps to it
 used() {
 	dev=$(found) || dev=
 	[ -n "$dev" ] || return 1
-	while read -r name _; do
-		[ "$(readlink -f -- "$name")" != "$dev" ] || return 0
+	while read -r used _; do
+		[ "$(name "$used")" != "$dev" ] || return 0
 	done </proc/swaps
 	return 1
 }

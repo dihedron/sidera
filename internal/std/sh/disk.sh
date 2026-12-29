@@ -11,14 +11,21 @@ disk_ready() {
 	fi
 }
 
+# disk_name PATH prints the kernel's name of a device, such as /dev/dm-0, by its number:
+# without udev, /dev/mapper/x is no link to it but a device file too.
+disk_name() {
+	number=$(stat -L -c '%t %T' -- "$1" 2>/dev/null) || return 1
+	name=$(sed -n 's/^DEVNAME=//p' "/sys/dev/block/$((0x${number% *})):$((0x${number#* }))/uevent" 2>/dev/null)
+	[ -n "$name" ] && [ -b "/dev/$name" ] && echo "/dev/$name"
+}
+
 # disk_find PATH sets dev, the kernel's name of the device, and sys, what /sys has of
 # it. The name is looked up once: nobody can lead what follows to another device.
 disk_find() {
 	[ -e "$1" ] || return 1
-	dev=$(readlink -f -- "$1")
-	[ -b "$dev" ] || sr_fail "$1 is not a block device" invalid_argument
+	[ -b "$1" ] || sr_fail "$1 is not a block device" invalid_argument
+	dev=$(disk_name "$1") || sr_fail "the kernel does not know the device $1" precondition
 	sys=/sys/class/block/$(printf '%s\n' "${dev#/dev/}" | tr / '!')
-	[ -d "$sys" ] || sr_fail "the kernel does not know the device $dev" precondition
 }
 
 # disk_mounts prints where the device is mounted.
@@ -47,7 +54,7 @@ disk_reason() {
 	at=$(disk_mounts | sed 1q)
 	[ -z "$at" ] || { echo "it is mounted at $at" && return; }
 	while read -r swap _; do
-		[ "$(readlink -f -- "$swap")" != "$dev" ] || { echo "it is in use as swap" && return; }
+		[ "$(disk_name "$swap")" != "$dev" ] || { echo "it is in use as swap" && return; }
 	done </proc/swaps
 	code=0
 	found=$(blkid -p -o export "$dev" 2>/dev/null) || code=$?

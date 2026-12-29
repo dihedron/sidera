@@ -236,7 +236,7 @@ p = disk.partitions(h, device = "/dev/disk/by-id/virtio-data", parts = [
 disk.volume_group(h, name = "data", devices = [p.out.devices["data"]], _become = True)
 ----
 
-The tools must be on the host: `util-linux`, `lvm2` for volumes, `fdisk` or `sfdisk` for partitions, `e2fsprogs` for ext4 and `xfsprogs` for xfs. On Alpine, BusyBox does not do: install `blkid`, `wipefs`, `lsblk`, `sfdisk`, `flock` and `e2fsprogs-extra`.
+The tools must be on the host: `util-linux`, `lvm2` for volumes, `fdisk` or `sfdisk` for partitions, `e2fsprogs` for ext4 and `xfsprogs` for xfs. On Alpine, BusyBox does not do: install `blkid`, `wipefs`, `lsblk`, `sfdisk`, `flock` and `e2fsprogs-extra`, and enable the service `lvm`, or no volume is there after a restart.
 
 === The modes and the owner of a tree
 

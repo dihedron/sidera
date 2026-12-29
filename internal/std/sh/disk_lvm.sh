@@ -20,6 +20,8 @@ ask() {
 # finish NAME: a new volume may lie where an old one was, so its ends are cleared. It
 # has another name until then: what is cleared was never seen, or used, as NAME.
 finish() {
+	# where nothing does so at the start of the host
+	lvm lvchange -q -ay "$group/$1.sidera-new" </dev/null >&2 3>&- || sr_fail "cannot activate the new volume $1"
 	disk_find "/dev/$group/$1.sidera-new" || sr_fail "the new volume $1 has no device"
 	size=$(($(cat "$sys/size") / 2048))
 	if ! dd if=/dev/zero of="$dev" bs=1048576 count=4 conv=notrunc,fsync 2>/dev/null ||
@@ -38,7 +40,7 @@ group)
 	table=$(sr_mktemp)
 	ask pvs pv_name,pv_size,dev_size,vg_name
 	printf '%s\n' "$told" | while read -r name rest; do
-		[ -z "$name" ] || printf '%s %s\n' "$(readlink -f -- "$name")" "$rest"
+		[ -z "$name" ] || printf '%s %s\n' "$(disk_name "$name")" "$rest"
 	done >"$table"
 	sr_emit out pvs "$(cat "$table")"
 	rm -f -- "$table"
