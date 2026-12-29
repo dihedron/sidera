@@ -110,6 +110,14 @@ def came(entries, runs, start, end, limit=600):
     return out
 
 
+def taking(message, began, others, slack=10):
+    """Whether a run that began at a time failed as another one was taking the
+    lease of a host in that moment. others: (began, last sign of life) of the
+    runs with one of its hosts; None for one that has not begun."""
+    return "another controller is taking the lease" in message and any(
+        b is not None and b - slack <= began <= at + slack for b, at in others)
+
+
 def streamed(seen, there):
     """The IDs of the events that a stream gave, and of all that there are."""
     if seen == there:
