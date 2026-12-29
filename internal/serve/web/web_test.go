@@ -362,6 +362,7 @@ func TestRoles(t *testing.T) {
 			{"/voyages/" + voyage + "/runs", "mode", "simulate"},
 			{"/fleets/" + fleet + "/put", "kind", "host", "name", "web2"},
 			{"/projects", "name", "more", "directory", "/srv/more"},
+			{"/programs", "name", "ci"},
 			{"/grants/add", "who", "group " + group, "role", "administrator", "on", "account 0"},
 		} {
 			status, _ := bob.post(p[0], p[1:]...)
@@ -373,12 +374,12 @@ func TestRoles(t *testing.T) {
 		role, on string
 		want     []int
 	}{
-		{"", "", []int{403, 403, 404, 403, 403, 403, 403, 403, 403}},
-		{"viewer", "voyage " + voyage, []int{200, 200, 404, 403, 403, 403, 403, 403, 403}},
-		{"operator", "voyage " + voyage, []int{200, 200, 404, 403, 403, 200, 403, 403, 403}},
-		{"operator", "project " + project, []int{403, 403, 404, 403, 403, 403, 403, 403, 403}},
-		{"fleet manager", "fleet " + fleet, []int{403, 403, 200, 403, 403, 403, 200, 403, 403}},
-		{"approver", "account 0", []int{200, 200, 200, 403, 403, 403, 403, 403, 403}},
+		{"", "", []int{403, 403, 404, 403, 403, 403, 403, 403, 403, 403}},
+		{"viewer", "voyage " + voyage, []int{200, 200, 404, 403, 403, 403, 403, 403, 403, 403}},
+		{"operator", "voyage " + voyage, []int{200, 200, 404, 403, 403, 200, 403, 403, 403, 403}},
+		{"operator", "project " + project, []int{403, 403, 404, 403, 403, 403, 403, 403, 403, 403}},
+		{"fleet manager", "fleet " + fleet, []int{403, 403, 200, 403, 403, 403, 200, 403, 403, 403}},
+		{"approver", "account 0", []int{200, 200, 200, 403, 403, 403, 403, 403, 403, 403}},
 	} {
 		if c.role != "" {
 			admin.want("grant", 200, "Take back")(admin.post("/grants/add", "who", "group "+group, "role", c.role, "on", c.on))
@@ -430,6 +431,40 @@ func TestThings(t *testing.T) {
 	v.want("take the group", 200, "None yet")(v.post(fleet+"/take", "kind", "group", "name", "eu"))
 	v.want("the oldest entries", 200, "add project")(v.get("/audit?before=" + v.find("/audit", `before=(\d+)`)))
 	v.want("not a number", 404, "no such thing")(v.get("/fleets/web"))
+}
+
+// A program gets a token on its page, which is shown once, and calls the API
+// with it. The API knows no cookie, and the pages know no token.
+func TestPrograms(t *testing.T) {
+	w := newSite(t)
+	v := w.signIn("admin", w.first)
+	v.want("program", 200, "None yet")(v.post("/programs", "name", "ci-shop"))
+	page := v.find("/people", `href="(/programs/\d+)"`)
+	v.want("days", 422, "how many days")(v.post(page+"/tokens", "name", "build", "days", "many"))
+	v.want("networks", 422, "want one such as")(v.post(page+"/tokens", "name", "build", "days", "90", "networks", "home"))
+	_, body := v.post(page+"/tokens", "name", "build", "days", "90", "networks", "127.0.0.0/8 ::1")
+	made := regexp.MustCompile(`sidera_[A-Z2-7]{52}`).FindString(body)
+	if made == "" || !strings.Contains(body, "not shown again") {
+		t.Fatalf("no token:\n%s", body)
+	}
+	if _, body := v.get(page); strings.Contains(body, made) || !strings.Contains(body, "127.0.0.0/8") {
+		t.Errorf("the page afterwards:\n%s", body)
+	}
+	call := func(v *visitor, path string) (int, string) {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, v.url+path, nil)
+		w.do(err)
+		r.Header.Set("Authorization", "Bearer "+made)
+		return v.read(v.c.Do(r))
+	}
+	v.want("the token", 200, `"name":"ci-shop"`)(call(w.visitor(), "/api/v1/me"))
+	v.want("a session at the API", 401, "no_token")(v.get("/api/v1/me"))
+	v.want("a token at the pages", 200, "Sign in to sidera")(call(w.visitor(), "/runs"))
+	v.want("take away", 200, "None yet")(v.post(v.find(page, `action="(/programs/\d+/tokens/\d+/remove)"`)))
+	v.want("taken away", 401, "invalid_token")(call(w.visitor(), "/api/v1/me"))
+	v.want("no token", 404, "no such thing")(v.post(page + "/tokens/x/remove"))
+	v.want("no program", 404, "no such thing")(v.get("/programs/0"))
+	v.want("disable", 200, "Enable")(v.post(strings.Replace(page, "programs", "users", 1) + "/disable"))
+	v.want("disabled", 200, "None of its tokens counts")(v.get(page))
 }
 
 const address = "https://git.example/ops.git"

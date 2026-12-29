@@ -158,6 +158,29 @@ func TestWriterClosed(t *testing.T) {
 	}
 }
 
+// tokens of the server's API are masked by their form alone, also when a
+// stream breaks them, and what only begins like one is not lost
+func TestToken(t *testing.T) {
+	token := TokenPrefix + strings.Repeat("AZ27", 13)
+	r := New()
+	text := "a " + token + ", sidera_session " + token[:40] + " s" + token + "B sidera_"
+	want := "a " + Mask + ", sidera_session " + token[:40] + " s" + Mask + "B sidera_"
+	for split := range text {
+		if split == 1 {
+			r.Add(token[:20]) // a part of it that is a secret leaves no rest behind
+			want = strings.Replace(want, token[:40], Mask+token[20:40], 1)
+		}
+		var out bytes.Buffer
+		w := r.Writer(&out)
+		_, _ = w.Write([]byte(text[:split]))
+		_, _ = w.Write([]byte(text[split:]))
+		_ = w.Close()
+		if out.String() != want || r.String(text) != want {
+			t.Fatalf("split at %d: %q, %q, want %q", split, out.String(), r.String(text), want)
+		}
+	}
+}
+
 type failing struct{}
 
 func (failing) Write([]byte) (int, error) { return 0, errFailing }

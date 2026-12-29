@@ -95,6 +95,31 @@ Nothing is allowed unless granted. A role is granted to a user or a group, on a 
 
 To run a voyage takes the role of operator on the voyage, or on both its project and its fleet. The right is checked when the run is asked for, and again when it starts.
 
+=== Programs
+
+A program, such as a build server or a portal, calls the API of the server at `/api/v1` with a token. It is a user of its own kind: it has no password and cannot sign in to the pages, and it goes on when the person who set it up leaves.
+
+An administrator adds a program on the page *People and roles*, grants it roles as to a person, and makes a token on its page. The page shows the token once: the database keeps its SHA-256 only.
+
+* A token has a name, which the audit log shows after that of the program, as in `ci-shop/build-server`.
+* It ends, after 90 days unless chosen otherwise and after a year at most. The page marks it in the last 14 days.
+* A program has up to five tokens, so that a new one can take the place of an old one without an interruption.
+* It can count from some networks only, such as `192.0.2.0/24`.
+* Taking a token away, or disabling its program, counts from the next request.
+
+Whatever its roles and those of its groups, a program never administers anything and never approves a commit: that takes a person.
+
+The program sends the token in a header, and nowhere else. This is how to try one:
+
+[source,sh]
+----
+curl -H "Authorization: Bearer $SIDERA_TOKEN" https://sidera.example.org/api/v1/me
+----
+
+The answer has the name of the program, the end of the token and the roles. An error is `application/problem+json`, with a `code` that a program can tell apart, such as `invalid_token`. The answer does not say what is wrong with a token; the audit log does, at most once a minute for each address.
+
+A token begins with `sidera_`, so that scanners of secrets can find one that leaked. sidera masks whatever has the form of one in the output of its runs.
+
 === Signing in with an account of the organisation
 
 People can sign in with the account that their organisation gives them: at a provider of OpenID Connect, such as Keycloak, or with a password that an LDAP directory checks, such as OpenLDAP or Active Directory. Prefer the first where there is one: sidera then never sees a password. The section `sign_in` in the configuration of the web role says so:
@@ -139,7 +164,7 @@ The server asks the provider again every five minutes in which a session is used
 | With `local: emergency`, the one local user who may, for when the provider is down. The audit log says `emergency sign in`, and the page of the people shows when it was last used. Give it the role of administrator on everything, and keep its password where few people can get it.
 
 | `name`
-| The provider in the identity of its users. Never change it: they would all be new users, without roles.
+| The provider in the identity of its users; not `local` nor `program`. Never change it: they would all be new users, without roles.
 
 | `title`
 | What the page to sign in calls it; `name` if not set.

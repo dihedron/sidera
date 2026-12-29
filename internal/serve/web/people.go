@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -57,8 +58,15 @@ func (s *server) people(w http.ResponseWriter, r *http.Request, by *asker) error
 	if err != nil {
 		return err
 	}
+	isProgram := func(u store.User) bool { return u.Provider == store.Program }
+	people, programs := slices.DeleteFunc(slices.Clone(users), isProgram), []store.User{}
+	for _, u := range users {
+		if isProgram(u) {
+			programs = append(programs, u)
+		}
+	}
 	s.page(w, r, by, http.StatusOK, "people", "People and roles", map[string]any{
-		"Users": users, "Groups": groups, "Holdings": holdings, "Objects": objects, "Roles": store.Roles(store.OfAccount), "Me": by.ID,
+		"Users": people, "Programs": programs, "Everybody": users, "Groups": groups, "Holdings": holdings, "Objects": objects, "Roles": store.Roles(store.OfAccount), "Me": by.ID,
 		"Emergency": s.Emergency, "Ways": s.groupsOf(),
 	})
 	return nil

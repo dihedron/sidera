@@ -1,4 +1,4 @@
-{{define "content"}}{{$me := .Me}}{{$emergency := .Emergency}}{{$users := .Users}}<h1>People and roles</h1>
+{{define "content"}}{{$me := .Me}}{{$emergency := .Emergency}}{{$users := .Everybody}}<h1>People and roles</h1>
 <h2>Users</h2>
 <div class="card table-wrap"><table>
 <thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col">Last sign-in</th><th scope="col">New password</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
@@ -12,6 +12,20 @@
   <label>Name <input name="name" required autocapitalize="none" spellcheck="false"></label>
   <label>First password <input name="password" type="password" required minlength="12" autocomplete="new-password" aria-describedby="first-hint"></label>
   <p id="first-hint" class="hint">At least 12 characters. The user must change it at the first sign-in, and may do nothing until granted a role.</p>
+  <button>Add</button>
+</form>
+<h2>Programs</h2>
+<p class="hint">A program, such as a build server, starts voyages over the API with a token. It cannot sign in here.</p>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+<tbody>{{range .Programs}}
+<tr><td><a href="/programs/{{.ID}}">{{.Name}}</a></td><td data-label="State">{{if .Disabled}}<span class="badge">disabled</span>{{else}}<span class="badge badge-success">active</span>{{end}}</td>
+<td>{{if .Disabled}}<button class="button-secondary" hx-post="/users/{{.ID}}/enable" {{hx}}>Enable</button>{{else}}<button class="button-danger" hx-post="/users/{{.ID}}/disable" hx-confirm="Disable {{.Name}}? Its tokens stop working at once." {{hx}}>Disable</button>{{end}}</td></tr>{{else}}
+<tr><td colspan="3" class="muted">None yet.</td></tr>{{end}}
+</tbody></table></div>
+<form class="card" method="post" action="/programs" hx-post="/programs" {{hx}}>
+  <h2>New program</h2>
+  <label>Name <input name="name" required autocapitalize="none" spellcheck="false"></label>
   <button>Add</button>
 </form>
 <h2>Groups</h2>
@@ -38,7 +52,7 @@
 </tbody></table></div>
 <form class="card" method="post" action="/grants/add" hx-post="/grants/add" {{hx}}>
   <h2>Grant a role</h2>
-  <label>To <select name="who">{{range .Users}}<option value="user {{.ID}}">{{.}}</option>{{end}}{{range .Groups}}<option value="group {{.ID}}">group {{.}}</option>{{end}}</select></label>
+  <label>To <select name="who">{{range .Everybody}}<option value="user {{.ID}}">{{.}}</option>{{end}}{{range .Groups}}<option value="group {{.ID}}">group {{.}}</option>{{end}}</select></label>
   <label>Role <select name="role">{{range .Roles}}<option>{{.}}</option>{{end}}</select></label>
   <label>On <select name="on">{{range .Objects}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
   <button>Grant</button>

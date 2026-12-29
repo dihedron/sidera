@@ -166,6 +166,9 @@ type Actor struct {
 	Name   string
 	Source string // the address it comes from
 	server bool
+	// program is for one that is no person: whatever its roles and those of its
+	// groups, it never administers nor approves.
+	program bool
 }
 
 // Server is the server itself, which needs no grant.
