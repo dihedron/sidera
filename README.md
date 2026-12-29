@@ -88,18 +88,18 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.21.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.22.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
-- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak, and no API for programs yet (step 5 of its [spec](.specs/sidera-serve.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours with a replicated PostgreSQL, a load balancer and three workers, under 108 faults: every run ended, or waited for a person, and no recorded step was done twice ([what was seen](.specs/sidera-serve-soak.md)); it has not been tried for longer, or with many people at once. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
+- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours with a replicated PostgreSQL, a load balancer and three workers, under 108 faults: every run ended, or waited for a person, and no recorded step was done twice ([what was seen](.specs/sidera-serve-soak.md)); it has not been tried for longer, or with many people at once. That was before the API: programs were tried under the same faults for half an hour, twice. What is missing in the pages for everyday use, such as editing a voyage or filtering runs, is B-63 of the [backlog](.specs/sidera-backlog.md). The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
 - `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
 - `re` has no backreferences or lookaround (RE2), and `re.sub` takes no function. A style applies to a whole message.
 - SSH has a post-quantum key exchange with hosts that offer `mlkem768x25519-sha256` (OpenSSH 9.9 and newer; Enterprise Linux 9 turns it off). OpenSSH 8.5 to 9.8 has only `sntrup761x25519-sha512`, which Go's SSH library lacks, so those hosts get a classical one.
-- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.3.0).
+- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.3.1).
 - There is no operation for debconf answers (a `debian` plugin is the plan): `cmd.ensure` with `secret_env` sets them meanwhile.
 - On Alpine, changing an existing user needs the `shadow` package (B-15).
 - Targets are tested on Debian, Ubuntu (24.04 and 26.04), AlmaLinux and Rocky Linux (9 and 10), Alpine, openSUSE and Arch Linux, and on FreeBSD, OpenBSD and NetBSD (amd64). NetBSD cannot take a user out of a group. On those three, `state = "latest"` has not been tested on an outdated package.
@@ -148,6 +148,24 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.22.0
+
+- **An API for programs in `sidera serve`** ([spec](.specs/sidera-serve-api.md)): a pipeline or a portal starts voyages and follows their runs over REST, under `/api/v1`. An administrator adds a program on the page *People and roles*, grants it roles, and makes a token, which ends after 90 days unless chosen otherwise. A request with an `Idempotency-Key` can be sent again and never starts a second run.
+- The manual has pipelines for GitHub Actions and GitLab CI that start a voyage and wait for its run.
+- *API* in the menu is a page to read the API and to try it, made by [openapi-ui](https://github.com/dihedron/openapi-ui). The description is at `/api/v1/openapi.yaml`.
+- Times in the pages are in the time zone of the reader, and the form of the emergency user is folded away on the page to sign in.
+- **Fixed**: a run that started while the database moved to another machine ended as refused. It now waits in the queue, and after five starts for a person.
+- **Fixed**: a run whose worker was stopped while it got ready ended as aborted. The next worker now starts it.
+- **Fixed**: the page of a run could go on showing *queued* when the run had begun as it opened.
+- **Fixed**: after an upgrade, a browser could go on using the scripts of the older version.
+
+Before upgrading:
+
+- Start the workers first: they change the tables of the server, and 0.21.0 does not start on them afterwards. Stop the web processes until then.
+- A run is resumed only by the version that started it: let runs of 0.21 end first.
+- `program` is a reserved name now: a provider of `sign_in` cannot have it.
+- For programs that use `pkg/engine`: a run that could not start because its database did not answer has the kind `away`, and no longer `usage`.
 
 ### 0.21.0
 

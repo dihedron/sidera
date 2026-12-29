@@ -7,7 +7,7 @@ require (
 	github.com/chromedp/chromedp v0.25.0
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dbos-inc/dbos-transact-golang v1.11.0
-	github.com/dihedron/openapi-ui v0.2.0
+	github.com/dihedron/openapi-ui v0.3.0
 	github.com/go-asn1-ber/asn1-ber v1.5.8
 	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/go-ldap/ldap/v3 v3.4.15
