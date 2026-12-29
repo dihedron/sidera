@@ -48,7 +48,7 @@ func TestBrowser(t *testing.T) {
 	path := chrome(t)
 	w := newSite(t)
 	w.signIn("admin", w.first).furnish()
-	alloc, stop := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(path), chromedp.NoSandbox)...)
+	alloc, stop := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(path), chromedp.NoSandbox, chromedp.Env("TZ=Asia/Kolkata"))...)
 	defer stop()
 	ctx, stop := chromedp.NewContext(alloc)
 	defer stop()
@@ -139,6 +139,17 @@ func TestBrowser(t *testing.T) {
 	}
 	step("resume", chromedp.Click(chromedp.CSS(`button[hx-post$="/resume"]`)), has("served /large"), has("succeeded"))
 	shot("resumed")
+	// those of the page, and those of the events that came later
+	times, err := chromedp.Run(ctx, chromedp.Evaluate[[][3]string](`[...document.querySelectorAll("main time")].map(t => [t.dateTime, t.textContent, t.title])`))
+	if err != nil || len(times) < 5 {
+		t.Errorf("times: %q, %v", times, err)
+	}
+	for _, x := range times {
+		at, err := time.Parse(time.RFC3339, x[0])
+		if local := at.Add(330 * time.Minute).Format("2006-01-02 15:04:05"); err != nil || x[1] != local && x[1] != local[11:] || x[2] != at.Format("2006-01-02 15:04:05 UTC") {
+			t.Errorf("a time in India: %q, want %s", x, local)
+		}
+	}
 	step("an error in the page", chromedp.Navigate(w.url+"/projects"), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "x"), chromedp.SendKeys(chromedp.CSS(`input[name=directory]`), "relative"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`#errors .alert`)))
 	shot("projects")
 	first := w.commit("first")

@@ -69,6 +69,8 @@ A resumed run keeps the hosts that it began with, and refuses to go on if its co
 
 `--runs`, or `runs` in the configuration, says how many go on at once in one worker. SSH uses the keys, the agent and the known hosts of the user who started the server, and the settings of the project's `sidera.yaml`.
 
+The pages show times in the time zone of the browser, with UTC in the tooltip. Without JavaScript they are in UTC, as in the logs.
+
 === Who may do what
 
 Nothing is allowed unless granted. A role is granted to a user or a group, on a project, a fleet, a voyage or everything:

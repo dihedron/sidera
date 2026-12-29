@@ -18,6 +18,26 @@
     showError('The request could not be sent. Check the connection and try again.');
   });
 
+  // times come in UTC, and are shown in the time zone of the reader, also in
+  // what htmx puts in the page later; UTC stays in the tooltip
+  function two(n) {
+    return String(n).padStart(2, '0');
+  }
+  function localTimes() {
+    document.querySelectorAll('time[data-local]').forEach(function (el) {
+      var at = new Date(el.dateTime);
+      var text = [at.getHours(), at.getMinutes(), at.getSeconds()].map(two).join(':');
+      if (el.dataset.local === 'date') {
+        text = [at.getFullYear(), two(at.getMonth() + 1), two(at.getDate())].join('-') + ' ' + text;
+      }
+      el.removeAttribute('data-local');
+      el.title = el.dateTime.replace('T', ' ').replace('Z', ' UTC');
+      el.textContent = text;
+    });
+  }
+  localTimes();
+  new MutationObserver(localTimes).observe(document.body, { childList: true, subtree: true });
+
   function closeMenus(except) {
     document.querySelectorAll('details.user-menu[open]').forEach(function (menu) {
       if (menu !== except) {
