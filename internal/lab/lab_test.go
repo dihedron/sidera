@@ -105,6 +105,45 @@ func kind(err error) string {
 	return ""
 }
 
+// waits is a reader that has nothing more to give until its context ends.
+type waits struct{ ctx context.Context }
+
+func (w waits) Read([]byte) (int, error) {
+	<-w.ctx.Done()
+	return 0, w.ctx.Err()
+}
+
+// cutShort: a file whose transfer is cut keeps its old content, and what had
+// arrived does not stay next to it.
+func cutShort(t *testing.T, p *remote.Pool, h *fleet.Host) {
+	t.Helper()
+	ctx := t.Context()
+	for user, path := range map[string]string{"": "/tmp/cut", "root": "/etc/cut"} {
+		if err := p.Put(ctx, h, user, &pluginv1.PutHeader{Path: path, Mode: 0o600}, strings.NewReader("old")); err != nil {
+			t.Fatal(err)
+		}
+		short, stop := context.WithTimeout(ctx, 2*time.Second)
+		err := p.Put(short, h, user, &pluginv1.PutHeader{Path: path, Mode: 0o600}, io.MultiReader(strings.NewReader(strings.Repeat("new", 1<<20)), waits{short}))
+		stop()
+		if err == nil {
+			t.Errorf("as %q: a transfer that was cut ended well", user)
+		}
+		var out *pluginv1.ExecResponse
+		for range 10 { // the connection may take some seconds to close
+			if out, err = p.Exec(ctx, h, user, &pluginv1.ExecRequest{Script: `cat "$1"; ls -d "${1%/*}"/.sr.* 2>/dev/null || true`, Args: []string{path}}); err != nil || string(out.GetStdout()) == "old" {
+				break
+			}
+			time.Sleep(time.Second)
+		}
+		if err != nil || string(out.GetStdout()) != "old" {
+			t.Errorf("as %q, after a transfer that was cut: %s, %v", user, out.GetStdout(), err)
+		}
+		if _, err := p.Exec(ctx, h, user, &pluginv1.ExecRequest{Script: `rm "$1"`, Args: []string{path}}); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 func TestLab(t *testing.T) {
 	l := start(t)
 	p := l.pool(t, "lab-1")
@@ -187,6 +226,8 @@ func TestLab(t *testing.T) {
 			if out, err := p.Exec(ctx, h, "", &pluginv1.ExecRequest{Script: `for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' <"$f" 2>/dev/null | grep -q '^sleep 4242' && echo left; done; true`}); err != nil || len(out.GetStdout()) > 0 {
 				t.Errorf("after a deadline: %s, %v", out.GetStdout(), err)
 			}
+
+			cutShort(t, p, h)
 		})
 	}
 

@@ -1,6 +1,6 @@
 # A cancelled call leaves no temporary file
 
-Status: **approved** (2026-12-28). Backlog B-43. Completes section 10 of [sidera-core-engine.md](sidera-core-engine.md): nothing is left behind on a target.
+Status: **built** (approved 2026-12-28). Backlog B-43. Completes section 10 of [sidera-core-engine.md](sidera-core-engine.md): nothing is left behind on a target.
 
 ## 1. The fault
 

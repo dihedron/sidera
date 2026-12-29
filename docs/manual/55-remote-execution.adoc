@@ -28,7 +28,7 @@ Records are written to file descriptor 3, which the scriptlet's braces join to s
 
 === Files and features
 
-`Target.Put` sends a file through `cat` into a temporary file next to its destination, checks its SHA-256 and renames it into place; a file that already has the content, mode and owner is not sent. `Target.Get` streams a file back. Neither needs `scp` or SFTP. `Pool.Features` runs the probe scriptlet for the tools asked for, remembers those it found for the rest of the run and tests the others again next time.
+`Target.Put` sends a file through `cat` into a temporary file next to its destination, checks its SHA-256 and renames it into place; a file that already has the content, mode and owner is not sent. The library makes `HUP`, `INT` and `TERM` ordinary exits, so that the trap on `EXIT` of a scriptlet removes its temporary files in every shell, also when the call is cancelled. `Target.Get` streams a file back. Neither needs `scp` or SFTP. `Pool.Features` runs the probe scriptlet for the tools asked for, remembers those it found for the rest of the run and tests the others again next time.
 
 === Leases
 
