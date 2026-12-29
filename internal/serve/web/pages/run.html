@@ -25,5 +25,5 @@
 </div>{{end}}
 </section>{{end}}
 
-{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span><span class="what">{{.What}} <span class="muted">{{visible .Text}}</span></span>{{with .Details}}<details><summary>Changes</summary><pre>{{visible .}}</pre></details>{{end}}</li>
+{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}" data-local="time">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span><span class="what">{{.What}} <span class="muted">{{visible .Text}}</span></span>{{with .Details}}<details><summary>Changes</summary><pre>{{visible .}}</pre></details>{{end}}</li>
 {{end}}
