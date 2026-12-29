@@ -214,6 +214,31 @@ func TestSignIn(t *testing.T) {
 	n.want("bob goes on", 200, "Somebody else chose")(n.get("/fleets"))
 }
 
+// A browser keeps the scripts, and asks each time whether they are still those.
+func TestStatic(t *testing.T) {
+	w := newSite(t)
+	get := func(file, tag string) *http.Response {
+		r, err := http.NewRequest(http.MethodGet, w.url+"/static/"+file, nil)
+		w.do(err)
+		r.Header.Set("If-None-Match", tag)
+		a, err := http.DefaultClient.Do(r)
+		w.do(err)
+		_ = a.Body.Close()
+		return a
+	}
+	a := get("app.js", `"of another version"`)
+	tag := a.Header.Get("ETag")
+	if a.StatusCode != 200 || a.Header.Get("Cache-Control") != "no-cache" || tag == "" || tag == get("styles.css", "").Header.Get("ETag") {
+		t.Errorf("%d %v", a.StatusCode, a.Header)
+	}
+	if a := get("app.js", tag); a.StatusCode != http.StatusNotModified {
+		t.Errorf("the same again: %d", a.StatusCode)
+	}
+	if a := get("none.js", ""); a.StatusCode != http.StatusNotFound || a.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("no file: %d %v", a.StatusCode, a.Header)
+	}
+}
+
 func TestHeaders(t *testing.T) {
 	w := newSite(t)
 	r, err := http.Get(w.url + "/login")

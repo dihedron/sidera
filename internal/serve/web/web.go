@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"io/fs"
@@ -96,7 +98,12 @@ func (s *server) routes() http.Handler {
 	static := http.FileServerFS(files)
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /static/{file}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		// a browser asks each time whether its copy is the one of this version:
+		// pages of a new sidera with the scripts of the old one do not work
+		if b, err := files.ReadFile("static/" + r.PathValue("file")); err == nil {
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(b)))
+		}
 		static.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("GET /login", s.loginPage)
