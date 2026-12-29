@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -277,6 +278,45 @@ func TestAnotherWorker(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A run whose database does not answer when it starts waits for it, and does
+// not end; not for ever, though.
+func TestDatabaseAway(t *testing.T) {
+	w := newWorld(t)
+	close(w.two)
+	u, err := url.Parse(w.o.State)
+	w.do(err)
+	q := u.Query()
+	real := q.Get("host")
+	link := filepath.Join(t.TempDir(), "pg") // the way to the server, which is not there yet
+	q.Set("host", link)
+	u.RawQuery = q.Encode()
+	w.o.State = u.String()
+	w.work()
+	apply, simulate := w.ask(store.Apply, nil), w.ask(store.Simulate, nil)
+	w.do(waitFor(func() bool { return len(w.types(apply)[1]) > 0 }))
+	w.do(os.Symlink(real, link))
+	if r := w.until(apply, store.Succeeded); r.Part < 2 {
+		t.Errorf("%+v", r)
+	}
+	w.until(simulate, store.Succeeded)
+	if n := w.counted("/one"); n != 4 {
+		t.Errorf("/one, of two hosts in two runs, was asked for %d times", n)
+	}
+	w.do(os.Remove(link))
+	if r := w.until(w.ask(store.Apply, nil), store.Interrupted); r.Part != 5 || !strings.Contains(r.Message, "does not answer") {
+		t.Errorf("%+v", r)
+	}
+}
+
+func waitFor(f func() bool) error {
+	for end := time.Now().Add(20 * time.Second); !f(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			return errors.New("it did not happen in 20 seconds")
+		}
+	}
+	return nil
 }
 
 func TestChildDies(t *testing.T) {

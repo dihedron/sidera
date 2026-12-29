@@ -211,6 +211,7 @@ type Kind string
 const (
 	Usage        Kind = "usage"        // refused before anything ran: options, settings, plugins, the course
 	Incompatible Kind = "incompatible" // refused too: a declared version does not fit
+	Away         Kind = "away"         // refused too: the database does not answer, and trying again may help
 	Failed       Kind = "failed"
 	Aborted      Kind = "aborted"     // stopped by its deadline, its step budget or its context
 	Interrupted  Kind = "interrupted" // stopped before its end: Project.Resume goes on with it
@@ -221,7 +222,7 @@ func (k Kind) ExitCode() int {
 	switch k {
 	case "":
 		return exitcode.OK
-	case Usage, Incompatible:
+	case Usage, Incompatible, Away:
 		return exitcode.Usage
 	case Aborted, Interrupted:
 		return exitcode.Aborted
@@ -270,10 +271,13 @@ func usage(err error) error {
 }
 
 // refused is the kind of an error met before anything ran: versions that do
-// not fit, or else a wrong use.
+// not fit, a database that does not answer, or else a wrong use.
 func refused(err error) Kind {
 	if in := (*lang.Incompatible)(nil); errors.As(err, &in) {
 		return Incompatible
+	}
+	if errors.Is(err, dbos.ErrAway) {
+		return Away
 	}
 	return Usage
 }

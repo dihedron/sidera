@@ -166,6 +166,21 @@ func (w *Worker) requeue(ctx context.Context, account string, id int64) error {
 	return err
 }
 
+// Again puts a run of which nothing was done back in the queue, with the
+// events of this part. It says no for one that somebody cancelled, or that was
+// started too often: that one ends.
+func (w *Worker) Again(ctx context.Context, account string, run int64, events []Event) (again bool, err error) {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE runs SET state = 'queued', resume = (mode = 'apply')
+			WHERE account = $1 AND id = $2 AND worker = $3 AND state = 'running' AND NOT cancel AND part < $4`, account, run, w.id, maxParts)
+		if again = tag.RowsAffected() == 1; err != nil || !again {
+			return err
+		}
+		return record(ctx, tx, account, run, events)
+	})
+	return again && err == nil, err
+}
+
 // Append stores events of a run that goes on, if there are any, and tells
 // whether somebody asked to cancel it. ErrState: the run is not the worker's.
 func (w *Worker) Append(ctx context.Context, account string, run int64, events []Event) (cancel bool, err error) {
