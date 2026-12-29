@@ -352,6 +352,7 @@ func fileOps(e Env) []sdk.Operation {
 	return append([]sdk.Operation{
 		planned("content", doc("file.content"), fileContent),
 		planned("copy", doc("file.copy"), e.fileCopy),
+		planned("tree", doc("file.tree"), e.fileTree),
 		planned("directory", doc("file.directory"), fileDirectory),
 		planned("attrs", doc("file.attrs"), fileAttrs),
 		planned("link", doc("file.link"), fileLink),

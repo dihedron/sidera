@@ -25,3 +25,19 @@ Fails:
 
 Example:
   user.group(h, name = "shop", system = True, _become = True)
+
+# user.authorized_keys
+
+Lets SSH keys in as a user, or takes them out.
+
+Each of the keys is a line as authorized_keys has it: options such as from="10.0.0.0/8" if wanted, the type, the key, and a comment. Two lines are about the same key when type and key are the same, so other options or another comment change its line and add no second one. Lines about other keys, and comments, stay as they are, unless exclusive is set: then these are the only keys. The diff shows the type, the fingerprint, the comment and the options of each key that comes or goes.
+
+The file is ~/.ssh/authorized_keys. It gets the mode 0600 and its directory 0700, and the directory is made if it is missing. As root, everything there is done with the rights of the user, who could otherwise lead root to another file with a link. The home directory must exist: user.user makes it.
+
+Where the AuthorizedKeysFile of sshd names another file, give it as path. That file is written as file.content does, by the account of the call, in a directory that no other account can change. A new one has the mode 0644, as sshd reads it with the rights of the user.
+
+Fails:
+  With invalid_argument for a line that is no public key, for a private key, whose text is never repeated, and for exclusive with an empty list, which would let nobody in. With precondition when there is no such user or home directory, or when ~/.ssh or the file is a symbolic link. With permission when neither root nor the user calls it, and with concurrent_modification when somebody changed the file in the meantime.
+
+Example:
+  user.authorized_keys(h, user = "deploy", keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqLbvQkZuS1EDFrdUPm7ZWnfTAlkAyOwXAc6CI0eGWz ci"], exclusive = True, _become = True)

@@ -124,8 +124,9 @@ func TestQuestionAndLostWorkers(t *testing.T) {
 	defer func() { _ = db.Close(context.Background()) }()
 	tx, err := db.Begin(t.Context())
 	w.do(err)
-	// nobody can change the run, so that its worker cannot say that it waits
-	_, err = tx.Exec(t.Context(), `SELECT 1 FROM sidera_serve.runs WHERE account = $1 AND id = $2 FOR UPDATE`, w.account, id)
+	// nobody can change the run, so that its worker cannot say that it waits; it
+	// can still write events, which share the lock
+	_, err = tx.Exec(t.Context(), `SELECT 1 FROM sidera_serve.runs WHERE account = $1 AND id = $2 FOR SHARE`, w.account, id)
 	w.do(err)
 	w.let <- ""
 	pool := dbostest.Shared(t)

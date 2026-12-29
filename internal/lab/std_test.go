@@ -5,6 +5,7 @@ package lab
 import (
 	"archive/tar"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -217,6 +219,10 @@ func newFixture(t *testing.T, gateway string) *fixture {
 	if err := os.WriteFile(filepath.Join(root, "hash"), []byte("$6$salt$wH1sEYaaTZzdlsNu96.j6lPYpR.WZDu/F09FSlQdhN7G27dLwMDF1RN7jL5Pt28Kz6AV0dFazhJalggqCSQrD." /* gitleaks:allow: of a password of the lab */), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := errors.Join(os.MkdirAll(filepath.Join(root, "tree", "a b", "c"), 0o700), os.WriteFile(filepath.Join(root, "tree", "f"), []byte("one"), 0o600),
+		os.WriteFile(filepath.Join(root, "tree", "a b", "run"), []byte("#!/bin/sh"), 0o700)); err != nil { //nolint:gosec // it is a program
+		t.Fatal(err)
+	}
 	f, err := os.Create(filepath.Join(root, "a.tar.gz"))
 	if err != nil {
 		t.Fatal(err)
@@ -237,6 +243,73 @@ func newFixture(t *testing.T, gateway string) *fixture {
 	srv.Start()
 	t.Cleanup(srv.Close) // after the parallel subtests
 	return &fixture{root: root, url: srv.URL, std: std.Plugin(std.Env{Version: "1.0.0", Root: root, RunDir: t.TempDir()})}
+}
+
+// labKey is a public key, whose private one nobody has.
+const labKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqLbvQkZuS1EDFrdUPm7ZWnfTAlkAyOwXAc6CI0eGWz"
+
+// TestRefused is what root refuses, in containers that are thrown away: trees
+// where another account could lead it elsewhere, directories of the system, and
+// links in the home of a user.
+func TestRefused(t *testing.T) {
+	p := std.Plugin(std.Env{Version: "1.0.0", Root: t.TempDir(), RunDir: t.TempDir()})
+	for family := range families {
+		t.Run(family, func(t *testing.T) {
+			t.Parallel()
+			image := "sidera-lab-init-" + family
+			docker(t, "build", "-q", "-t", image, "-f", "testdata/init-"+family+".Dockerfile", "testdata")
+			id := docker(t, "run", "-d", "--rm", "--label", "sidera-lab", "--entrypoint", "sleep", image, "600")
+			defer func() { _ = exec.Command("docker", "rm", "-f", id).Run() }()
+			in := func(script string) string { return docker(t, "exec", id, "sh", "-c", script) }
+			root := t.TempDir()
+			if err := errors.Join(os.Mkdir(filepath.Join(root, "sub"), 0o700), os.WriteFile(filepath.Join(root, "sub", "f"), []byte("x"), 0o600), os.WriteFile(filepath.Join(root, "f"), []byte("x"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+			in(`mkdir /srv/ok /srv/theirs /srv/below /srv/below/sub /srv/open /srv/people /srv/up /srv/up/uploads /srv/led
+				chown nobody /srv/theirs /srv/below/sub /srv/up/uploads; chmod 777 /srv/open; chgrp 1000 /srv/people; chmod 775 /srv/people
+				ln -s /etc /srv/led/sub; ln -s /etc /srv/etc
+				mkdir -p /home/eve/.ssh /home/mal /victim; echo secret >/victim/authorized_keys; chmod 600 /victim/authorized_keys
+				echo eve:x:3001:3001::/home/eve:/bin/sh >>/etc/passwd; echo mal:x:3002:3002::/home/mal:/bin/sh >>/etc/passwd; echo lost:x:3003:3003::/home/lost:/bin/sh >>/etc/passwd
+				ln -s /victim/authorized_keys /home/eve/.ssh/authorized_keys; ln -s /victim /home/mal/.ssh; chown -R -h 3001 /home/eve; chown -h 3002 /home/mal /home/mal/.ssh`)
+			state := "find / -xdev -path /proc -prune -o -path /tmp -prune -o -exec stat -c '%n %u %g %a %Y %s' {} + | sort"
+			before := in(state)
+			for args, want := range map[string]string{
+				`dest = "/srv/theirs"`:                                "untrusted directory /srv/theirs",
+				`dest = "/srv/below"`:                                 "untrusted directory /srv/below/sub",
+				`dest = "/srv/open"`:                                  "untrusted directory",
+				`dest = "/srv/people"`:                                "untrusted directory",
+				`dest = "/srv/theirs/new"`:                            "untrusted directory",
+				`dest = "/srv/led"`:                                   "is a symbolic link, and something else in the project",
+				`dest = "/srv/up", delete = True`:                     "untrusted directory /srv/up/uploads",
+				`dest = "/srv/ok", owner = "nobody"`:                  "make /srv/ok with file.directory",
+				`dest = "/srv/ok", dir_mode = "0777"`:                 "would let other accounts change",
+				`dest = "/srv/ok", dir_mode = "0775", group = "1000"`: "would let other accounts change",
+				`dest = "/", delete = True`:                           "delete works neither in the root directory nor in one directly below it",
+				`dest = "/etc", delete = True`:                        "delete works neither",
+				`dest = "/srv/../etc/.", delete = True`:               "delete works neither",
+			} {
+				if _, err := evaluate(t, p, sdktest.Shell{Argv: []string{"docker", "exec", "-i", id}}, root, `file.tree(h, src = "`+root+`", `+args+`)`); err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("%s: %v", args, err)
+				}
+			}
+			for user, want := range map[string]string{"eve": "authorized_keys is a symbolic link", "mal": ".ssh is a symbolic link", "lost": "/home/lost is not there", "nobody-here": "there is no user"} {
+				_, err := evaluate(t, p, sdktest.Shell{Argv: []string{"docker", "exec", "-i", id}}, root, `user.authorized_keys(h, user = "`+user+`", keys = ["`+labKey+`"])`)
+				if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret") {
+					t.Errorf("%s: %v", user, err)
+				}
+			}
+			if after := in(state); after != before {
+				t.Errorf("something changed:\n%s", strings.Join(slices.DeleteFunc(strings.Split(after, "\n"), func(l string) bool { return strings.Contains(before, l) }), "\n"))
+			}
+			// what is not of the project, and not touched, may belong to anybody
+			if _, err := evaluate(t, p, sdktest.Shell{Argv: []string{"docker", "exec", "-i", id}}, root, `file.tree(h, src = "`+root+`", dest = "/srv/up")`); err != nil {
+				t.Error(err)
+			}
+			if left := in("ls -A /tmp"); left != "" {
+				t.Errorf("left in /tmp: %s", left)
+			}
+		})
+	}
 }
 
 // suite runs the operations on one machine; in runs a script there as root, and
@@ -308,6 +381,11 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 		{`file.attrs(h, path = "/w/d", mode = "4755", owner = "nobody")`, `[ "$(stat -c '%U %a' /w/d)" = "nobody 4755" ] && echo ok`},
 		{`file.attrs(h, path = "/w/d", mode = "0640", dir_mode = "2750", owner = "nobody", group = "1", recurse = True)`, `[ "$(stat -c '%U %g %a' /w/d/e)" = "nobody 1 2750" ] && echo ok`},
 		{`file.attrs(h, path = "/w/d", dir_mode = "0711", recurse = True)`, `[ "$(stat -c '%U %a' /w/d/e)" = "nobody 711" ] && echo ok`},
+		{`file.tree(h, src = "tree", dest = "/w/tree", group = "1")`, `[ "$(stat -c '%U %g %a' /w/tree/f)" = "root 1 644" ] && [ "$(stat -c '%g %a' "/w/tree/a b/run" "/w/tree/a b/c" | xargs)" = "1 755 1 755" ] && echo ok`},
+		{`file.tree(h, src = "tree", dest = "/w/tree", mode = "0640", dir_mode = "2750")`, `[ "$(stat -c '%U %g %a' "/w/tree/a b/run")" = "root 1 640" ] && [ "$(stat -c %a /w/tree "/w/tree/a b/c" | xargs)" = "2750 2750" ] && echo ok`},
+		{`file.tree(h, src = "tree", dest = "/w/tree", delete = True)`,
+			`[ "$(cat /w/tree/f) $(stat -c '%g %a' /w/tree/f)" = "one 1 604" ] && [ "$(ls -A /w/tree | xargs)" = "a b f" ] && [ -e /etc/passwd ] && echo ok`},
+		{`file.absent(h, path = "/w/tree", recurse = True)`, `[ ! -e /w/tree ] && echo ok`},
 		{`file.link(h, path = "/w/l", target = "d")`, `[ -L /w/l ] && echo ok`},
 		{`file.absent(h, path = "/w/l")`, `[ ! -L /w/l ] && echo ok`},
 		{`file.absent(h, path = "/w/d", recurse = True)`, `[ ! -e /w/d ] && echo ok`},
@@ -327,6 +405,12 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 		{`user.user(h, name = "ann", groups = [])`, `id -nG ann | grep -q extra || echo ok`},
 		{`user.user(h, name = "ann", groups = ["extra"], append = True)`, `id -nG ann | grep -q extra && echo ok`},
 		{`user.user(h, name = "ann", password_hash = secret("file:` + f.root + `/` + hash + `"))`, `grep -qF ` + kept + ` && echo ok`},
+		{`user.user(h, name = "kim", shell = "/sbin/nologin", home = "/home/kim")`, `[ -d /home/kim ] && echo ok`},
+		{`user.authorized_keys(h, user = "kim", keys = ["` + labKey + ` one"])`, `[ "$(stat -c '%U %a' /home/kim/.ssh /home/kim/.ssh/authorized_keys | xargs)" = "kim 700 kim 600" ] && grep -q ' one$' /home/kim/.ssh/authorized_keys && echo ok`},
+		{`user.authorized_keys(h, user = "kim", keys = ["no-pty ` + labKey + `"])`,
+			`[ "$(stat -c %a /home/kim/.ssh /home/kim/.ssh/authorized_keys | xargs)" = "700 600" ] && [ "$(cut -c 1-18 /home/kim/.ssh/authorized_keys | xargs)" = "no-pty ssh-ed25519 # mine" ] && echo ok`},
+		{`user.authorized_keys(h, user = "kim", keys = ["` + labKey + `"], state = "absent")`, `[ "$(cat /home/kim/.ssh/authorized_keys)" = "# mine" ] && [ "$(ls -A /home/kim/.ssh)" = authorized_keys ] && echo ok`},
+		{`user.user(h, name = "kim", state = "absent", remove_home = True)`, `[ -e /home/kim ] || echo ok`},
 		{`user.user(h, name = "svc", system = True, create_home = False)`, `[ "$(id -u svc)" -lt 1000 ] && [ ! -e /home/svc ] && echo ok`},
 		{`user.user(h, name = "ann", state = "absent", remove_home = True)`, `grep -q '^ann:' /etc/passwd || [ -e /home/ann2 ] || echo ok`},
 		{`user.group(h, name = "extra", state = "absent")`, `grep -q '^extra:' /etc/group || echo ok`},
@@ -377,6 +461,12 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 				// comes in /etc: it does not say that it needs a reload
 				in(testFile("packaged-unit.sh"))
 				in("echo '# new' >>/etc/systemd/system/lab.service")
+			}
+			switch { // what somebody else did to it before
+			case strings.Contains(c.call, "delete = True"):
+				in(`cd /w/tree && echo x >f && chmod 604 f && mkdir -p old/er && touch 'old/a b' && ln -s /etc old/l`)
+			case strings.Contains(c.call, "no-pty"):
+				in(`cd /home/kim/.ssh && chmod 755 . && echo '# mine' >>authorized_keys && chmod 644 authorized_keys`)
 			}
 			sdktest.Idempotent(t, f.std, target, c.call)
 			if got := in(c.check + "; true"); got != "ok" {

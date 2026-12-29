@@ -32,7 +32,7 @@ Anything failing (1) or (3) is a first-party plugin with its own release cycle. 
 | `shell` | `cmd.sh(h, script=)` | Runs under `sh`; `interpreter="bash"` when needed |
 | `raw` | `cmd.raw(h, line=)` | Skips srlib entirely; for hosts whose `/bin/sh` is broken or missing |
 | `script` | `cmd.sh(h, src=)` | Local file streamed on stdin, never copied to disk |
-| `copy` | `file.copy(h, src=, dest=)` / `file.content(h, path=, data=)` | Checksum compare before transfer |
+| `copy` | `file.copy(h, src=, dest=)` / `file.content(h, path=, data=)` | Checksum compare before transfer; `file.tree` for a directory |
 | `file` | `file.directory`, `file.link`, `file.absent`, `file.attrs` | One op per state instead of a `state=` switch |
 | `fetch` | `file.fetch(h, path=, dest=)` | Writes on the controller under the run directory by default |
 | `slurp` | `file.read(h, path=)` | Returns bytes in `out`; size-capped |
@@ -121,8 +121,8 @@ Changed on 2026-12-29 (`sidera-ansible-gaps.md` §2): `debian`, `redhat`, `firew
 | Namespace | Operations | Target needs beyond the required tier |
 | --- | --- | --- |
 | `cmd` | `run`, `sh`, `raw`, `script` | none |
-| `file` | `content`, `copy`, `directory`, `link`, `absent`, `attrs`, `stat`, `read`, `fetch`, `find`, `line`, `block`, `replace`, `tempdir`, `download`, `unpack` | `tar` for `unpack`; checksum tool or shim |
-| `user` | `user`, `group` | `useradd` or busybox `adduser` |
+| `file` | `content`, `copy`, `tree`, `directory`, `link`, `absent`, `attrs`, `stat`, `read`, `fetch`, `find`, `line`, `block`, `replace`, `tempdir`, `download`, `unpack` | `tar` for `unpack`; checksum tool or shim |
+| `user` | `user`, `group`, `authorized_keys` | `useradd` or busybox `adduser`; `setpriv` or `su` for the keys of others |
 | `pkg` | `package` | one detected package manager |
 | `service` | `service` | one detected init system |
 | `facts` | `gather`, `getent` | none |

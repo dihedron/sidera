@@ -355,8 +355,8 @@ The binary embeds a `std` plugin (same protocol, in-process) so a fresh install 
 | Namespace | Operations | Needs on the target, beyond the required tools |
 | --- | --- | --- |
 | `cmd` | `run` (a list of arguments, no shell), `sh` (a script), `raw` (a command line for the login shell, without `srlib`), `query` (a script that only looks: never a change, and it runs in check mode), `ensure` (a script that runs only if a check fails, and the check must succeed after it); `sh`, `query` and `ensure` take the script as text or as a file of the project | none |
-| `file` | `content`, `copy`, `directory`, `link`, `absent`, `attrs`, `stat`, `read`, `fetch`, `find`, `line`, `block`, `replace`, `tempdir`, `download`, `unpack` | a checksum tool; `tar` or `unzip`, and the decompressor, for `unpack` |
-| `user` | `user`, `group` | `useradd` or BusyBox `adduser`; changing a user needs `usermod`; FreeBSD has `pw` |
+| `file` | `content`, `copy`, `tree`, `directory`, `link`, `absent`, `attrs`, `stat`, `read`, `fetch`, `find`, `line`, `block`, `replace`, `tempdir`, `download`, `unpack` | a checksum tool; `tar` or `unzip`, and the decompressor, for `unpack`; `tar`, `find`, `xargs` and `stat` for `tree` |
+| `user` | `user`, `group`, `authorized_keys` | `setpriv` or `su` for the keys of another user; `useradd` or BusyBox `adduser`; changing a user needs `usermod`; FreeBSD has `pw` |
 | `pkg` | `package` | one of apt, dnf, yum, apk, zypper, pacman; pkg, pkg_add, pkgin |
 | `service` | `service`, `restart`, `reload` | systemd, OpenRC, SysV init, runit, or the rc.d of FreeBSD, OpenBSD and NetBSD |
 | `facts` | `gather` (`os`, `hardware`, `net`, `mounts`, `packages`, `services`), `getent`, `tools` (which of the tools a module declares a host has) | none |
