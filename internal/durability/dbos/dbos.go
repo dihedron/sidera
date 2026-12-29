@@ -144,6 +144,11 @@ var _ durability.Durability = (*Store)(nil)
 // Start opens the database for a new run. header is recorded with it, sealed,
 // and comes back from Resume.
 func Start(ctx context.Context, cfg Config, runID string, header []byte) (*Store, error) {
+	s, err := begun(ctx, cfg, runID, header)
+	return s, away(ctx, err)
+}
+
+func begun(ctx context.Context, cfg Config, runID string, header []byte) (*Store, error) {
 	s, err := open(ctx, cfg, runID)
 	if err != nil {
 		return nil, err
@@ -173,6 +178,11 @@ func Start(ctx context.Context, cfg Config, runID string, header []byte) (*Store
 // Every record is opened first: nothing starts on records that were changed.
 // An operation in flight is an *InFlightError, unless rerun is set.
 func Resume(ctx context.Context, cfg Config, runID string, rerun bool) (*Store, []byte, error) {
+	s, header, err := resumed(ctx, cfg, runID, rerun)
+	return s, header, away(ctx, err)
+}
+
+func resumed(ctx context.Context, cfg Config, runID string, rerun bool) (*Store, []byte, error) {
 	s, err := open(ctx, cfg, runID)
 	if err != nil {
 		return nil, nil, err

@@ -234,6 +234,19 @@ func (o Options) finish(ctx context.Context, w *store.Worker, j *store.Job, e *e
 		log.Info("a run waits for the next worker")
 		return true
 	}
+	if e.Away {
+		// the course is not to blame: a run that somebody asked for does not
+		// end because the database moved to another machine at that moment
+		again, err := w.Again(on, o.Account, j.ID, events)
+		if err != nil && !errors.Is(err, store.ErrState) {
+			log.Error("a run is not back in the queue yet", "error", err)
+			return false
+		}
+		if again {
+			log.Warn("a run starts again: the database did not answer", "error", e.Message)
+			return true
+		}
+	}
 	err := w.Finish(on, o.Account, j.ID, e.State, e.Message, e.Changed, events)
 	switch {
 	case err == nil:

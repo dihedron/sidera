@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"net/url"
@@ -100,6 +101,36 @@ func lockKey(runID string) int64 {
 
 // ErrBusy is returned for a run that another controller works on.
 var ErrBusy = errors.New("another controller works on this run")
+
+// ErrAway is returned when the database does not answer before a run starts or
+// goes on: nothing of the run was done, and it can be tried again.
+var ErrAway = errors.New("the database does not answer")
+
+// away marks an error that is about the way to the database, and not about the
+// run: no connection, one that broke, or a server that stops, starts, or is a
+// standby since a moment ago. An error of a context that ended is none.
+func away(ctx context.Context, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	var connect *pgconn.ConnectError
+	var network net.Error
+	var answer *pgconn.PgError
+	switch {
+	case errors.As(err, &answer): // also inside a ConnectError: a wrong password stays one
+		// class 08: connections; class 57P: the server stops or starts
+		if !strings.HasPrefix(answer.Code, "08") && !strings.HasPrefix(answer.Code, "57P") && answer.Code != readOnly {
+			return err
+		}
+	case errors.As(err, &connect), errors.As(err, &network), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+	default:
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrAway, err)
+}
+
+// readOnly is the code of a write to a server that has become a standby.
+const readOnly = "25006"
 
 // busyWait is how long a run may look busy before it is: the server needs a
 // moment to notice that a controller was killed, longer when it has much to do.

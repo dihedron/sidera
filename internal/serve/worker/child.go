@@ -42,6 +42,8 @@ type end struct {
 	State   string `json:"state"`
 	Message string `json:"message,omitempty"`
 	Changed int    `json:"changed"`
+	// Away: the database did not answer before anything was done
+	Away bool `json:"away,omitempty"`
 }
 
 // grace is how long a run may take to stop before it is killed.
@@ -127,8 +129,8 @@ func (s *spec) run(ctx context.Context, events func(context.Context, engine.Even
 		out.State = store.Interrupted
 	case e.Kind == engine.Aborted:
 		out.State = store.Aborted
-	case e.Kind == engine.Usage || e.Kind == engine.Incompatible:
-		out.State = store.Refused
+	case e.Kind == engine.Usage || e.Kind == engine.Incompatible || e.Kind == engine.Away:
+		out.State, out.Away = store.Refused, e.Kind == engine.Away
 		if s.Job.Resume && s.Job.Mode == store.Apply {
 			out.State = store.Interrupted // it can still be resumed
 		}
