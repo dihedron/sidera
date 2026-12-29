@@ -130,6 +130,7 @@ func TestLoad(t *testing.T) {
 }
 
 func FuzzParse(f *testing.F) {
+	f.Add([]byte(signInYAML))
 	for _, line := range good {
 		f.Add([]byte(line))
 	}

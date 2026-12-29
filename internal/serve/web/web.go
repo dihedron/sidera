@@ -23,6 +23,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/dihedron/sidera/internal/serve/signin"
 	"github.com/dihedron/sidera/internal/serve/store"
 )
 
@@ -40,6 +41,12 @@ type Options struct {
 	Proxy bool
 	// PublicURL is the address that people type; "" in development.
 	PublicURL string
+	// Providers are the ways to sign in besides the local users.
+	Providers []signin.Provider
+	// NoLocal keeps all local users out; Emergency is the one of them that may
+	// sign in, or "" for all. The store has to know it too.
+	NoLocal   bool
+	Emergency string
 	Version   string
 	// Source is where the source code of this version is, for AGPL-3.0 §13.
 	Source string
@@ -54,6 +61,9 @@ type server struct {
 // New is the handler of all pages.
 func New(o Options) (http.Handler, error) {
 	s := &server{Options: o, pages: map[string]*template.Template{}}
+	if len(s.ways()) == 0 {
+		return nil, errors.New("nobody could sign in: there is no provider, and local users may not")
+	}
 	names, err := fs.Glob(files, "pages/*.html")
 	if err != nil {
 		return nil, err
@@ -211,6 +221,9 @@ func (s *server) in(h handler) http.HandlerFunc {
 		if err == nil {
 			u, err = s.Store.Session(r.Context(), s.Account, c.Value)
 		}
+		if err == nil {
+			err = s.still(r.Context(), u, c.Value)
+		}
 		switch {
 		case errors.Is(err, http.ErrNoCookie) || errors.Is(err, store.ErrNotFound):
 			s.to(w, r, "/login")
@@ -219,7 +232,7 @@ func (s *server) in(h handler) http.HandlerFunc {
 			s.fail(w, r, nil, err)
 			return
 		}
-		by := &asker{Actor: store.Actor{ID: u.ID, Name: u.Name, Source: s.source(r)}, user: u, token: c.Value}
+		by := &asker{Actor: store.Actor{ID: u.ID, Name: u.String(), Source: s.source(r)}, user: u, token: c.Value}
 		if err := h(w, r, by); err != nil {
 			s.fail(w, r, by, err)
 		}
@@ -321,6 +334,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, by *asker, err err
 type view struct {
 	Title, Path, User string
 	Admin             bool // of the whole account
+	Local             bool // the user, whose password is here
 	Options           Options
 	Data              any
 }
@@ -330,7 +344,7 @@ type view struct {
 func (s *server) page(w http.ResponseWriter, r *http.Request, by *asker, status int, name, title string, data any) {
 	v := view{Title: title, Path: r.URL.Path, Options: s.Options, Data: data}
 	if by != nil && !by.user.MustChange {
-		v.User = by.Name
+		v.User, v.Local = by.Name, by.user.Provider == store.Local
 		v.Admin = s.Store.Allowed(r.Context(), s.Account, by.Actor, store.Administer, store.Account) == nil
 	}
 	s.render(w, r, status, name, "layout", v)

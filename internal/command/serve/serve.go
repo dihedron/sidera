@@ -3,6 +3,7 @@
 package serve
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -128,18 +129,19 @@ func firstUser(ctx context.Context, set *settings) error {
 		return err
 	}
 	defer s.Close()
-	password, err := s.FirstUser(ctx, store.DefaultAccount, "admin")
+	name := cmp.Or(set.emergency, "admin")
+	password, err := s.FirstUser(ctx, store.DefaultAccount, name)
 	if err != nil {
 		return err
 	}
 	if password == "" {
 		return errors.New("there are users already")
 	}
-	return showPassword(password)
+	return showPassword(name, password)
 }
 
-func showPassword(password string) error {
-	_, err := fmt.Fprintf(Stdout, "The first user is admin, with the password %s\nIt is not shown again, and must be changed at the first sign-in.\n", password)
+func showPassword(name, password string) error {
+	_, err := fmt.Fprintf(Stdout, "The first user is %s, with the password %s\nIt is not shown again, and must be changed at the first sign-in.\n", name, password)
 	return err
 }
 
@@ -190,7 +192,7 @@ func (c *Serve) serve(ctx context.Context, set *settings) error {
 	if set.development {
 		first, err := s.FirstUser(ctx, store.DefaultAccount, "admin")
 		if err == nil && first != "" {
-			err = showPassword(first)
+			err = showPassword("admin", first)
 		}
 		if err != nil {
 			return errors.Join(err, l.Close())
@@ -225,11 +227,16 @@ func (c *Serve) serve(ctx context.Context, set *settings) error {
 
 // server is the web server of the pages, and the port that it listens on.
 func (set *settings) server(ctx context.Context, s *store.Store, log *slog.Logger) (*http.Server, net.Listener, error) {
+	for _, p := range set.providers {
+		if err := s.KnowGroups(ctx, store.DefaultAccount, p.Name(), p.Allow()); err != nil {
+			return nil, nil, err
+		}
+	}
 	source, version := repository, "dev"
 	if metadata.GitTag != "" {
 		source, version = repository+"/tree/"+metadata.GitTag, metadata.GitTag
 	}
-	pages, err := web.New(web.Options{Store: s, Account: store.DefaultAccount, Development: set.development, Proxy: set.proxy, PublicURL: set.publicURL, Version: version, Source: source, Log: log})
+	pages, err := web.New(web.Options{Store: s, Account: store.DefaultAccount, Development: set.development, Proxy: set.proxy, PublicURL: set.publicURL, Providers: set.providers, NoLocal: set.noLocal, Emergency: set.emergency, Version: version, Source: source, Log: log})
 	if err != nil {
 		return nil, nil, err
 	}

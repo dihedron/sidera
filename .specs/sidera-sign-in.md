@@ -1,6 +1,6 @@
 # Signing in to `sidera serve` with LDAP, OpenID Connect and SAML
 
-Status: **approved** (2026-12-28). Backlog B-46. Completes section 4.6 of [sidera-serve.md](sidera-serve.md).
+Status: **in progress**: steps 1 and 2 are built (approved 2026-12-28). Backlog B-46. Completes section 4.6 of [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 
@@ -67,20 +67,20 @@ The file is strict, as today. `ldap://` is refused without StartTLS, `http://` f
 
 ## 4. The interface
 
-`Provider` in section 4.6 of `sidera-serve.md` stays, with one method more:
+LDAP takes a name and a password through a form of ours, OpenID Connect sends the browser away and gets it back: `Begin` and `Finish` of section 4.6 of `sidera-serve.md` come with step 3. What both have (`internal/serve/signin`):
 
 ```go
 // Again asks whether the person of a session is still welcome, and in which
 // groups. ErrDenied ends the session; any other error leaves it as it is, for a
 // limited time.
-Again(ctx context.Context, state []byte) (Identity, []byte, error)
+Again(ctx context.Context, state []byte) (store.Identity, []byte, error)
 ```
 
 `state` is what the provider needs for that: the name for LDAP, the refresh token for OpenID Connect. It is kept with the session, sealed with a key that is derived from the session's cookie, which the database does not have. A copy of the database therefore gives no token. SAML returns `ErrDenied` after its hour.
 
 A provider that does not answer does not end the sessions of people at work: they last 30 minutes more, and then ask to sign in.
 
-Tables: `sessions` gets `provider`, `state`, `asked_at` and `sid` (for back-channel logout), and `users` gets `last_seen_at`. Local groups may have members of any provider; groups of a provider get their members only from it.
+Tables: `sessions` gets `state`, `asked_at`, `answered_at`, and with step 3 `sid` (for back-channel logout), and `users` gets `last_seen_at`. The provider of a session is that of its user. A group of a provider is stored when `allow` or an administrator names it, and only such groups are read from what the provider says. Local groups may have members of any provider; groups of a provider get their members only from it.
 
 ## 5. The three ways
 

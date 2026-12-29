@@ -33,7 +33,7 @@ type Revision struct {
 // AddGitProject adds a project that is a branch of a Git repository. No
 // commit of it is used before somebody approves one.
 func (s *Store) AddGitProject(ctx context.Context, account string, by Actor, name, url, branch string) (id int64, err error) {
-	if err := errors.Join(checkName(name), lang.CheckGitURL(url), lang.CheckRef(branch)); err != nil {
+	if err := errors.Join(CheckName(name), lang.CheckGitURL(url), lang.CheckRef(branch)); err != nil {
 		return 0, err
 	}
 	err = s.change(ctx, account, by, Administer, Account, "add project", fmt.Sprintf("%s %s branch %s", name, url, branch), func(tx pgx.Tx) error {

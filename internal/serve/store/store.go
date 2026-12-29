@@ -52,6 +52,9 @@ type Options struct {
 	// GitOnly refuses projects that are directories of the machine, whose
 	// files nobody approves.
 	GitOnly bool
+	// Emergency is the one local user who can sign in, as others come from
+	// providers; "" for all of them.
+	Emergency string
 	// Audited is told of each entry of the audit log once it is kept; nil:
 	// nobody is. An action never waits long for it and never fails with it.
 	Audited func(account string, e Entry)
