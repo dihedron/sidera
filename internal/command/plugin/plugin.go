@@ -20,9 +20,13 @@ import (
 // Stdout is where the commands print; tests replace it.
 var Stdout io.Writer = os.Stdout
 
+// packages is where the packages of the operating system put plugins; tests
+// have one of their own.
+var packages = plugin.PackagesDir
+
 // Plugin groups the verbs on plugins.
 type Plugin struct {
-	Install Install `command:"install" description:"Install a plugin from its binary and pin it in sidera.lock"`
+	Install Install `command:"install" description:"Install a plugin from its package or its binary and pin it in sidera.lock"`
 	Lock    Lock    `command:"lock" description:"Pin installed plugins in sidera.lock for this platform"`
 	List    List    `command:"list" description:"List the plugins of the project and whether they can start"`
 }
@@ -49,25 +53,46 @@ func parse(s string) (plugin.Pin, error) {
 // Install installs a plugin.
 type Install struct {
 	Args struct {
-		Plugin string `positional-arg-name:"NAME@VERSION" description:"The plugin and its version" required:"yes"`
-		File   string `positional-arg-name:"FILE" description:"Its binary for this platform; it is run to check it" required:"yes"`
-	} `positional-args:"yes" required:"yes"`
+		Plugin string `positional-arg-name:"NAME[@VERSION]" description:"The plugin and its version, which FILE needs (default: the version of its package)" required:"yes"`
+		File   string `positional-arg-name:"FILE" description:"Its binary for this platform; it is run to check it (default: that of its package, in /usr/lib/sidera/plugins)"`
+	} `positional-args:"yes"`
 }
 
 // Execute installs and pins the plugin.
 func (c *Install) Execute([]string) error {
-	p, err := parse(c.Args.Plugin)
-	if err != nil {
-		return exitcode.With(exitcode.Usage, err)
+	file := c.Args.File
+	p := plugin.Pin{Name: c.Args.Plugin}
+	if file != "" || strings.Contains(p.Name, "@") {
+		var err error
+		if p, err = parse(c.Args.Plugin); err != nil {
+			return exitcode.With(exitcode.Usage, err)
+		}
 	}
 	o, err := options()
 	if err != nil {
 		return err
 	}
-	if err := plugin.Install(context.Background(), o, p.Name, p.Version, c.Args.File); err != nil {
+	if file == "" {
+		if p.Version, file, err = plugin.FindPackaged(packages, p.Name, p.Version); err != nil {
+			return err
+		}
+	}
+	was, err := plugin.ReadLock(o.Root)
+	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(Stdout, "installed %s %s and pinned it in %s\n", p.Name, p.Version, plugin.Lockfile)
+	if err := plugin.Install(context.Background(), o, p.Name, p.Version, file); err != nil {
+		return err
+	}
+	now, err := plugin.ReadLock(o.Root)
+	if err != nil {
+		return err
+	}
+	replaced := ""
+	if old := was.Find(p.Name); old != nil && old.Version != p.Version {
+		replaced = " in place of " + old.Version
+	}
+	_, err = fmt.Fprintf(Stdout, "installed %s %s and pinned it in %s%s\nsha256 %s\n", p.Name, p.Version, plugin.Lockfile, replaced, now.Find(p.Name).SHA256[plugin.Platform])
 	return err
 }
 
@@ -130,6 +155,15 @@ func (c *List) Execute([]string) error {
 			s.State = "does not work with this sidera"
 		}
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", s.Name, s.Version, s.State, cmp.Or(sidera[s.Name], "-"), cmp.Or(strings.Join(backends[s.Name], ", "), "-"))
+	}
+	packaged, err := plugin.Packaged(packages)
+	if err != nil {
+		return err
+	}
+	for _, p := range packaged {
+		if !slices.ContainsFunc(ss, func(s plugin.Status) bool { return s.Name == p.Name && s.Version == p.Version }) {
+			_, _ = fmt.Fprintf(w, "%s\t%s\tpackaged\t-\t-\n", p.Name, p.Version)
+		}
 	}
 	return w.Flush()
 }

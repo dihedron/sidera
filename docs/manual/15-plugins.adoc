@@ -4,7 +4,20 @@ The built-in operations (`cmd`, `file`, `pkg`, `service`, `user`, `http`, `facts
 
 === Installing a plugin
 
-Download the plugin's archive for your platform from its releases, with its `checksums.txt` and `checksums.txt.asc`, and check them as in <<Checking a release>>, but with the plugin's own `packaging/signing-key.asc`. Then, in the project:
+Download the plugin for your platform from its releases, with its `checksums.txt` and `checksums.txt.asc`, and check them as in <<Checking a release>>, but with the plugin's own `packaging/signing-key.asc`.
+
+*From a package.* A plugin that is released as a `.deb`, `.rpm` or `.apk` installs beside the package of sidera, which it needs. Install it once on the machine, and then in each project that uses it:
+
+[source,bash]
+----
+sudo apt install ./sidera-lxd-plugin_VERSION_linux_amd64.deb   # Debian and Ubuntu
+cd my-project
+sidera plugin install lxd
+----
+
+The package alone changes no project: it puts the plugin in `/usr/lib/sidera/plugins`, and `plugin install` copies it from there and pins it. So a project keeps the version that it pinned when the package is upgraded or removed; to move it to the new one, run `sidera plugin install lxd` again and commit `sidera.lock`. `sidera plugin list` shows the packaged plugins that a project does not use yet.
+
+*From an archive*, on every platform, Windows and macOS included. In the project:
 
 [source,bash]
 ----
@@ -12,7 +25,7 @@ tar xzf sidera-lxd-plugin_VERSION_Linux_x86_64.tar.gz sidera-lxd
 sidera plugin install lxd@VERSION ./sidera-lxd
 ----
 
-`plugin install` runs the binary once to read what it provides, copies it to `~/.local/share/sidera/plugins/lxd/VERSION/` (`$XDG_DATA_HOME/sidera/plugins` when that is set), and pins its SHA-256 for this platform in `sidera.lock`. A course then loads its operations as it loads the built-in ones:
+`plugin install` runs the binary once to read what it provides, copies it to `~/.local/share/sidera/plugins/lxd/VERSION/` (`$XDG_DATA_HOME/sidera/plugins` when that is set), and pins its SHA-256 for this platform in `sidera.lock`. It prints that hash, and the version that it replaces. A course then loads its operations as it loads the built-in ones:
 
 [source,python]
 ----

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -140,6 +142,46 @@ func TestCommands(t *testing.T) {
 		t.Errorf("no backend say in\n%s", b.String())
 	}
 	ok(&Lock{}, "nothing to pin")
+
+	// from a package of the operating system
+	was := packages
+	packages = t.TempDir()
+	t.Cleanup(func() { packages = was })
+	fails(install("say", ""), exitcode.Failed, "install the package sidera-say-plugin")
+	put := func(name, version string) {
+		t.Helper()
+		path := plugin.Binary(packages, name, version)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.Symlink(exe, path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("say", "0.1.0")
+	ok(&List{}, "say")
+	if strings.Contains(b.String(), "packaged") {
+		t.Errorf("a plugin that is pinned is listed twice:\n%s", b.String())
+	}
+	fails(install("say@0.2.0", ""), exitcode.Failed, "the package has version 0.1.0, not 0.2.0")
+	fails(install("say@", ""), exitcode.Usage, "say")
+	locked, err := os.ReadFile(plugin.Lockfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plugin.Lockfile, bytes.ReplaceAll(locked, []byte("0.1.0"), []byte("0.0.9")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ok(&List{}, "0.0.9", "packaged")
+	ok(install("say", ""), "installed say 0.1.0 and pinned it in sidera.lock in place of 0.0.9\nsha256 ")
+	if again, err := os.ReadFile(plugin.Lockfile); err != nil || !bytes.Equal(again, locked) {
+		t.Errorf("the package gives another pin than the file: %s, %v", again, err)
+	}
+	ok(install("say@0.1.0", ""), "installed say 0.1.0 and pinned it in sidera.lock\n")
+	// the newest one is not what its path says, and is not pinned
+	put("say", "0.10.0")
+	put("say", "0.9.0")
+	fails(install("say", ""), exitcode.Failed, "says it is say 0.1.0")
+	if again, err := os.ReadFile(plugin.Lockfile); err != nil || !bytes.Equal(again, locked) {
+		t.Errorf("a wrong plugin changed the lockfile: %s, %v", again, err)
+	}
 	if err := os.Remove(plugin.Lockfile); err != nil {
 		t.Fatal(err)
 	}

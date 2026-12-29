@@ -14,6 +14,8 @@ The protocol has its own version, `1`, which the SDK sets: a plugin built for an
 
 Release a static binary for each platform that controllers run on: Linux, macOS and Windows, amd64 and arm64. Build with `CGO_ENABLED=0`, so that the binary runs on any distribution, and with `-trimpath`, so that it does not carry the paths of the build machine. A binary needs no installer: users take it out of the archive and hand it to `sidera plugin install`.
 
+For Linux, packages are a convenience: with one, users type `sidera plugin install NAME` and no path. Name it `sidera-NAME-plugin`, which is the name that sidera suggests, let it depend on `sidera`, and put the binary of the archive, not another build of it, at `/usr/lib/sidera/plugins/NAME/VERSION/PLATFORM/sidera-plugin-NAME`, where `PLATFORM` is `linux_amd64` or `linux_arm64`. Give it no scripts.
+
 `sidera.lock` pins one SHA-256 per platform. A project used on several platforms needs each platform's binary installed, or locked, once; so publish the same version for every platform at once.
 
 === Signing
