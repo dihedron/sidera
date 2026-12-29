@@ -4,7 +4,8 @@ the user.sidera.* keys instance() sets (sidera.yaml)."""
 
 # packages: what cloud-init installs; mirror: Arch's own, as the one of the
 # image was out of reach (2026-12-19); become and groups: of the host in the
-# fleet, by default sudo and systemd.
+# fleet, by default sudo and systemd; disk: for an image that is larger than
+# the others. The image sidera-rocky10 is made by rocky10.sh.
 MACHINES = [
     {"name": "ubuntu", "image": "ubuntu:24.04", "host": 10, "snapshot": True, "data_disk": "6GiB"},
     {"name": "debian", "image": "images:debian/12/cloud", "host": 11},
@@ -13,6 +14,8 @@ MACHINES = [
     {"name": "suse", "image": "images:opensuse/16.0/cloud", "host": 14, "packages": "sudo, openssh"},
     {"name": "arch", "image": "images:archlinux/cloud", "host": 15, "packages": "sudo, openssh", "mirror": True},
     {"name": "rocky", "image": "images:rockylinux/9/cloud", "host": 16, "snapshot": True, "data_disk": "6GiB", "groups": "systemd,selinux"},
+    {"name": "ubuntu26", "image": "ubuntu:26.04", "host": 17},
+    {"name": "rocky10", "image": "sidera-rocky10", "host": 18, "disk": "12GiB", "groups": "systemd,selinux"},
 ]
 
 OWNER = "user.sidera-lab"
@@ -45,7 +48,7 @@ def chosen(only):
 def instance(p, m, user_data):
     """The config and devices of a machine, as lab.star makes it."""
     devices = {
-        "root": {"type": "disk", "path": "/", "pool": p.pool, "size": p.disk},
+        "root": {"type": "disk", "path": "/", "pool": p.pool, "size": m.get("disk", p.disk)},
         "eth0": {"type": "nic", "network": p.network, "name": "eth0", "ipv4.address": "%s.%d" % (p.subnet, m["host"])},
     }
     if "data_disk" in m:

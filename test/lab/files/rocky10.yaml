@@ -1,0 +1,17 @@
+#cloud-config
+# Installs LXD's agent in the image of Rocky Linux 10 (rocky10.sh), from the
+# files that LXD shares with every virtual machine.
+write_files:
+  - path: /etc/systemd/system/lxd-agent.service.d/selinux.conf
+    content: |
+      # LXD's agent runs from /run, where the policy finds no program: it would stay
+      # in init's domain, which cannot open the socket of the host.
+      [Service]
+      ExecStartPre=/usr/bin/chcon -t bin_t /run/lxd_agent/lxd-agent
+runcmd:
+  - |
+    mkdir /run/lxd-files
+    mount -t virtiofs config /run/lxd-files
+    (cd /run/lxd-files && ./install.sh)
+    umount /run/lxd-files
+    systemctl start lxd-agent

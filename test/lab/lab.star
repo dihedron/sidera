@@ -37,7 +37,7 @@ def machine(lx, p, m, key, cloud, listening):
         lxd.storage_volume(lx, pool = p.pool, name = name + "-data", content_type = "block", size = m["data_disk"])
     user_data = template.render(cloud, key = key, packages = m.get("packages", "sudo, openssh-server"), mirror = m.get("mirror", False))
     config, devices = instance(p, m, user_data)
-    # the first build downloads the seven images at once: one may take more
+    # the first build downloads the images at once: one may take more
     # than the default op_timeout
     vm = lxd.instance(lx, name = name, type = "virtual-machine", image = m["image"], config = config, devices = devices,
                       state = "running", wait_agent = True, _timeout = "30m")

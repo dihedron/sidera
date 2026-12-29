@@ -13,7 +13,7 @@ Not goals: load and soak runs (plan M10).
 
 ## 2. The machines
 
-LXD virtual machines, with the images of Ubuntu and of `images.lxd.canonical.com`:
+LXD virtual machines, with the images of Ubuntu and of `images.lxd.canonical.com`, and for Rocky Linux 10 its own cloud image, which `rocky10.sh` checks and prepares once (`sidera-newer-systems.md` §2):
 
 | Name | System | Init | Packages | Escalation |
 | --- | --- | --- | --- | --- |
@@ -24,12 +24,14 @@ LXD virtual machines, with the images of Ubuntu and of `images.lxd.canonical.com
 | `suse` | openSUSE 16.0 | systemd | zypper | sudo |
 | `arch` | Arch Linux | systemd | pacman | sudo |
 | `rocky` | Rocky Linux 9 | systemd | dnf | sudo |
+| `ubuntu26` | Ubuntu 26.04 | systemd | apt | sudo (sudo-rs) |
+| `rocky10` | Rocky Linux 10 | systemd | dnf | sudo |
 
-`alma` and `rocky` run SELinux in enforcing mode, as their installers leave it; the images come without it, so `prepare.star` installs the policy and restarts them once to label the files. `TestMachines` then checks that files keep their labels.
+`alma`, `rocky` and `rocky10` run SELinux in enforcing mode, as their installers leave it; the images of the first two come without it, so `prepare.star` installs the policy and restarts them once to label the files. `TestMachines` then checks that files keep their labels.
 
-Each has 2 virtual CPUs, 1 GiB of memory, a disk of 5 GiB and a fixed address in 10.247.0.0/24. `lab.env` holds the settings, and the git-ignored `lab.local.env` overrides them.
+Each has 2 virtual CPUs, 1 GiB of memory, a disk of 5 GiB (12 GiB for `rocky10`, whose image is larger) and a fixed address in 10.247.0.0/24. `lab.env` holds the settings, and the git-ignored `lab.local.env` overrides them.
 
-The pool uses LXD's `dir` driver, which needs no privileges and no block device but stores each disk and each snapshot in full. So only the machines of `LAB_SNAPSHOTS` have one, by default `ubuntu` and `rocky`, which the CIS courses need clean each time. These two also have an empty second disk of 6 GiB (`LAB_DATA_DISKS`). That makes 57 GiB in all. The preflight asks for that much, and disks are trimmed after each start. Set `LAB_STORAGE_SOURCE` to a directory on a disk with room. On a host with a ZFS pool, `LAB_STORAGE_DRIVER=zfs` with `LAB_STORAGE_SOURCE` naming a dataset (such as `data/sidera-lab`) makes LXD create the dataset and remove it with the pool; disks and snapshots are then copy-on-write.
+The pool uses LXD's `dir` driver, which needs no privileges and no block device but stores each disk and each snapshot in full. So only the machines of `LAB_SNAPSHOTS` have one, by default `ubuntu` and `rocky`, which the CIS courses need clean each time. These two also have an empty second disk of 6 GiB (`LAB_DATA_DISKS`). That makes 74 GiB in all. The preflight asks for that much, and disks are trimmed after each start. Set `LAB_STORAGE_SOURCE` to a directory on a disk with room. On a host with a ZFS pool, `LAB_STORAGE_DRIVER=zfs` with `LAB_STORAGE_SOURCE` naming a dataset (such as `data/sidera-lab`) makes LXD create the dataset and remove it with the pool; disks and snapshots are then copy-on-write.
 
 ## 3. How it works
 

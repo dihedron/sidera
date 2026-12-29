@@ -89,7 +89,7 @@ preflight() {
 	local tool kind name what mem disk dir
 	[[ "$(uname -sm)" == "Linux x86_64" ]] && ok "Linux on x86-64" || fail "the lab needs Linux on x86-64, not $(uname -sm)"
 	[[ -r /dev/kvm && -w /dev/kvm ]] && ok "/dev/kvm usable" || fail "/dev/kvm missing or not usable: enable virtualization, and join the kvm group"
-	for tool in jq go ssh-keygen sidera; do
+	for tool in curl jq go ssh-keygen sidera; do
 		command -v "$tool" >/dev/null && ok "$tool" || fail "$tool not found: install it"
 	done
 	if ! lxc query /1.0 >/dev/null 2>&1; then
@@ -125,6 +125,7 @@ project $LAB_PROJECT"
 		# the pool stores the disks and the snapshots in full
 		what=$((($(names | wc -l) + $(wc -w <<<"$LAB_SNAPSHOTS")) * ${LAB_DISK%GiB}))
 		for name in $LAB_DATA_DISKS; do name="${name#*=}" what=$((what + ${name%GiB})); done
+		for name in $LAB_LARGER_DISKS; do name="${name#*=}" what=$((what + ${name%GiB} - ${LAB_DISK%GiB})); done
 		((disk >= what)) && ok "disk: $what GiB needed, $disk GiB free under $dir" || fail "disk: $what GiB needed, $disk GiB free under $dir: set LAB_STORAGE_SOURCE"
 	fi
 	if command -v sidera >/dev/null; then
@@ -168,6 +169,7 @@ cmd_up() {
 	mkdir -p "$LAB_STATE_DIR" && chmod 700 "$LAB_STATE_DIR"
 	[[ -f "$LAB_STATE_DIR/id_ed25519" ]] || ssh-keygen -q -t ed25519 -N '' -C sidera-lab -f "$LAB_STATE_DIR/id_ed25519"
 	section "Machines"
+	"$LAB_DIR/rocky10.sh"
 	lab_course lab.star
 	section "Preparation"
 	course apply -o human prepare.star
