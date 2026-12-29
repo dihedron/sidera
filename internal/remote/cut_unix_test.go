@@ -59,13 +59,29 @@ func TestCutShort(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(dir, "f"), []byte("old"), 0o600); err != nil {
 					t.Fatal(err)
 				}
+				waits := func() bool {
+					made, _ := filepath.Glob(filepath.Join(dir, ".sr.*"))
+					return len(made) > 0
+				}
 				if name == "file_unpack" {
 					// a pipe that nobody writes to: the script waits for it
-					if err := syscall.Mkfifo(filepath.Join(dir, ".sr.archive"), 0o600); err != nil {
+					pipe := filepath.Join(dir, ".sr.archive")
+					if err := syscall.Mkfifo(pipe, 0o600); err != nil {
 						t.Fatal(err)
 					}
+					waits = func() bool {
+						// Refused until somebody reads; then open until the end of the
+						// test. Earlier, the signal may find the script without its trap,
+						// or a subshell that is about to forget the trap that it caught,
+						// and then waits for ever: only here, as an archive has an end.
+						w, err := os.OpenFile(pipe, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+						if err == nil {
+							t.Cleanup(func() { _ = w.Close() })
+						}
+						return err == nil
+					}
 				}
-				terminate(t, request{text: tc.text, args: tc.args(dir), shell: sh, stdin: true}, dir)
+				terminate(t, request{text: tc.text, args: tc.args(dir), shell: sh, stdin: true}, waits)
 				left, err := os.ReadDir(dir)
 				if err != nil || len(left) != 1 {
 					t.Errorf("left: %v, %v", left, err)
@@ -78,9 +94,9 @@ func TestCutShort(t *testing.T) {
 	}
 }
 
-// terminate starts a script, with a part of its input, waits until it has its
-// temporary file in dir, and ends it.
-func terminate(t *testing.T, r request, dir string) {
+// terminate starts a script, with a part of its input, waits until waits says
+// that it has something to leave behind, and ends it.
+func terminate(t *testing.T, r request, waits func() bool) {
 	t.Helper()
 	a, err := assemble(r)
 	if err != nil {
@@ -95,12 +111,9 @@ func terminate(t *testing.T, r request, dir string) {
 		t.Fatal(err)
 	}
 	go func() { _, _ = input.Write(append(a.input, "new"...)) }()
-	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
-		if made, _ := filepath.Glob(filepath.Join(dir, ".sr.*")); len(made) > 0 {
-			break
-		}
+	for start := time.Now(); !waits(); time.Sleep(20 * time.Millisecond) {
 		if time.Since(start) > 20*time.Second {
-			t.Errorf("no temporary file: %s", &said)
+			t.Errorf("it does not get to work: %s", &said)
 			break
 		}
 	}
