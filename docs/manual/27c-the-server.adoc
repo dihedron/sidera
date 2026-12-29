@@ -69,6 +69,8 @@ A resumed run keeps the hosts that it began with, and refuses to go on if its co
 
 `--runs`, or `runs` in the configuration, says how many go on at once in one worker. SSH uses the keys, the agent and the known hosts of the user who started the server, and the settings of the project's `sidera.yaml`.
 
+The pages show times in the time zone of the browser, with UTC in the tooltip. Without JavaScript they are in UTC, as in the logs.
+
 === Who may do what
 
 Nothing is allowed unless granted. A role is granted to a user or a group, on a project, a fleet, a voyage or everything:
@@ -161,7 +163,7 @@ The server asks the provider again every five minutes in which a session is used
 | Whether the local users may sign in: `yes`, which is the default, `no`, or `emergency`.
 
 | `emergency_user`
-| With `local: emergency`, the one local user who may, for when the provider is down. The audit log says `emergency sign in`, and the page of the people shows when it was last used. Give it the role of administrator on everything, and keep its password where few people can get it.
+| With `local: emergency`, the one local user who may, for when the provider is down. The audit log says `emergency sign in`, and the page of the people shows when it was last used. Give it the role of administrator on everything, and keep its password where few people can get it. With a provider of OpenID Connect, the form for it is folded away on the page to sign in, so that nobody types the password of their own account there.
 
 | `name`
 | The provider in the identity of its users; not `local` nor `program`. Never change it: they would all be new users, without roles.

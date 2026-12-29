@@ -408,11 +408,13 @@ func functions(nonce, theme string, development bool) template.FuncMap {
 	}
 }
 
-// when is a time as the pages show it, always in UTC; "" for none.
-func when(t any) string {
+// when is a time as the pages show it; "" for none. It is in UTC, which app.js
+// replaces with the time where the reader is: only the browser knows that.
+func when(t any) template.HTML {
 	switch t := t.(type) {
 	case time.Time:
-		return t.UTC().Format("2006-01-02 15:04:05 UTC")
+		u := t.UTC()
+		return template.HTML(u.Format(`<time datetime="2006-01-02T15:04:05Z" data-local="date">2006-01-02 15:04:05 UTC</time>`)) //nolint:gosec // digits, and our own text
 	case *time.Time:
 		if t != nil {
 			return when(*t)
