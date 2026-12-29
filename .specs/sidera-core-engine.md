@@ -594,7 +594,7 @@ An API plugin is therefore trusted with the credentials of its endpoints. Pinnin
 
 ### First-party plugins
 
-What does not belong in the core is released on its own, each plugin with its own conformance tests: `debian` (apt, repositories, debconf), `redhat` (dnf, repositories, RPM keys), `python` (pip), `vcs` (git, Subversion), `firewall` (nftables, iptables), `sched` (cron, systemd timers) and `ssh` (`known_hosts`, authorized keys).
+What does not belong in the core is released on its own, each plugin with its own conformance tests: those for LXD, OpenStack, Vault and SOPS. A plugin is for work on the controller, with a protocol or a library. What only writes files and runs commands on a host is a module of the library: `debian`, `redhat`, `jobs` and `firewall` (`sidera-ansible-gaps.md` §2).
 
 ### Plugin SDK (Go)
 

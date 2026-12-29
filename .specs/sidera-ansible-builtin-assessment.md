@@ -87,6 +87,8 @@ Anything failing (1) or (3) is a first-party plugin with its own release cycle. 
 
 ### First-party plugins, released separately (14 modules)
 
+Changed on 2026-12-29 (`sidera-ansible-gaps.md` §2): `debian`, `redhat`, `firewall` and `sched`, now `jobs`, are modules of the library and not plugins. Whether `python`, `vcs` and `ssh` are too is open (B-70).
+
 | Ansible module | Proposed plugin | Why not core |
 | --- | --- | --- |
 | `apt` | `debian` | apt-specific options (cache, autoremove, holds) |

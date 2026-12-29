@@ -1,6 +1,6 @@
 # What Ansible has and sidera lacks
 
-Status: **proposed** on 2026-12-29; section 8 lists what to approve. Backlog B-68 (operations) and B-69 (modules).
+Status: **approved** on 2026-12-29, with the points of section 8. Backlog B-68 (operations) and B-69 (modules).
 
 ## 1. Purpose
 
@@ -29,7 +29,7 @@ Not here, and in the backlog as B-70: `git` checkouts, `pip`, `known_hosts`, SEL
 
 What it costs: a module is Starlark and `sh`, so its values are checked by its own code and not by a schema, and its checks are marked *claimed* and not *known* (`sidera-operation-marks.md`).
 
-The four in the core pass the rule of `sidera-ansible-builtin-assessment.md`: they need no particular distribution, a typical server needs them, and they do not depend on one vendor's tool. `file.tree` also has to read a directory of the project, which a module cannot. Once this is approved, that document and §9 of the core spec say so too.
+The four in the core pass the rule of `sidera-ansible-builtin-assessment.md`: they need no particular distribution, a typical server needs them, and they do not depend on one vendor's tool. `file.tree` also has to read a directory of the project, which a module cannot. That document and §9 of the core spec say so too.
 
 ## 3. The operations
 
@@ -189,9 +189,9 @@ firewall.rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}]
 3. `debian` and `redhat`, in one release of the library. They need nothing of 1 and 2.
 4. `jobs`, then `firewall`.
 
-They come after B-47 (`approve()`), unless wanted earlier.
+They come after B-47 (`approve()`).
 
-## 8. To approve
+## 8. Approved
 
 1. Modules of the library, not plugins, for `debian`, `redhat`, `jobs` and `firewall`.
 2. `file.tree` as an operation of its own, not a directory in `file.copy`.
