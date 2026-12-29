@@ -123,6 +123,13 @@ class Person:
         return True
 
 
+# The process of a unit: its number, then what checks.FLOORS names, in its order.
+MEASURE = (
+    'p=$(systemctl show -p MainPID --value %s); echo "$p $(awk "/VmRSS/{print \\$2}" /proc/$p/status) $(ls /proc/$p/fd | wc -l)'
+    ' $(ss -Htnp state established "( dport = :5432 )" | grep -c "pid=$p,")"'
+)
+
+
 class Soak:
     def __init__(self, minutes, seed, every):
         self.minutes, self.seed, self.every = minutes, seed, every
@@ -638,15 +645,17 @@ class Soak:
     # --- What is measured -----------------------------------------------------
 
     def sample(self):
-        script = 'p=$(systemctl show -p MainPID --value %s); echo "$p $(awk "/VmRSS/{print \\$2}" /proc/$p/status) $(ls /proc/$p/fd | wc -l)"'
+        """Measures the processes that live long. A run is a process of its own,
+        with some seven connections: the sessions that the database counts for a
+        machine follow the load, so they are noted and not judged."""
         for m, unit in [(w, "sidera-web") for w in WEBS] + [(w, "sidera-worker") for w in WORKERS]:
             with contextlib.suppress(Away, ValueError):
-                pid, rss, fds = map(int, sh(m, script % unit, timeout=10).split())
-                for what, v in (("memory", rss), ("files", fds)):
+                pid, *values = map(int, sh(m, MEASURE % unit, timeout=10).split())
+                for what, v in zip(checks.FLOORS, values, strict=True):
                     self.samples.setdefault(f"{m} {pid} {what}", []).append((time.time(), v))
         with contextlib.suppress(Away):
             for r in query("SELECT host(client_addr) AS a, count(*) AS n FROM pg_stat_activity WHERE datname = 'sidera' AND client_addr IS NOT NULL GROUP BY 1"):
-                self.samples.setdefault(f"{r['a']} connections", []).append((time.time(), r["n"]))
+                self.samples.setdefault(f"{r['a']} sessions", []).append((time.time(), r["n"]))
 
     def scan(self):
         """Looks for the values of the lab in logs and events."""
@@ -669,9 +678,10 @@ class Soak:
         for text in checks.answers(list(self.failures), self.windows_of("db", "web", "net")):
             self.broken("answers", text)
         for key, s in self.samples.items():
-            if key.endswith("connections"):
+            what = key.split()[-1]
+            if what not in checks.FLOORS:
                 continue
-            for text in checks.leak(s, floor=20 if key.endswith("files") else 20000):
+            for text in checks.leak(s, floor=checks.FLOORS[what]):
                 self.broken("leak", f"{key} {re.sub('[0-9]+$', '', text)}")
 
     def judge_audit(self):

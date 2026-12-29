@@ -30,6 +30,7 @@ Work agreed for after v1. Each item names the spec section that describes it.
 | B-58 | A plugin `stackit` | | As B-55. STACKIT has an API of its own for servers and networks, with an SDK in Go |
 | B-59 | A plugin `ovh` | | As B-55. The servers, networks and volumes of OVHcloud's Public Cloud are OpenStack, so B-54 has them already: this is for what only OVHcloud's own API has, such as dedicated servers, DNS zones and the projects themselves |
 | B-60 | The key exchange of SSH: no SHA-1, the exchange that was negotiated in the logbook, and a setting that requires a post-quantum one | `sidera-post-quantum.md` | Requested on 2026-12-28. Today sidera takes the defaults of `golang.org/x/crypto/ssh`: `mlkem768x25519-sha256` first, which servers have from OpenSSH 9.9, then classical exchanges, and `diffie-hellman-group14-sha1` last. Tried with 0.19.1 against OpenSSH 10.0: ML-KEM is chosen; a server that has only `sntrup761x25519-sha512` is refused, and one that also has a classical exchange, as OpenSSH 8.5 to 9.8 by default, gets that one, without a word. `sntrup761x25519-sha512` is proposed for the library itself (golang/go#84267): take it from there, and keep no copy of the library |
+| B-61 | Ubuntu 26.04 and Enterprise Linux 10 in the labs, and CIS modules for Ubuntu 26.04 and Rocky Linux 10 | `sidera-newer-systems.md` | Requested on 2026-12-29 |
 
 ## Done
 
