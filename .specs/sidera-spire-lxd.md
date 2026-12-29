@@ -1,6 +1,6 @@
 # SPIRE on virtual machines of LXD, with node attestation through LXD
 
-- **Status:** Proposed, 2026-12-29. Requested on the same day. Nothing is built before it is approved
+- **Status:** Approved, 2026-12-29. Requested on the same day
 - **Repositories:** `sidera-module-library` (two modules, and two parameters more in `lxd-nodes`). `lxd-spiffe` has the SPIRE plugins and stays as it is; the engine and the plugin `lxd` need no change that is known today
 - **Related specs:** `sidera-lifecycle.md`, `sidera-lxd-nodes.md`, `sidera-lxd-plugin.md`; in `lxd-spiffe`, `.specs/lxd-spire-plugins.md` and the *Setup Guide*
 - **Not in it:** courses and `sidera serve` that identify themselves with SPIFFE (B-3, B-26)
@@ -88,9 +88,9 @@ One server only. Several servers need a shared PostgreSQL, which the library can
 - **Refusals in the lab:** a machine without its grant, one in another project, and an agent that claims the name of another.
 - LXD here is 5.21, and listens on `127.0.0.1:8443`. The lab needs it to listen on the address of the lab's bridge too.
 
-## 8. To decide
+## 8. Decided, 2026-12-29
 
-1. **Two modules**, `spire` and `spire-lxd`, instead of one. Proposed: two, as OpenStack comes next.
-2. **Who makes SPIRE's identity in LXD.** Proposed: the course, which needs the rights of an administrator; `identity=false` for the others.
-3. **Containers.** Proposed: virtual machines only, as asked for. `lxd-spiffe` supports containers, and `lxd-nodes` does not make any.
-4. **One SPIRE Server** for now. Proposed: yes.
+1. **Two modules**, `spire` and `spire-lxd`, instead of one. Two, as OpenStack comes next.
+2. **Who makes SPIRE's identity in LXD.** The course, which needs the rights of an administrator; `identity=false` for the others.
+3. **Containers.** Virtual machines only, as asked for. `lxd-spiffe` supports containers, and `lxd-nodes` does not make any.
+4. **One SPIRE Server** for now.
