@@ -28,8 +28,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </section>
 <main>
 <section>
-<details class="operation" id="getMe">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/me</code> <span class="summary">The program, its token and its roles</span></summary>
+<details class="operation GET" id="getMe">
+<summary><span class="method">GET</span> <code class="path">/api/v1/me</code> <span class="summary">The program, its token and its roles</span></summary>
 <div class="inside">
 
 <form data-method="GET" data-path="/api/v1/me" data-schemes="TOKEN">
@@ -43,7 +43,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to GET /api/v1/me" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> Who asks</summary>
+<summary><code class="code2">200</code> Who asks</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><a href="#schema/Me">Me</a></p>
@@ -104,7 +104,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -129,8 +129,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="listVoyages">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/voyages</code> <span class="summary">The voyages that the program may see, by name</span></summary>
+<details class="operation GET" id="listVoyages">
+<summary><span class="method">GET</span> <code class="path">/api/v1/voyages</code> <span class="summary">The voyages that the program may see, by name</span></summary>
 <div class="inside">
 
 <form data-method="GET" data-path="/api/v1/voyages" data-schemes="TOKEN">
@@ -155,7 +155,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to GET /api/v1/voyages" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> Voyages</summary>
+<summary><code class="code2">200</code> Voyages</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><span class="kind">object</span></p>
@@ -174,7 +174,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -199,8 +199,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="getVoyage">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/voyages/{id}</code> <span class="summary">A voyage</span></summary>
+<details class="operation GET" id="getVoyage">
+<summary><span class="method">GET</span> <code class="path">/api/v1/voyages/{id}</code> <span class="summary">A voyage</span></summary>
 <div class="inside">
 
 <form data-method="GET" data-path="/api/v1/voyages/{id}" data-schemes="TOKEN">
@@ -218,7 +218,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to GET /api/v1/voyages/{id}" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The voyage</summary>
+<summary><code class="code2">200</code> The voyage</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><a href="#schema/Voyage">Voyage</a></p>
@@ -256,7 +256,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -281,8 +281,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="getCourse">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/voyages/{id}/course</code> <span class="summary">The parameters that a run of a voyage takes</span></summary>
+<details class="operation GET" id="getCourse">
+<summary><span class="method">GET</span> <code class="path">/api/v1/voyages/{id}/course</code> <span class="summary">The parameters that a run of a voyage takes</span></summary>
 <div class="inside">
 <p class="text">A worker reads the course for that, which can take some seconds.</p>
 
@@ -301,7 +301,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to GET /api/v1/voyages/{id}/course" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The course</summary>
+<summary><code class="code2">200</code> The course</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><a href="#schema/Course">Course</a></p>
@@ -355,7 +355,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -380,8 +380,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="startRun">
-<summary><span class="method POST">POST</span> <code class="path">/api/v1/voyages/{id}/runs</code> <span class="summary">Ask for a run of a voyage</span></summary>
+<details class="operation POST" id="startRun">
+<summary><span class="method">POST</span> <code class="path">/api/v1/voyages/{id}/runs</code> <span class="summary">Ask for a run of a voyage</span></summary>
 <div class="inside">
 
 <form data-method="POST" data-path="/api/v1/voyages/{id}/runs" data-schemes="TOKEN">
@@ -431,7 +431,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to POST /api/v1/voyages/{id}/runs" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The run that the same request got before</summary>
+<summary><code class="code2">200</code> The run that the same request got before</summary>
 <div class="nested">
 <dl>
 <dt><code>Location</code> <span class="fact">header</span></dt>
@@ -507,7 +507,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>201</code> The new run</summary>
+<summary><code class="code2">201</code> The new run</summary>
 <div class="nested">
 <dl>
 <dt><code>Location</code> <span class="fact">header</span></dt>
@@ -583,7 +583,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -608,8 +608,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="listRuns">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/runs</code> <span class="summary">The runs that the program may see, the newest first</span></summary>
+<details class="operation GET" id="listRuns">
+<summary><span class="method">GET</span> <code class="path">/api/v1/runs</code> <span class="summary">The runs that the program may see, the newest first</span></summary>
 <div class="inside">
 
 <form data-method="GET" data-path="/api/v1/runs" data-schemes="TOKEN">
@@ -646,7 +646,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to GET /api/v1/runs" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> Runs</summary>
+<summary><code class="code2">200</code> Runs</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><span class="kind">object</span></p>
@@ -665,7 +665,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -690,8 +690,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="getRun">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/runs/{id}</code> <span class="summary">A run</span></summary>
+<details class="operation GET" id="getRun">
+<summary><span class="method">GET</span> <code class="path">/api/v1/runs/{id}</code> <span class="summary">A run</span></summary>
 <div class="inside">
 
 <form data-method="GET" data-path="/api/v1/runs/{id}" data-schemes="TOKEN">
@@ -715,7 +715,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to GET /api/v1/runs/{id}" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The run</summary>
+<summary><code class="code2">200</code> The run</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><a href="#schema/Run">Run</a></p>
@@ -786,7 +786,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -811,8 +811,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="applyRun">
-<summary><span class="method POST">POST</span> <code class="path">/api/v1/runs/{id}/apply</code> <span class="summary">Apply what a simulation showed</span></summary>
+<details class="operation POST" id="applyRun">
+<summary><span class="method">POST</span> <code class="path">/api/v1/runs/{id}/apply</code> <span class="summary">Apply what a simulation showed</span></summary>
 <div class="inside">
 <p class="text">A new run, with the parameters and the commits of the simulation. It is refused if the voyage or the approved commit has changed since.</p>
 
@@ -837,7 +837,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to POST /api/v1/runs/{id}/apply" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The run that the same request got before</summary>
+<summary><code class="code2">200</code> The run that the same request got before</summary>
 <div class="nested">
 <dl>
 <dt><code>Location</code> <span class="fact">header</span></dt>
@@ -913,7 +913,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>201</code> The new run</summary>
+<summary><code class="code2">201</code> The new run</summary>
 <div class="nested">
 <dl>
 <dt><code>Location</code> <span class="fact">header</span></dt>
@@ -989,7 +989,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -1014,8 +1014,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="cancelRun">
-<summary><span class="method POST">POST</span> <code class="path">/api/v1/runs/{id}/cancel</code> <span class="summary">Stop a run</span></summary>
+<details class="operation POST" id="cancelRun">
+<summary><span class="method">POST</span> <code class="path">/api/v1/runs/{id}/cancel</code> <span class="summary">Stop a run</span></summary>
 <div class="inside">
 <p class="text">One that waits is aborted at once. One that runs takes a moment to stop, and can be resumed.</p>
 
@@ -1034,7 +1034,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to POST /api/v1/runs/{id}/cancel" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The run</summary>
+<summary><code class="code2">200</code> The run</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><a href="#schema/Run">Run</a></p>
@@ -1105,7 +1105,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -1130,8 +1130,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="resumeRun">
-<summary><span class="method POST">POST</span> <code class="path">/api/v1/runs/{id}/resume</code> <span class="summary">Go on with a run that was interrupted</span></summary>
+<details class="operation POST" id="resumeRun">
+<summary><span class="method">POST</span> <code class="path">/api/v1/runs/{id}/resume</code> <span class="summary">Go on with a run that was interrupted</span></summary>
 <div class="inside">
 
 <form data-method="POST" data-path="/api/v1/runs/{id}/resume" data-schemes="TOKEN">
@@ -1166,7 +1166,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <section class="result" aria-label="Answer to POST /api/v1/runs/{id}/resume" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The run</summary>
+<summary><code class="code2">200</code> The run</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><a href="#schema/Run">Run</a></p>
@@ -1237,7 +1237,7 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -1262,8 +1262,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="listEvents">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/runs/{id}/events</code> <span class="summary">The events of a run, the oldest first</span></summary>
+<details class="operation GET" id="listEvents">
+<summary><span class="method">GET</span> <code class="path">/api/v1/runs/{id}/events</code> <span class="summary">The events of a run, the oldest first</span></summary>
 <div class="inside">
 <p class="text">As a list, or as they come with &#34;Accept: text/event-stream&#34;. The stream
 sends each event with its id; &#34;state&#34;, with the run, when the state
@@ -1307,7 +1307,7 @@ lost it goes on where it was with Last-Event-ID.</p>
 <section class="result" aria-label="Answer to GET /api/v1/runs/{id}/events" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> Events</summary>
+<summary><code class="code2">200</code> Events</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><span class="kind">object</span></p>
@@ -1329,7 +1329,7 @@ lost it goes on where it was with Last-Event-ID.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -1354,8 +1354,8 @@ lost it goes on where it was with Last-Event-ID.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="listFleets">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/fleets</code> <span class="summary">The fleets that the program may see, by name</span></summary>
+<details class="operation GET" id="listFleets">
+<summary><span class="method">GET</span> <code class="path">/api/v1/fleets</code> <span class="summary">The fleets that the program may see, by name</span></summary>
 <div class="inside">
 
 <form data-method="GET" data-path="/api/v1/fleets" data-schemes="TOKEN">
@@ -1380,7 +1380,7 @@ lost it goes on where it was with Last-Event-ID.</p>
 <section class="result" aria-label="Answer to GET /api/v1/fleets" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> Fleets, without their hosts</summary>
+<summary><code class="code2">200</code> Fleets, without their hosts</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><span class="kind">object</span></p>
@@ -1399,7 +1399,7 @@ lost it goes on where it was with Last-Event-ID.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -1424,8 +1424,8 @@ lost it goes on where it was with Last-Event-ID.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="getFleet">
-<summary><span class="method GET">GET</span> <code class="path">/api/v1/fleets/{id}</code> <span class="summary">A fleet, with its hosts and groups unless they are in a project</span></summary>
+<details class="operation GET" id="getFleet">
+<summary><span class="method">GET</span> <code class="path">/api/v1/fleets/{id}</code> <span class="summary">A fleet, with its hosts and groups unless they are in a project</span></summary>
 <div class="inside">
 
 <form data-method="GET" data-path="/api/v1/fleets/{id}" data-schemes="TOKEN">
@@ -1443,7 +1443,7 @@ lost it goes on where it was with Last-Event-ID.</p>
 <section class="result" aria-label="Answer to GET /api/v1/fleets/{id}" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The fleet</summary>
+<summary><code class="code2">200</code> The fleet</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><a href="#schema/Fleet">Fleet</a></p>
@@ -1480,7 +1480,7 @@ lost it goes on where it was with Last-Event-ID.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -1505,8 +1505,8 @@ lost it goes on where it was with Last-Event-ID.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="putHost">
-<summary><span class="method PUT">PUT</span> <code class="path">/api/v1/fleets/{id}/hosts/{name}</code> <span class="summary">Add a host to a fleet, or replace the one of that name</span></summary>
+<details class="operation PUT" id="putHost">
+<summary><span class="method">PUT</span> <code class="path">/api/v1/fleets/{id}/hosts/{name}</code> <span class="summary">Add a host to a fleet, or replace the one of that name</span></summary>
 <div class="inside">
 
 <form data-method="PUT" data-path="/api/v1/fleets/{id}/hosts/{name}" data-schemes="TOKEN">
@@ -1544,7 +1544,7 @@ lost it goes on where it was with Last-Event-ID.</p>
 <section class="result" aria-label="Answer to PUT /api/v1/fleets/{id}/hosts/{name}" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>200</code> The host</summary>
+<summary><code class="code2">200</code> The host</summary>
 <div class="nested">
 <p class="type"><code>application/json</code></p>
 <p class="type"><a href="#schema/Member">Member</a></p>
@@ -1556,7 +1556,7 @@ lost it goes on where it was with Last-Event-ID.</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
@@ -1581,8 +1581,8 @@ lost it goes on where it was with Last-Event-ID.</p>
 </details>
 </div>
 </details>
-<details class="operation" id="removeHost">
-<summary><span class="method DELETE">DELETE</span> <code class="path">/api/v1/fleets/{id}/hosts/{name}</code> <span class="summary">Take a host out of a fleet</span></summary>
+<details class="operation DELETE" id="removeHost">
+<summary><span class="method">DELETE</span> <code class="path">/api/v1/fleets/{id}/hosts/{name}</code> <span class="summary">Take a host out of a fleet</span></summary>
 <div class="inside">
 
 <form data-method="DELETE" data-path="/api/v1/fleets/{id}/hosts/{name}" data-schemes="TOKEN">
@@ -1604,13 +1604,13 @@ lost it goes on where it was with Last-Event-ID.</p>
 <section class="result" aria-label="Answer to DELETE /api/v1/fleets/{id}/hosts/{name}" hidden></section>
 <h4>Answers</h4>
 <details>
-<summary><code>204</code> It is out</summary>
+<summary><code class="code2">204</code> It is out</summary>
 <div class="nested">
 <p class="type">No content</p>
 </div>
 </details>
 <details>
-<summary><code>default</code> An error, as in RFC 9457</summary>
+<summary><code class="coded">default</code> An error, as in RFC 9457</summary>
 <div class="nested">
 <p class="type"><code>application/problem&#43;json</code></p>
 <p class="type"><a href="#schema/Problem">Problem</a></p>
