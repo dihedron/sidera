@@ -495,7 +495,7 @@ Before upgrading:
 - **Inventory**: hosts, groups, host sets with a selection language, inventory plugins, and `inventory show`.
 - **Plugins**: a Go SDK with a conformance harness (`pkg/sdk`), plugins pinned by hash in `sidera.lock`, operations on hosts, on APIs and on the controller.
 - **SSH**: strict host keys, keys, certificates, agent and jump hosts, `sudo` and `doas`, atomic file transfer, and a lease that keeps two runs off one host. A target needs `sshd` and a POSIX `sh`, nothing else.
-- **Core operations**: `cmd`, `file`, `user`, `pkg`, `service`, `facts`, `conn`, `system`, `disk` and `http`. A second run changes nothing.
+- **Core operations**: `cmd`, `file`, `user`, `pkg`, `service`, `facts`, `conn`, `system` and `http`. A second run changes nothing.
 - **Output**: a live view on a terminal, plain and JSON events, run records with `record list`, `show` and `diff`; values marked secret are redacted in logs, events, errors and records.
 - **Modules**, in [sidera-module-library](https://github.com/dihedron/sidera-module-library): OpenBao, Kafka, Patroni, OpenLDAP with Keycloak, and the CIS hardening of Ubuntu 24.04 and of Rocky Linux 9, which scores 100% in OpenSCAP.
 - **Signed releases**: archives for Linux, macOS and Windows, and `.deb`, `.rpm` and `.apk` packages for Linux.
