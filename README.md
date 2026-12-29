@@ -88,11 +88,11 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.20.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.21.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
-- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak, and no API (steps 4 and 5 of its [spec](.specs/sidera-serve.md), and B-46). Its production mode ran for eight hours with a replicated PostgreSQL, a load balancer and three workers, under 108 faults: every run ended, or waited for a person, and no recorded step was done twice ([what was seen](.specs/sidera-serve-soak.md)); it has not been tried for longer, or with many people at once. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
+- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak, and no API for programs yet (step 5 of its [spec](.specs/sidera-serve.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours with a replicated PostgreSQL, a load balancer and three workers, under 108 faults: every run ended, or waited for a person, and no recorded step was done twice ([what was seen](.specs/sidera-serve-soak.md)); it has not been tried for longer, or with many people at once. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
 - `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
@@ -148,6 +148,18 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.21.0
+
+- **Signing in to `sidera serve` with the account of the organisation** ([spec](.specs/sidera-sign-in.md)): at a provider of OpenID Connect such as Keycloak, or with a password that an LDAP directory checks. The section `sign_in` of the configuration names the providers, and the groups whose members may sign in. Whoever leaves those groups is signed out within five minutes of use, and at once when the provider ends the session itself.
+- Roles can be granted to the groups of a provider, on the page *People and roles*. The provider says who their members are.
+- `local: emergency` keeps one local user, for when the provider is down; `local: no` keeps none. Without `sign_in`, everything stays as it was.
+- SAML works through a broker such as Keycloak: the manual says how, and that who is removed at the provider of SAML stays signed in until their session at the broker ends.
+
+Before upgrading:
+
+- Start the workers first: they change the tables of the server. Stop the web processes until then.
+- A run is resumed only by the version that started it: let runs of 0.20 end first.
 
 ### 0.20.0
 
