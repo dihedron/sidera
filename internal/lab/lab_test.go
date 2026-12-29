@@ -270,7 +270,7 @@ func TestCourse(t *testing.T) {
 		t.Errorf("unknown host keys: %v\n%s", err, out)
 	}
 	out, err := course("--accept-new-hostkeys")
-	if err != nil || strings.Count(out, "accepted a new host key") != 3 {
+	if err != nil || strings.Count(out, "accepted a new host key") != len(families) {
 		t.Errorf("%v\n%s", err, out)
 	}
 	if out, err = course(); err != nil {

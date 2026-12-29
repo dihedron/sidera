@@ -60,7 +60,7 @@ func TestSecretSource(t *testing.T) {
 	sum := sha256.Sum256([]byte("toy-value-a"))
 	h := hex.EncodeToString(sum[:])
 	out, err := sidera("course", "apply", "main.star", "--accept-new-hostkeys", "-o", "plain", "--dir", "runs")
-	if err != nil || !strings.Contains(out, "main=["+strings.Repeat(`["`+h+`","`+h+`"],`, 2)+`["`+h+`","`+h+`"]]`) {
+	if err != nil || !strings.Contains(out, "main=["+strings.Repeat(`["`+h+`","`+h+`"],`, len(families)-1)+`["`+h+`","`+h+`"]]`) {
 		t.Errorf("apply: %v\n%s", err, out)
 	}
 	if out, err := sidera("course", "apply", "fail.star", "-o", "plain", "--dir", "runs"); err == nil {
