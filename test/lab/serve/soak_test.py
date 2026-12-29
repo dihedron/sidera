@@ -62,6 +62,9 @@ class Checks(unittest.TestCase):
         self.assertEqual(checks.leak(flat), [])
         self.assertEqual(checks.leak([(t, t) for t in range(0, 3000, 60)]), [])
         self.bad(checks.leak([(t, 100 + t / 60) for t in range(0, 14400, 60)]), "grew")
+        floor = checks.FLOORS["connections"]
+        self.assertEqual(checks.leak([(t, 3 + t // 60 % 5) for t in range(0, 14400, 60)], floor=floor), [])
+        self.bad(checks.leak([(t, 3 + t // 1200) for t in range(0, 14400, 60)], floor=floor), "grew")
 
 
 if __name__ == "__main__":
