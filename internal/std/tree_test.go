@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -43,6 +44,9 @@ func TestReadTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "d 755 - .\nd 755 - ./a\nf 644 " + checksum([]byte("x")) + " ./a/b c\nf 755 " + checksum([]byte("#!/bin/sh\n")) + " ./a/run\nd 755 - ./empty\n"
+	if runtime.GOOS == "windows" { // which has no executable files: file.tree wants a mode there
+		want = strings.ReplaceAll(want, "f 755", "f 644")
+	}
 	if got := string(manifest(entries)); got != want {
 		t.Errorf("got\n%swant\n%s", got, want)
 	}
@@ -58,6 +62,9 @@ func TestReadTree(t *testing.T) {
 			return os.Truncate(filepath.Join(r, "big"), maxTreeBytes+1)
 		},
 	} {
+		if runtime.GOOS == "windows" && (name == "a line break" || name == "a backslash") {
+			continue // no file there can have it
+		}
 		r := planted(t, map[string]string{"f": ""})
 		if err := add(r); err != nil {
 			t.Fatal(err)
