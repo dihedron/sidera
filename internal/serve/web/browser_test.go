@@ -37,7 +37,8 @@ func again(do chromedp.Action[chromedp.Void]) chromedp.Action[chromedp.Void] {
 	return func(ctx context.Context, target *chromedp.Target) (chromedp.Void, error) {
 		for {
 			v, err := do(ctx, target)
-			if err == nil || ctx.Err() != nil || !strings.Contains(err.Error(), "Could not find node with given id") {
+			gone := err != nil && (strings.Contains(err.Error(), "Could not find node with given id") || strings.Contains(err.Error(), "No node with given id found"))
+			if !gone || ctx.Err() != nil {
 				return v, err
 			}
 		}

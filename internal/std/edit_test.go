@@ -28,6 +28,13 @@ func TestEditLine(t *testing.T) {
 		{"two lines", "", lineIn{Line: "a\nb"}, "", "more than one line"},
 		{"bad match", "", lineIn{Line: "a", Match: "("}, "", "match: "},
 		{"bad after", "", lineIn{Line: "a", After: "("}, "", "after: "},
+		{"before", "a\nb1\nc\nb2\n", lineIn{Line: "n", Before: "^b"}, "a\nn\nb1\nc\nb2\n", ""},
+		{"before the first line", "b\n", lineIn{Line: "n", Before: "^b"}, "n\nb\n", ""},
+		{"before nothing", "a\n", lineIn{Line: "n", Before: "^b"}, "a\nn\n", ""},
+		{"before, but there", "b\nn\n", lineIn{Line: "n", Before: "^b"}, "b\nn\n", ""},
+		{"match goes first", "b\nx1\n", lineIn{Line: "x2", Match: "^x", Before: "^b"}, "b\nx2\n", ""},
+		{"bad before", "", lineIn{Line: "a", Before: "("}, "", "before: "},
+		{"both", "", lineIn{Line: "a", After: "a", Before: "b"}, "", "give one of them"},
 	} {
 		got, err := editLine(c.text, c.in)
 		check(t, c.name, got, err, c.want, c.err)
@@ -65,6 +72,8 @@ func TestEditBlock(t *testing.T) {
 		{"marker", "", blockIn{Block: "x", Marker: "#"}, "", "{mark}"},
 		{"marker in the block", "", blockIn{Block: "# END", Marker: m}, "", "has the marker"},
 		{"bad after", "", blockIn{Block: "x", Marker: m, After: "("}, "", "after: "},
+		{"before", "a\nb\nb\n", blockIn{Block: "x", Marker: m, Before: "b"}, "a\n# BEGIN\nx\n# END\nb\nb\n", ""},
+		{"both", "", blockIn{Block: "x", Marker: m, After: "a", Before: "b"}, "", "give one of them"},
 	} {
 		got, err := editBlock(c.text, c.in)
 		check(t, c.name, got, err, c.want, c.err)
@@ -90,9 +99,10 @@ func TestEditReplace(t *testing.T) {
 
 // An edit made twice is an edit made once.
 func FuzzEdit(f *testing.F) {
-	f.Add("a\nb\n", "b", "^a", "")
-	f.Add("# BEGIN\n# END", "x", "", "#")
-	f.Fuzz(func(t *testing.T, text, line, match, after string) {
+	f.Add("a\nb\n", "b", "^a", "", "")
+	f.Add("# BEGIN\n# END", "x", "", "#", "")
+	f.Add("a\nb\n", "n", "", "", "^b")
+	f.Fuzz(func(t *testing.T, text, line, match, after, before string) {
 		twice := func(what string, edit func(string) (string, error)) {
 			once, err := edit(text)
 			if err != nil {
@@ -109,11 +119,11 @@ func FuzzEdit(f *testing.F) {
 				continue
 			}
 			twice("line "+state, func(s string) (string, error) {
-				return editLine(s, lineIn{Line: line, Match: match, After: after, State: state})
+				return editLine(s, lineIn{Line: line, Match: match, After: after, Before: before, State: state})
 			})
 		}
 		twice("block", func(s string) (string, error) {
-			return editBlock(s, blockIn{Block: line, Marker: "# {mark}", After: after})
+			return editBlock(s, blockIn{Block: line, Marker: "# {mark}", After: after, Before: before})
 		})
 		twice("replace", func(s string) (string, error) { return editReplace(s, replaceIn{Regex: match, Repl: line}) })
 	})

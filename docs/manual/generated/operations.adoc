@@ -566,7 +566,7 @@ Makes sure that a text file has a block of lines between two markers.
 
 _target, ensures._
 
-The markers are lines of the file that say where the block begins and ends, so that the next run finds it and replaces it, and the rest of the file is not touched. A new block goes after the last line that matches after, or at the end. An empty block removes the block and its markers. Two blocks in one file need different markers, each with {mark} in it.
+The markers are lines of the file that say where the block begins and ends, so that the next run finds it and replaces it, and the rest of the file is not touched. A new block goes after the last line that matches after, before the first one that matches before, or at the end; only one of after and before can be given. A block that is there already is not moved. An empty block removes the block and its markers. Two blocks in one file need different markers, each with {mark} in it.
 
 .Arguments
 [cols="1,3"]
@@ -588,6 +588,10 @@ the lines around the block; {mark} becomes BEGIN and END (default "# {mark} mana
 | `after`
 | `optional[string]` +
 regular expression: a new block goes after the last line that matches (default: at the end)
+
+| `before`
+| `optional[string]` +
+regular expression: a new block goes before the first line that matches (default: at the end)
 
 | `create`
 | `optional[bool]` +
@@ -624,7 +628,7 @@ the file
 of the content
 |===
 
-*Fails:* With precondition when there is no file and create is not set, when the path is a symbolic link, or when only one of the markers is there or they are in the wrong order. With `invalid_content` when validate refuses the result, and with `concurrent_modification` when somebody changed the file in the meantime. The old file stays.
+*Fails:* With precondition when there is no file and create is not set, when the path is a symbolic link, or when only one of the markers is there or they are in the wrong order. With `invalid_argument` for a wrong expression, or for both after and before. With `invalid_content` when validate refuses the result, and with `concurrent_modification` when somebody changed the file in the meantime. The old file stays.
 
 [source,python]
 ----
@@ -988,7 +992,7 @@ Makes sure that a text file has a line, or does not have it.
 
 _target, ensures._
 
-Without match, the line is added unless it is there. With match, the last line that matches is replaced, or the line is added when none does; that is how to change a setting whose old value is not known. A new line goes after the last one that matches after, or at the end. With `state = "absent"` every line that is the same is removed, and with match those that match too.
+Without match, the line is added unless it is there. With match, the last line that matches is replaced, or the line is added when none does; that is how to change a setting whose old value is not known. A new line goes after the last one that matches after, before the first one that matches before, or at the end; only one of after and before can be given. A line that is there already is not moved. With `state = "absent"` every line that is the same is removed, and with match those that match too.
 
 The file is read, changed on the controller and put back in one step, if nobody changed it meanwhile. For a file that the course knows in full use `file.content`.
 
@@ -1016,6 +1020,10 @@ regular expression (RE2) of the line to replace, the last that matches; with sta
 | `after`
 | `optional[string]` +
 regular expression: a new line goes after the last line that matches (default: at the end)
+
+| `before`
+| `optional[string]` +
+regular expression: a new line goes before the first line that matches (default: at the end)
 
 | `create`
 | `optional[bool]` +
@@ -1052,11 +1060,12 @@ the file
 of the content
 |===
 
-*Fails:* With precondition when there is no file and create is not set, or when the path is a symbolic link. With `invalid_content` when validate refuses the result, with `concurrent_modification` when somebody changed the file in the meantime, and with `invalid_argument` for a wrong expression. The old file stays.
+*Fails:* With precondition when there is no file and create is not set, or when the path is a symbolic link. With `invalid_content` when validate refuses the result, with `concurrent_modification` when somebody changed the file in the meantime, and with `invalid_argument` for a wrong expression, or for both after and before. The old file stays.
 
 [source,python]
 ----
 file.line(h, path = "/etc/ssh/sshd_config", line = "PermitRootLogin no", match = "^#?PermitRootLogin ", validate = ["sshd", "-t", "-f", "{}"], _become = True)
+file.line(h, path = "/etc/ssh/sshd_config", line = "AllowGroups admins", match = "^AllowGroups ", before = "^Match ", _become = True)  # a setting for all, not of a Match block
 ----
 
 === file.link

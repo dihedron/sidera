@@ -14,6 +14,7 @@ type lineIn struct {
 	State    string   `sidera:"state,enum=present|absent,default=present" doc:"present makes sure the line is there; absent removes it, or the lines that match"`
 	Match    string   `sidera:"match" doc:"regular expression (RE2) of the line to replace, the last that matches; with state = \"absent\", of the lines to remove"`
 	After    string   `sidera:"after" doc:"regular expression: a new line goes after the last line that matches (default: at the end)"`
+	Before   string   `sidera:"before" doc:"regular expression: a new line goes before the first line that matches (default: at the end)"`
 	Create   bool     `sidera:"create" doc:"make the file if there is none"`
 	Mode     string   `sidera:"mode" doc:"octal"`
 	Owner    string   `sidera:"owner" doc:"its owner, by name or number"`
@@ -26,6 +27,7 @@ type blockIn struct {
 	Block    string   `sidera:"block" doc:"the text between the markers; none removes the block"`
 	Marker   string   `sidera:"marker,default=# {mark} managed by sidera" doc:"the lines around the block; {mark} becomes BEGIN and END"`
 	After    string   `sidera:"after" doc:"regular expression: a new block goes after the last line that matches (default: at the end)"`
+	Before   string   `sidera:"before" doc:"regular expression: a new block goes before the first line that matches (default: at the end)"`
 	Create   bool     `sidera:"create" doc:"make the file if there is none"`
 	Mode     string   `sidera:"mode" doc:"octal"`
 	Owner    string   `sidera:"owner" doc:"its owner, by name or number"`
@@ -121,11 +123,25 @@ func join(ls []string) string {
 	return strings.Join(ls, "\n") + "\n"
 }
 
-// place is the index where new lines go: after the last line that matches, or
-// at the end.
-func place(ls []string, after string) (int, error) {
-	re, err := pattern("after", after)
-	if err != nil || re == nil {
+// place is the index where new lines go: after the last line that matches
+// after, before the first one that matches before, or at the end. The first,
+// since what is asked to stand before something, such as the Match blocks of
+// sshd_config, has to stand before all of it.
+func place(ls []string, after, before string) (int, error) {
+	if after != "" && before != "" {
+		return 0, invalid("after and before: give one of them")
+	}
+	re, err := pattern("before", before)
+	if err != nil {
+		return 0, err
+	}
+	if re != nil {
+		if i := slices.IndexFunc(ls, re.MatchString); i >= 0 {
+			return i, nil
+		}
+		return len(ls), nil
+	}
+	if re, err = pattern("after", after); err != nil || re == nil {
 		return len(ls), err
 	}
 	for i, l := range slices.Backward(ls) {
@@ -138,7 +154,7 @@ func place(ls []string, after string) (int, error) {
 
 // editLine makes sure that the text s has the line, or that it does not. With
 // match, the last line that matches is replaced; without a match, or without
-// match, the line goes after the place that after names, unless it is there
+// match, the line goes to the place that after or before names, unless it is there
 // already. With state absent, every line that is equal or matches is removed.
 func editLine(s string, in lineIn) (string, error) {
 	if strings.Contains(in.Line, "\n") {
@@ -170,7 +186,7 @@ func editLine(s string, in lineIn) (string, error) {
 	if slices.Contains(ls, in.Line) {
 		return s, nil
 	}
-	i, err := place(ls, in.After)
+	i, err := place(ls, in.After, in.Before)
 	if err != nil {
 		return "", err
 	}
@@ -180,7 +196,7 @@ func editLine(s string, in lineIn) (string, error) {
 // editBlock makes sure that the text s has the block between its two markers,
 // or neither the block nor the markers if the block is empty. A block that is
 // there is replaced where it is; a new one goes to the place that after
-// names. With only one marker, or with the two in the wrong order, it
+// or before names. With only one marker, or with the two in the wrong order, it
 // refuses: what lies between them cannot be known.
 func editBlock(s string, in blockIn) (string, error) {
 	if strings.Count(in.Marker, "{mark}") != 1 || strings.Contains(in.Marker, "\n") {
@@ -202,7 +218,7 @@ func editBlock(s string, in blockIn) (string, error) {
 		if block == nil {
 			return s, nil
 		}
-		i, err := place(ls, in.After)
+		i, err := place(ls, in.After, in.Before)
 		if err != nil {
 			return "", err
 		}
