@@ -442,9 +442,14 @@ type happening struct {
 	At                time.Time
 	Class, What, Host string
 	Text, Details     string
+	// Stdout and Stderr are what a command printed; ID tells the tabs that show
+	// them from those of the other events of the page.
+	Stdout, Stderr, ID string
 }
 
-// show makes a line of an event; false if the page leaves it out.
+// show makes a line of an event; false if the page leaves it out. What a command
+// printed is in its result. One that fails has none: then it is in the event
+// of the script, which has a line for that alone.
 func show(raw []byte) (h happening, ok bool, err error) {
 	var e engine.Event
 	if err := json.Unmarshal(raw, &e); err != nil {
@@ -481,6 +486,17 @@ func show(raw []byte) (h happening, ok bool, err error) {
 		case e.Attrs["changed"] == true:
 			h.Class, h.Text = "is-changed", "changed"
 		}
+		if out, ok := e.Attrs["out"].(map[string]any); ok { // that of another operation can be of any type
+			h.Stdout, _ = out["stdout"].(string)
+			h.Stderr, _ = out["stderr"].(string)
+		}
+	case engine.Exec:
+		h.Stdout, h.Stderr = text("stdout"), text("stderr")
+		code := text("exit_code")
+		if code == "" || code == "0" || h.Stdout == "" && h.Stderr == "" {
+			return h, false, nil
+		}
+		h.What, h.Text = text("op"), "exit code "+code
 	case engine.Log:
 		if text("level") == "debug" {
 			return h, false, nil
@@ -538,6 +554,7 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 					s.Log.ErrorContext(ctx, "an event is not shown", "run", n, "part", e.Part, "seq", e.Seq, "error", err)
 				}
 				if ok {
+					h.ID = fmt.Sprintf("%d-%d", e.Part, e.Seq)
 					if err := page.ExecuteTemplate(&lines, "event", h); err != nil {
 						return err
 					}

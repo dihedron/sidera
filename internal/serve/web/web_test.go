@@ -720,7 +720,18 @@ func TestShow(t *testing.T) {
 			t.Errorf("%s: %q, %v, want %q", raw, got, err, want)
 		}
 	}
-	for _, raw := range []string{`{"type":"exec"}`, `{"type":"log","attrs":{"level":"debug"}}`} {
+	for raw, want := range map[string]string{
+		`{"type":"op.end","attrs":{"op":"cmd.sh","ok":true,"out":{"stdout":"a\n","stderr":"b\n","exit_code":0}}}`:        "cmd.sh|ok|a\n|b\n",
+		`{"type":"op.end","attrs":{"op":"x.y","ok":true,"out":"text"}}`:                                                  "x.y|ok||",
+		`{"type":"op.end","attrs":{"op":"x.y","ok":true,"out":{"stdout":3}}}`:                                            "x.y|ok||",
+		`{"type":"exec","attrs":{"op":"cmd.sh","exit_code":7,"stdout":"","stderr":"no\n","script":"cmd_sh","ok":false}}`: "cmd.sh|exit code 7||no\n",
+	} {
+		h, ok, err := show([]byte(raw))
+		if got := strings.Join([]string{h.What, h.Text, h.Stdout, h.Stderr}, "|"); !ok || err != nil || got != want {
+			t.Errorf("%s: %q, %v, want %q", raw, got, err, want)
+		}
+	}
+	for _, raw := range []string{`{"type":"exec"}`, `{"type":"exec","attrs":{"exit_code":0,"stdout":"x"}}`, `{"type":"exec","attrs":{"exit_code":1}}`, `{"type":"log","attrs":{"level":"debug"}}`} {
 		if _, ok, err := show([]byte(raw)); ok || err != nil {
 			t.Errorf("%s: %v, %v", raw, ok, err)
 		}

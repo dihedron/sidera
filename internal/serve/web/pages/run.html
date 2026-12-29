@@ -35,5 +35,8 @@
 </tbody></table></div>{{end}}
 </section>{{end}}
 
-{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}" data-local="time">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span><span class="what">{{.What}} <span class="muted">{{visible .Text}}</span></span>{{with .Details}}<details><summary>Changes</summary><pre>{{visible .}}</pre></details>{{end}}</li>
+{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}" data-local="time">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span><span class="what">{{.What}} <span class="muted">{{visible .Text}}</span></span>{{with .Details}}<details><summary>Changes</summary><pre>{{visible .}}</pre></details>{{end}}{{if or .Stdout .Stderr}}<details><summary>Output</summary><div class="tabs" role="radiogroup" aria-label="Output">
+<input type="radio" name="out-{{.ID}}" id="stdout-{{.ID}}"{{if .Stdout}} checked{{else}} disabled{{end}}><label for="stdout-{{.ID}}">stdout</label>
+<input type="radio" name="out-{{.ID}}" id="stderr-{{.ID}}"{{if not .Stderr}} disabled{{else if not .Stdout}} checked{{end}}><label for="stderr-{{.ID}}">stderr</label>
+<pre>{{visible .Stdout}}</pre><pre>{{visible .Stderr}}</pre></div></details>{{end}}</li>
 {{end}}

@@ -1,0 +1,1 @@
+{"type": "op.end", "ts": "2026-12-29T12:00:00Z", "attrs": {"op": "cmd.sh", "host": "web1", "ok": true, "changed": true, "out": {"exit_code": 0, "stdout": "listening on 443\n<img src=x onerror=alert(1)>\n", "stderr": "a \u001b[31mwarning\n"}}}

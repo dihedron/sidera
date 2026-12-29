@@ -14,6 +14,9 @@ import (
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
 )
 
 func chrome(t *testing.T) string {
@@ -145,7 +148,23 @@ func TestBrowser(t *testing.T) {
 	step("change it", chromedp.Click(chromedp.CSS(`a[href$="/edit"]`)), chromedp.WaitVisible(chromedp.CSS(`textarea[name=params]`)), chromedp.SendKeys(chromedp.CSS(`input[name=limit]`), "host:web1"+kb.Enter), has("host:web1"))
 	step("search", chromedp.Navigate(w.url+"/runs"), chromedp.SendKeys(chromedp.CSS(`input[name=text]`), "nobody"+kb.Enter), has("No runs."), chromedp.SetValue(chromedp.CSS(`input[name=text]`), "large"), chromedp.Click(chromedp.CSS(`.filters button`)), chromedp.WaitVisible(chromedp.CSS(`td a[href^="/runs/"]`)))
 	shot("search")
+	// there is no host here to print something
+	db, err := pgx.Connect(t.Context(), dbostest.Shared(t).URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close(context.Background()) }()
+	if _, err := db.Exec(t.Context(), `INSERT INTO sidera_serve.events (account, run, part, seq, event) SELECT account, run, part, max(seq) + 1, $2 FROM sidera_serve.events WHERE account = $1 GROUP BY account, run, part`, w.account, testFile("output.json")); err != nil {
+		t.Fatal(err)
+	}
 	step("back to the run", chromedp.Click(chromedp.CSS(`td a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("What the course returned"), has("end served /large"))
+	step("the output", chromedp.Click(chromedp.CSS(`.events details:has(.tabs) summary`)), has("listening on 443"))
+	shot("stdout")
+	step("the other tab, by keyboard", chromedp.Focus(chromedp.CSS(`.tabs input:checked`)), chromedp.KeyEvent(kb.ArrowRight), has("a \u241b[31mwarning"))
+	shot("stderr")
+	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("main img").length + document.querySelector("main").innerText.includes("listening on 443")`)); n != 0 || err != nil {
+		t.Errorf("both tabs are shown, or an output became a part of the page: %d, %v", n, err)
+	}
 	// those of the page, and those of the events that came later
 	times, err := chromedp.Run(ctx, chromedp.Evaluate[[][3]string](`[...document.querySelectorAll("main time")].map(t => [t.dateTime, t.textContent, t.title])`))
 	if err != nil || len(times) < 5 {
