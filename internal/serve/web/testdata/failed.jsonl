@@ -1,0 +1,8 @@
+{"type": "exec", "task_id": "main/a", "attrs": {"host": "a", "exit_code": 7, "stdout": "partly", "stderr": "it broke"}}
+{"type": "exec", "task_id": "main/b", "attrs": {"host": "b", "exit_code": 1, "stdout": "of b", "stderr": ""}}
+{"type": "op.end", "task_id": "main/b", "attrs": {"host": "b", "op": "cmd.sh", "ok": false, "error": "no"}}
+{"type": "op.end", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.sh", "ok": false, "error": "exit code 7"}}
+{"type": "op.end", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.sh", "ok": false, "error": "timeout"}}
+{"type": "exec", "task_id": "main/a", "attrs": {"host": "a", "exit_code": 1, "stdout": "a probe", "stderr": ""}}
+{"type": "op.end", "task_id": "main/a", "attrs": {"host": "a", "op": "pkg.install", "ok": true}}
+{"type": "op.end", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.sh", "ok": false, "error": "later"}}
