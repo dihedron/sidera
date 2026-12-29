@@ -88,20 +88,21 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.19.1, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.20.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
-- `sidera serve` has no sign-in through OpenID Connect or SAML, only through LDAP, and no API (steps 4 and 5 of its [spec](.specs/sidera-serve.md), and B-46). Its production mode has not been tried with a replicated PostgreSQL or behind a load balancer yet. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
+- `sidera serve` has no sign-in through OpenID Connect or SAML, only through LDAP, and no API (steps 4 and 5 of its [spec](.specs/sidera-serve.md), and B-46). Its production mode ran for eight hours with a replicated PostgreSQL, a load balancer and three workers, under 108 faults: every run ended, or waited for a person, and no recorded step was done twice ([what was seen](.specs/sidera-serve-soak.md)); it has not been tried for longer, or with many people at once. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
 - `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
 - `re` has no backreferences or lookaround (RE2), and `re.sub` takes no function. A style applies to a whole message.
+- SSH has a post-quantum key exchange with hosts that offer `mlkem768x25519-sha256` (OpenSSH 9.9 and newer; Enterprise Linux 9 turns it off). OpenSSH 8.5 to 9.8 has only `sntrup761x25519-sha512`, which Go's SSH library lacks, so those hosts get a classical one.
 - `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.3.0).
 - There is no operation for debconf answers (a `debian` plugin is the plan): `cmd.ensure` with `secret_env` sets them meanwhile.
 - On Alpine, changing an existing user needs the `shadow` package (B-15).
-- Targets are tested on Debian, Ubuntu, AlmaLinux, Rocky Linux, Alpine, openSUSE and Arch Linux, and on FreeBSD, OpenBSD and NetBSD (amd64). NetBSD cannot take a user out of a group. On those three, `state = "latest"` has not been tested on an outdated package.
+- Targets are tested on Debian, Ubuntu (24.04 and 26.04), AlmaLinux and Rocky Linux (9 and 10), Alpine, openSUSE and Arch Linux, and on FreeBSD, OpenBSD and NetBSD (amd64). NetBSD cannot take a user out of a group. On those three, `state = "latest"` has not been tested on an outdated package.
 - As root, file operations refuse directories that another account can change, such as a home directory: use `_become = "user"` there.
 
 ## Verify a release
@@ -122,8 +123,8 @@ The `.deb` and `.rpm` packages are also signed themselves, with the same key; `r
 Plugins are released on their own, signed in the same way with keys of their own. The first is [sidera-lxd-plugin](https://github.com/dihedron/sidera-lxd-plugin), which manages LXD. Download its archive for your platform from its releases, check it as above with the plugin's `signing-key.asc`, then, in the project:
 
 ```bash
-tar xzf sidera-lxd-plugin_0.7.0_Linux_x86_64.tar.gz sidera-lxd
-sidera plugin install lxd@0.7.0 ./sidera-lxd   # copies the binary and pins it in sidera.lock
+tar xzf sidera-lxd-plugin_0.8.0_Linux_x86_64.tar.gz sidera-lxd
+sidera plugin install lxd@0.8.0 ./sidera-lxd   # copies the binary and pins it in sidera.lock
 ```
 
 Courses then `load("@op//lxd", "lxd")`.
@@ -147,6 +148,19 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.20.0
+
+- **Post-quantum key exchange over SSH** ([spec](.specs/sidera-post-quantum.md)): `ssh.post_quantum: require` in `sidera.yaml` refuses a host without one, before the login. By default sidera prefers it, as before. The new event `host.connect` says what each connection got, and `sidera logbook show` names the hosts with a classical exchange. `known_hosts` may hold ML-DSA keys, and `local.ssh_key` makes one with `type = "mldsa44-ed25519"`.
+- **Changed**: sidera no longer offers key exchanges with SHA-1.
+- **Fixed**: a call that was cancelled while it wrote a file could leave `.sr.XXXXXXXXXX` next to it, with a part of the content, on hosts whose shell is `dash` or BusyBox.
+- **Tested**: `sidera serve` in production mode for eight hours under faults, and targets with Ubuntu 26.04, AlmaLinux 10 and Rocky Linux 10.
+
+Before upgrading:
+
+- A server that has only key exchanges with SHA-1 is no longer reached: update its SSH server.
+- Files `.sr.XXXXXXXXXX` that earlier versions left on hosts stay there. They can be deleted while no run is going on.
+- A run is resumed only by the version that started it: let runs of 0.19 end first.
 
 ### 0.19.1
 

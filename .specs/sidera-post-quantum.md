@@ -1,6 +1,6 @@
 # Post-quantum cryptography in sidera and its plugins
 
-Status: **approved** (2026-12-29). Backlog B-60. Completes sections 9, 10 and 11 of [sidera-core-engine.md](sidera-core-engine.md).
+Status: **built** (approved 2026-12-29). Backlog B-60. Completes sections 9, 10 and 11 of [sidera-core-engine.md](sidera-core-engine.md).
 
 Who records traffic today can decrypt it once a large quantum computer exists, if its keys were agreed on with a classical exchange alone. sidera carries passwords and private keys, so this matters now. Signatures are less urgent: one is forged only while a connection is made.
 
