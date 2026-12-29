@@ -172,8 +172,8 @@ What building it settled, for both modules:
 ### 4.3 `jobs`
 
 ```python
-jobs.job(h, name = "backup", argv = ["/usr/local/bin/backup", "--all"], at = "30 2 * * *", user = "backup")
-jobs.no_job(h, "backup")
+job(h, name = "backup", argv = ["/usr/local/bin/backup", "--all"], at = "30 2 * * *", user = "backup")
+no_job(h, "backup")
 ```
 
 - With systemd it writes a service and a timer, `sidera-job-NAME`. Elsewhere it writes a marked line in the crontab of the user. `backend` chooses one of them.
@@ -182,12 +182,13 @@ jobs.no_job(h, "backup")
 - `zone`, `catch_up` (after the host was off) and `jitter` are for systemd only, and `unsupported` with cron.
 - The output goes to the journal, or with cron to its mail.
 - To run a course at set times, use a schedule of `sidera serve` instead. A job runs on the host, also when no server reaches it.
+- What building it settled: a job is removed where it was when it moves between systemd and cron or to another user, or it would run twice. A host with cron where no cron daemon runs is refused. The timer has `AccuracySec=1s`, as systemd may otherwise be a minute late.
 
 ### 4.4 `firewall`
 
 ```python
-firewall.opened(h, port = 5432, source = "10.0.0.0/24")        # in the firewall that is there
-firewall.rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}])   # one of its own
+opened(h, port = 5432, source = "10.0.0.0/24")        # in the firewall that is there
+rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}])   # one of its own
 ```
 
 - `opened` and `closed` change one rule of `firewalld` or `ufw`, now and for the next start, whichever runs. If neither does, they fail, as they would otherwise seem to protect something.
@@ -196,6 +197,13 @@ firewall.rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}]
 - **It does not lock sidera out.** The module asks the host for the address and the port of its own SSH connection, and refuses rules that would not accept a new one like it, also in a simulation. With a jump host that is the address of the jump host.
 - It covers what comes in for the host itself. Ports that Docker publishes are forwarded and pass by it; the manual says so.
 - Debian, Ubuntu and Enterprise Linux at first.
+
+What building it settled:
+
+- `no_rules` removes the table, as there was no way back.
+- `closed` refuses to remove a rule that lets sidera's own connection in.
+- The table has a service of its own, `sidera-firewall`, tied to `nftables.service`: that one removes all tables when it starts.
+- `replace` does not help beside a table of nftables that somebody else made: only `firewalld` and `ufw` can be turned off.
 
 ## 5. Threat model
 
