@@ -24,6 +24,24 @@ Fails:
 Example:
   file.copy(h, src = "shop/shop.service", dest = "/etc/systemd/system/shop.service", mode = "0644", _become = True)
 
+# file.tree
+
+Makes a directory of the host the same as one of the project, with everything in it.
+
+The host compares the files by their checksum, and only those that differ are sent. Each takes its place in one step, but the tree as a whole does not: to switch all of it at once, use a directory for each release, and file.link. What else is in dest stays, unless delete is set: then it is removed. The diff says how many files and directories are new, differ or go, and names the first 20 of each.
+
+mode is for all files and dir_mode for all directories, dest too. What is not given stays as it is; a new file has 0755 if that of the project is executable and 0644 otherwise, and a new directory 0755. dest itself is made if only it is missing.
+
+As root, all directories must belong to root, and no other account may write in them, as it could lead root elsewhere with a link. For a tree that belongs to another account, make dest with file.directory and give _become the name of that account.
+
+It takes 10000 files and directories, and 1 GiB. For more, use file.unpack.
+
+Fails:
+  With local_file when src is no directory, when it has a symbolic link, a special file or a name that cannot be sent, when a file changes while it is sent, and when delete is set and src has no files. With precondition when dest or a path in it is something else than in the project, such as a link in the place of a directory, when another account could change a directory, and with delete when dest is the root directory or one directly below it. With too_large above the limits, with missing_tool without tar, find or xargs, and with concurrent_modification when somebody changed a file in the meantime. A failure may leave a part of the tree changed; a file is always the old one or the new one.
+
+Example:
+  file.tree(h, src = "shop/www", dest = "/srv/www", group = "www-data", mode = "0640", dir_mode = "0750", delete = True, _become = True)
+
 # file.directory
 
 Makes sure that a directory is there, with its mode and owner.

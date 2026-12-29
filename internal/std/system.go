@@ -91,6 +91,7 @@ func userOps() []sdk.Operation {
 			}
 			return sdk.Script{Name: "group", Text: text("group"), Args: []string{in.Name, in.State, gid, flag(in.System)}}, err
 		}, func(o *sdk.Output) (groupOut, error) { return groupOut{GID: id(o.Get("gid"))}, nil }),
+		planned("authorized_keys", doc("user.authorized_keys"), userAuthorizedKeys),
 	}
 }
 

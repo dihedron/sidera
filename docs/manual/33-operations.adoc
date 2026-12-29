@@ -127,6 +127,37 @@ file.content(h, path = "/etc/sudoers.d/deploy", data = rules, mode = "0440",
 
 The program sees that one file, in the directory of the old one, under a name that starts with `.sr.`. So this does not suit a file that is only a part of a configuration, such as a site of nginx, nor a program that wants a certain name, such as `systemd-analyze verify`: check those with `cmd.query` after the change.
 
+=== A directory of the project
+
+`file.tree` makes a directory of the host the same as one of the project:
+
+[source,python]
+----
+file.tree(h, src = "shop/www", dest = "/srv/www", group = "www-data",
+          mode = "0640", dir_mode = "0750", delete = True, _become = True)
+----
+
+The host compares the files by their checksum, and only those that differ are sent, in one transfer. The diff gives how many files and directories are new, differ or go, and the first 20 of each. Without `delete`, what else is in `dest` stays.
+
+* Each file takes its place in one step, and the tree as a whole does not. To switch all of it at once, make a directory for each release, and point a link at it with `file.link`.
+* As root, all directories of the tree belong to root, and nobody else can write in them. For a tree of another account, make `dest` with `file.directory` and `owner = "www-data"`, and call `file.tree` with `_become = "www-data"`.
+* A directory of the host that the project does not have, such as `uploads`, may belong to anybody, unless `delete` is set: that would remove it.
+* Symbolic links in `src` are refused. With `delete`, `dest` can be neither `/` nor a directory directly below it.
+
+=== SSH keys of a user
+
+`user.authorized_keys` lets keys in, or takes them out:
+
+[source,python]
+----
+user.authorized_keys(h, user = "deploy", keys = [local.read(src = "keys/ci.pub").out.content],
+                     exclusive = True, _become = True)
+----
+
+Two lines with the same key are about the same key: other options, such as `from="10.0.0.0/8"`, or another comment change the line. With `exclusive`, no other key stays, also none that somebody added by hand. The diff names keys by their fingerprint, as `ssh-keygen -l` does.
+
+If sidera signs in as that user, keep the key that it signs in with in the list. A key that is taken out counts from the next connection.
+
 === The modes and the owner of a tree
 
 `file.attrs` with `recurse = True` sets a directory and everything in it:

@@ -291,6 +291,145 @@ func TestFileCopyAndFetch(t *testing.T) {
 	b.want(`["invalid_argument"]`, `kind(file.fetch, h, path = W + "/d")`)
 }
 
+// sources makes files of the project, with their directories.
+func (b *bench) sources(files map[string]string) {
+	b.t.Helper()
+	for name, data := range files {
+		p := filepath.Join(b.env.Root, name)
+		mode := fs.FileMode(0o600)
+		if strings.HasPrefix(data, "#!") {
+			mode = 0o700
+		}
+		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o700), os.WriteFile(p, []byte(data), mode)); err != nil {
+			b.t.Fatal(err)
+		}
+	}
+}
+
+// listing is what is below a directory: names, modes and contents.
+func listing(t *testing.T, root string) string {
+	t.Helper()
+	var out strings.Builder
+	if err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		fmt.Fprintf(&out, "%s %o", rel, info.Mode().Perm())
+		if info.Mode().IsRegular() {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&out, " %s", data)
+		}
+		out.WriteString("; ")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(out.String())
+}
+
+// All is in the test's own directory. What delete refuses above that, and what
+// root refuses, is for the containers of the lab.
+func TestTree(t *testing.T) {
+	b := newBench(t)
+	b.sources(map[string]string{"www/index.html": "one", "www/a b/run": "#!/bin/sh", "www/a b/-c/deep": "x", "link/f": "x"})
+	dest := filepath.Join(b.work, "d")
+	b.want(`[True]`, `(lambda r: r.changed and r.out.files == ["a b/-c/deep", "a b/run", "index.html"] and r.out.removed == 0)(file.tree(h, src = "www", dest = W + "/d"))`)
+	b.twice(`file.tree(h, src = "www", dest = "W/fresh", mode = "0640", dir_mode = "0750")`)
+	if got, want := listing(t, dest), `. 755; a b 755; a b/-c 755; a b/-c/deep 644 x; a b/run 755 #!/bin/sh; index.html 644 one;`; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+
+	// what is there keeps its mode; what is not of the project stays
+	b.sources(map[string]string{"www/index.html": "two"})
+	odd := "old/new\nline"
+	if err := errors.Join(os.Chmod(filepath.Join(dest, "index.html"), 0o604), os.Mkdir(filepath.Join(dest, "old"), 0o700), os.WriteFile(filepath.Join(dest, odd), nil, 0o600),
+		os.Symlink("/etc", filepath.Join(dest, "gone"))); err != nil {
+		t.Fatal(err)
+	}
+	b.twice(`file.tree(h, src = "www", dest = "W/d")`)
+	b.has("d/index.html", "two")
+	if info, err := os.Stat(filepath.Join(dest, "index.html")); err != nil || info.Mode().Perm() != 0o604 {
+		t.Errorf("%v, %v", info, err)
+	}
+	b.mode = "check"
+	b.want(`[True, False]`,
+		`(lambda d: all([x in d for x in ["to be removed: 3", "  old\n", "  gone\n", "  old/new\\nline\n", "another mode, owner or group: 6"]]))(file.tree(h, src = "www", dest = W + "/d", delete = True, mode = "0600", dir_mode = "0700").diff)`,
+		`"index" in file.tree(h, src = "www", dest = W + "/d").diff`)
+	b.mode = ""
+	b.want(`[3]`, `file.tree(h, src = "www", dest = W + "/d", delete = True).out.removed`)
+	b.twice(`file.tree(h, src = "www", dest = "W/d", delete = True, mode = "0600", dir_mode = "0700", owner = "` + strconv.Itoa(os.Getuid()) + `", group = "` + strconv.Itoa(os.Getgid()) + `")`)
+	if got, want := listing(t, dest), `. 700; a b 700; a b/-c 700; a b/-c/deep 600 x; a b/run 600 #!/bin/sh; index.html 600 two;`; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+
+	// an empty directory of the project does not empty one of the host
+	if err := errors.Join(os.Mkdir(filepath.Join(b.env.Root, "empty"), 0o700), os.Symlink("/etc", filepath.Join(b.env.Root, "link", "l")), os.Symlink(dest, filepath.Join(b.work, "l")),
+		os.MkdirAll(filepath.Join(b.work, "odd", "index.html"), 0o700), os.MkdirAll(filepath.Join(b.work, "led"), 0o700), os.Symlink("/etc", filepath.Join(b.work, "led", "a b"))); err != nil {
+		t.Fatal(err)
+	}
+	b.write("file", "x")
+	b.want(`["local_file", "local_file", "local_file", "local_file", "precondition", "precondition", "precondition", "precondition", "precondition", "invalid_argument", "invalid_argument"]`,
+		`kind(file.tree, h, src = "empty", dest = W + "/d", delete = True)`,
+		`kind(file.tree, h, src = "link", dest = W + "/d")`,
+		`kind(file.tree, h, src = "missing", dest = W + "/d")`,
+		`kind(file.tree, h, src = "www/index.html", dest = W + "/d")`,
+		`kind(file.tree, h, src = "www", dest = W + "/l")`,
+		`kind(file.tree, h, src = "www", dest = W + "/file")`,
+		`kind(file.tree, h, src = "www", dest = W + "/odd")`,
+		`kind(file.tree, h, src = "www", dest = W + "/led")`,
+		`kind(file.tree, h, src = "www", dest = W + "/no/d")`,
+		`kind(file.tree, h, src = "www", dest = "d")`,
+		`kind(file.tree, h, src = "www", dest = W + "/d", dir_mode = "x")`)
+	if left, err := filepath.Glob(filepath.Join(b.work, "*", ".sr*")); len(left) != 0 || err != nil {
+		t.Errorf("left: %v, %v", left, err)
+	}
+}
+
+// Many files, more than fit in the arguments of one command.
+func TestTreeOfMany(t *testing.T) {
+	b := newBench(t)
+	files := map[string]string{}
+	for i := range 3000 {
+		files[fmt.Sprintf("many/%02d/%s%d", i%20, strings.Repeat("long-", 20), i)] = strconv.Itoa(i)
+	}
+	b.sources(files)
+	b.twice(`file.tree(h, src = "many", dest = "W/d", delete = True)`)
+	b.want(`[True]`, `"  and 3001 more" in file.tree(h, src = "many", dest = W + "/e").diff`)
+}
+
+// The keys of a file elsewhere than in a home, which only the lab changes.
+func TestAuthorizedKeysElsewhere(t *testing.T) {
+	b := newBench(t)
+	const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqLbvQkZuS1EDFrdUPm7ZWnfTAlkAyOwXAc6CI0eGWz"
+	b.write("keys", "# mine\nssh-dss AAAA old")
+	b.twice(`user.authorized_keys(h, user = "deploy", path = "W/keys", keys = ["` + key + ` ci"])`)
+	b.has("keys", "# mine\nssh-dss AAAA old\n"+key+" ci\n")
+	b.twice(`user.authorized_keys(h, user = "deploy", path = "W/keys", keys = ["no-pty ` + key + `"], exclusive = True)`)
+	b.has("keys", "# mine\nno-pty "+key+"\n")
+	b.twice(`user.authorized_keys(h, user = "deploy", path = "W/keys", keys = ["` + key + `"], state = "absent")`)
+	b.has("keys", "# mine\n")
+	b.twice(`user.authorized_keys(h, user = "deploy", path = "W/new", keys = ["` + key + `"])`)
+	if info, err := os.Stat(filepath.Join(b.work, "new")); err != nil || info.Mode().Perm() != 0o644 {
+		t.Errorf("%v, %v", info, err)
+	}
+	b.want(`["invalid_argument", "invalid_argument", "invalid_argument", "precondition", "precondition"]`,
+		`kind(user.authorized_keys, h, user = "deploy", keys = [], exclusive = True)`,
+		`kind(user.authorized_keys, h, user = "deploy", keys = ["`+key+`"], exclusive = True, state = "absent")`,
+		`kind(user.authorized_keys, h, user = "-x", keys = ["`+key+`"])`,
+		`kind(user.authorized_keys, h, user = "sidera-no-such-user", keys = ["`+key+`"])`,
+		`kind(user.authorized_keys, h, user = "deploy", path = W, keys = ["`+key+`"])`)
+	b.mode = "check"
+	b.want(`[True]`, `"SHA256:" in user.authorized_keys(h, user = "sidera-no-such-user", keys = ["`+key+`"]).diff`)
+}
+
 // The tree is in the test's own directory, links included; what recurse
 // refuses above that is for the containers of the lab (TestAttrsRace).
 func TestFileTree(t *testing.T) {

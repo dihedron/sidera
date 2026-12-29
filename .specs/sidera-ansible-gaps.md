@@ -49,6 +49,15 @@ file.tree(h, src = "shop/www", dest = "/srv/www", owner = "root", group = "www-d
 - As root, a directory in `dest` that another account can write in is refused, as in `file.copy`, for each directory of the tree.
 - Needs `tar`, or fails with `missing_tool`.
 
+What building it settled:
+
+- The private directory is **within** `dest`, not next to it: whoever may write in a tree need not be able to write in the directory above it, and `dest` can be a file system of its own.
+- As root, `owner` can only be root, and `dir_mode` cannot let others write: the next run would refuse the tree that the first one made. A tree of another account is made with `_become = "www-data"`, in a directory that `file.directory` made for it.
+- Without `delete`, a directory in `dest` that `src` does not have, such as `uploads` of the web server, may belong to anybody, as root does not work in it. With `delete` all of them count.
+- Something else in the place of a file or a directory is always refused, not only a link where `src` has a directory.
+- `delete` with a `src` that has no files is refused.
+- Names with control characters or backslashes are refused in `src`; those that `delete` removes may have them.
+
 An operation of its own, and not a directory as `src` of `file.copy`: removing files needs `delete`, the result is a list, and a typing mistake in `src` must not send a tree.
 
 ### 3.2 `user.authorized_keys`
@@ -61,6 +70,8 @@ user.authorized_keys(h, user = "deploy", keys = ["ssh-ed25519 AAAA... ci"], _bec
 - A key is compared by its type and its value. Another comment or other options change the line of that key, and add no second one.
 - The file is `~/.ssh/authorized_keys` of the user, or `path` where `sshd` looks elsewhere. The directory gets `0700` and the file `0600`, both owned by the user.
 - As root, it does not write through what the user can swap: `~/.ssh` and the file must be no links, and be owned by the user or by root; the file is written as that user where the host's `su` can do so without a login shell, and otherwise with the checks that `file.content` makes.
+- What building it settled: everything in `~/.ssh` is read and written as the user, with `setpriv`, or `su` where there is none, and the shell `/bin/sh`, so that neither a link nor a login shell such as `nologin` matters, and there is no second way. A file given as `path` goes the way of `file.content`: its directory is not changed, and a new file belongs to the account of the call with the mode `0644`, as a user should not be able to change it there.
+- `exclusive` also takes out lines that sidera cannot read as a key, as `sshd` may know kinds that Go does not. A second line of the same key goes too: `sshd` reads on when the options of the first one do not fit.
 - A list, as people have more than one key, and `exclusive` means nothing for a single one.
 - Each line is parsed with Go's SSH library before anything is sent, so a private key given by mistake is refused, and not repeated in the error.
 
@@ -184,7 +195,7 @@ firewall.rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}]
 
 ## 7. Steps
 
-1. `file.tree` and `user.authorized_keys`, in one release of sidera.
+1. `file.tree` and `user.authorized_keys`, in one release of sidera (done).
 2. `system.sysctl` and `system.mount`, in the next. The CIS modules of the library then use the first of them.
 3. `debian` and `redhat`, in one release of the library. They need nothing of 1 and 2.
 4. `jobs`, then `firewall`.

@@ -1321,6 +1321,79 @@ tmp = file.tempdir(h).out.path
 file.copy(h, src = "shop/data.sql", dest = tmp + "/data.sql")
 ----
 
+=== file.tree
+
+Makes a directory of the host the same as one of the project, with everything in it.
+
+_target, ensures._
+
+The host compares the files by their checksum, and only those that differ are sent. Each takes its place in one step, but the tree as a whole does not: to switch all of it at once, use a directory for each release, and `file.link`. What else is in dest stays, unless delete is set: then it is removed. The diff says how many files and directories are new, differ or go, and names the first 20 of each.
+
+mode is for all files and `dir_mode` for all directories, dest too. What is not given stays as it is; a new file has 0755 if that of the project is executable and 0644 otherwise, and a new directory 0755. dest itself is made if only it is missing.
+
+As root, all directories must belong to root, and no other account may write in them, as it could lead root elsewhere with a link. For a tree that belongs to another account, make dest with `file.directory` and give `_become` the name of that account.
+
+It takes 10000 files and directories, and 1 GiB. For more, use `file.unpack`.
+
+.Arguments
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `src`
+| `string` +
+a directory of the project
+
+| `dest`
+| `path` +
+the directory on the host; the one above it must exist
+
+| `mode`
+| `optional[string]` +
+octal, of all files (default: as they are; for a new one 0755 if that of the project is executable, else 0644)
+
+| `dir_mode`
+| `optional[string]` +
+octal, of all directories, dest too (default: as they are; 0755 for a new one)
+
+| `owner`
+| `optional[string]` +
+of all files and directories, by name or number
+
+| `group`
+| `optional[string]` +
+of all files and directories, by name or number
+
+| `delete`
+| `optional[bool]` +
+remove what is in dest and not in src
+|===
+
+.Output
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `path`
+| `string` +
+the directory
+
+| `files`
+| `list[string]` +
+the files that are new or have another content, below path, sorted
+
+| `removed`
+| `int` +
+how many files and directories were removed
+|===
+
+*Fails:* With `local_file` when src is no directory, when it has a symbolic link, a special file or a name that cannot be sent, when a file changes while it is sent, and when delete is set and src has no files. With precondition when dest or a path in it is something else than in the project, such as a link in the place of a directory, when another account could change a directory, and with delete when dest is the root directory or one directly below it. With `too_large` above the limits, with `missing_tool` without tar, find or xargs, and with `concurrent_modification` when somebody changed a file in the meantime. A failure may leave a part of the tree changed; a file is always the old one or the new one.
+
+[source,python]
+----
+file.tree(h, src = "shop/www", dest = "/srv/www", group = "www-data", mode = "0640", dir_mode = "0750", delete = True, _become = True)
+----
+
 === file.unpack
 
 Unpacks an archive on the host, once.
@@ -2083,6 +2156,61 @@ how long it took
 ----
 system.reboot(h, timeout = "5m", _become = True)
 wait_for(h, port = 5432, timeout = "2m")
+----
+
+=== user.authorized_keys
+
+Lets SSH keys in as a user, or takes them out.
+
+_target, ensures._
+
+Each of the keys is a line as `authorized_keys` has it: options such as from="10.0.0.0/8" if wanted, the type, the key, and a comment. Two lines are about the same key when type and key are the same, so other options or another comment change its line and add no second one. Lines about other keys, and comments, stay as they are, unless exclusive is set: then these are the only keys. The diff shows the type, the fingerprint, the comment and the options of each key that comes or goes.
+
+The file is ~/.ssh/authorized_keys. It gets the mode 0600 and its directory 0700, and the directory is made if it is missing. As root, everything there is done with the rights of the user, who could otherwise lead root to another file with a link. The home directory must exist: `user.user` makes it.
+
+Where the AuthorizedKeysFile of sshd names another file, give it as path. That file is written as `file.content` does, by the account of the call, in a directory that no other account can change. A new one has the mode 0644, as sshd reads it with the rights of the user.
+
+.Arguments
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `user`
+| `string` +
+whose keys they are; it must exist
+
+| `keys`
+| `list[string]` +
+public keys, each a line of the file: options if wanted, type, key and comment
+
+| `state`
+| `enum{present, absent}` +
+present lets the keys in; absent takes them out (default "present")
+
+| `exclusive`
+| `optional[bool]` +
+take every other key out
+
+| `path`
+| `optional[path]` +
+the file, where sshd looks elsewhere than in ~/.ssh/authorized_keys; its directory must exist
+|===
+
+.Output
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `path`
+| `string` +
+the file
+|===
+
+*Fails:* With `invalid_argument` for a line that is no public key, for a private key, whose text is never repeated, and for exclusive with an empty list, which would let nobody in. With precondition when there is no such user or home directory, or when ~/.ssh or the file is a symbolic link. With permission when neither root nor the user calls it, and with `concurrent_modification` when somebody changed the file in the meantime.
+
+[source,python]
+----
+user.authorized_keys(h, user = "deploy", keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqLbvQkZuS1EDFrdUPm7ZWnfTAlkAyOwXAc6CI0eGWz ci"], exclusive = True, _become = True)
 ----
 
 === user.group
