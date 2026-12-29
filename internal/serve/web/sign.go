@@ -21,6 +21,9 @@ const signInTime = 30 * time.Second
 type signInForm struct {
 	Links []choice
 	Ways  []choice
+	// Aside is what the form is folded away under, when it is for local users only
+	// and the others go to a provider: they would type their password there into it.
+	Aside string
 	Way   string
 	Error string
 }
@@ -61,7 +64,11 @@ func (s *server) form(w http.ResponseWriter, r *http.Request, status int, way, w
 			links = append(links, choice{p.Name(), p.Title()})
 		}
 	}
-	s.page(w, r, nil, status, "login", "Sign in", signInForm{links, s.ways(), way, wrong})
+	ways, aside := s.ways(), ""
+	if len(links) > 0 && len(ways) == 1 && ways[0].Value == store.Local {
+		aside = ways[0].Text
+	}
+	s.page(w, r, nil, status, "login", "Sign in", signInForm{links, ways, aside, way, wrong})
 }
 
 func (s *server) loginPage(w http.ResponseWriter, r *http.Request) {

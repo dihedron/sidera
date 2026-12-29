@@ -258,3 +258,21 @@ func TestBrowserProvider(t *testing.T) {
 		v.want(who, status, "Sign in to sidera")(v.get("/login/sso/callback?who=" + who))
 	}
 }
+
+// The form of the emergency user does not look like the way in for those who
+// have an account at the provider.
+func TestFormAside(t *testing.T) {
+	a := &away{at: corp{groups: map[string][]string{"alice": {"staff"}}}}
+	plain := newSite(t)
+	w := plain.with(func(o *Options) { o.Providers, o.Emergency = []signin.Provider{a}, "admin" })
+	v := w.visitor()
+	v.want("folded away", 200, "<details><summary>Emergency user</summary>")(v.get("/login"))
+	v.want("open with what was wrong", 403, "<details open>")(v.post("/login", "provider", "local", "name", "alice", "password", "x"))
+	both := plain.with(func(o *Options) { o.Providers = []signin.Provider{a, &corp{}} }).visitor()
+	if _, body := both.get("/login"); strings.Contains(body, "<details") {
+		t.Error("the form is for people of a directory too")
+	}
+	if _, body := plain.visitor().get("/login"); strings.Contains(body, "<details") {
+		t.Error("there is no other way in")
+	}
+}

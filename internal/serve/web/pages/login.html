@@ -1,12 +1,13 @@
 {{define "content"}}<div class="login"><div class="card">
 <h1 class="login-title"><img src="/static/sidera.svg" alt=""><span>Sign in to sidera</span></h1>
 {{$way := .Way}}{{range .Links}}<p><a class="button" href="/login/{{.Value}}">{{.Text}}</a></p>
-{{end}}{{if .Ways}}<form method="post" action="/login">
+{{end}}{{if .Ways}}{{if .Aside}}<details{{if eq .Way "local"}} open{{end}}><summary>{{.Aside}}</summary>
+{{end}}<form method="post" action="/login">
   {{if gt (len .Ways) 1}}<label>With <select name="provider">{{range .Ways}}<option value="{{.Value}}"{{if eq .Value $way}} selected{{end}}>{{.Text}}</option>{{end}}</select></label>
-  {{else}}{{range .Ways}}<input type="hidden" name="provider" value="{{.Value}}">{{if or $.Links (ne .Value "local")}}<p class="hint">With the account of: {{.Text}}</p>{{end}}{{end}}{{end}}
+  {{else}}{{range .Ways}}<input type="hidden" name="provider" value="{{.Value}}">{{if ne .Value "local"}}<p class="hint">With the account of: {{.Text}}</p>{{end}}{{end}}{{end}}
   <label>Name <input name="name" required autocomplete="username" autocapitalize="none" spellcheck="false"{{if not .Links}} autofocus{{end}}></label>
   <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
   <button>Sign in</button>
-</form>{{end}}
+</form>{{if .Aside}}</details>{{end}}{{end}}
 {{with .Error}}<div class="alert" role="alert">{{.}}</div>{{end}}
 </div></div>{{end}}
