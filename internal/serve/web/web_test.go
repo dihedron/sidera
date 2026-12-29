@@ -297,6 +297,16 @@ func TestRunAVoyage(t *testing.T) {
 	}
 	v.want("apply it", 200, "apply")(v.post("/runs/" + run + "/apply"))
 	applied := v.find("/runs", `href="/runs/(\d+)"`)
+	// a run can go on between the page and its stream: the stream begins with
+	// the state if it is not the one on the page
+	if _, body := v.get("/runs/" + run); !strings.Contains(body, `hx-sse:connect="/runs/`+run+`/live?state=succeeded"`) {
+		t.Errorf("the page does not tell the stream what it shows:\n%s", body)
+	}
+	for state, want := range map[string]bool{"queued": true, "running": true, "succeeded": false} {
+		if _, all := v.get("/runs/" + run + "/live?state=" + state); strings.Contains(all, "event: state") != want {
+			t.Errorf("the page shows %s, and the stream of a run that succeeded says so: %v", state, !want)
+		}
+	}
 	if live = v.live(applied); applied == run || !strings.Contains(live, "served /large") {
 		t.Errorf("live of the run %s:\n%s", applied, live)
 	}

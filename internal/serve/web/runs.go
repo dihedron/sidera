@@ -385,14 +385,14 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 		}
 	}
 	ctx := r.Context()
-	run, err := s.Store.Run(ctx, s.Account, by.Actor, n)
-	if err != nil {
+	if _, err := s.Store.Run(ctx, s.Account, by.Actor, n); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	out := http.NewResponseController(w)
 	page := template.Must(s.pages["run"].Clone()) // which nothing may execute
-	state, sent := run.State, time.Now()
+	// what the page shows: the run may have gone on since
+	state, sent := r.URL.Query().Get("state"), time.Now()
 	gone := errors.New("nobody is there")
 	err = s.Store.Follow(ctx, s.Account, by.Actor, n, from, func(run *store.Run, events []store.Event, over bool) error {
 		if err := s.still(ctx, by.user, by.token); err != nil {
