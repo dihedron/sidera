@@ -42,7 +42,8 @@ type end struct {
 	State   string `json:"state"`
 	Message string `json:"message,omitempty"`
 	Changed int    `json:"changed"`
-	// Away: the database did not answer before anything was done
+	// Away: nothing was done, and not for a fault of the run: the database did
+	// not answer, or the run was stopped while it got ready
 	Away bool `json:"away,omitempty"`
 }
 
@@ -128,7 +129,8 @@ func (s *spec) run(ctx context.Context, events func(context.Context, engine.Even
 	case e.Kind == engine.Interrupted:
 		out.State = store.Interrupted
 	case e.Kind == engine.Aborted:
-		out.State = store.Aborted
+		// one that is recorded is interrupted, once it has begun
+		out.State, out.Away = store.Aborted, s.Job.Mode == store.Apply && ctx.Err() != nil
 	case e.Kind == engine.Usage || e.Kind == engine.Incompatible || e.Kind == engine.Away:
 		out.State, out.Away = store.Refused, e.Kind == engine.Away
 		if s.Job.Resume && s.Job.Mode == store.Apply {
