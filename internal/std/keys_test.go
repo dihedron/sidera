@@ -193,6 +193,16 @@ func TestSSHKey(t *testing.T) {
 	b.put("locked", string(pem.EncodeToMemory(block)), 0o600)
 	b.want(`["ecdsa-sha2-nistp256", False]`, `local.ssh_key(dest = "locked").out.public_key.split(" ")[0]`, `local.ssh_key(dest = "locked").changed`)
 
+	// the kind that also signs with ML-DSA; one kind never takes the place of the other
+	const hybrid = `local.ssh_key(dest = "hybrid", type = "mldsa44-ed25519")`
+	b.want(`[True, "ssh-mldsa44-ed25519", False]`, hybrid+".changed", hybrid+`.out.public_key.split(" ")[0]`, hybrid+".changed")
+	if _, err := ssh.ParsePrivateKey([]byte(b.project("hybrid"))); err != nil {
+		t.Error(err)
+	}
+	b.refuses("holds a key of type ssh-mldsa44-ed25519, not ed25519", `local.ssh_key(dest = "hybrid")`)
+	b.refuses("holds a key of type ssh-ed25519, not mldsa44-ed25519", `local.ssh_key(dest = "secrets/id", type = "mldsa44-ed25519")`)
+	b.refuses("holds a key of type ecdsa-sha2-nistp256", `local.ssh_key(dest = "locked", type = "mldsa44-ed25519")`)
+
 	b.put("text", "hush hush\n", 0o600)
 	b.put("empty", "", 0o600)
 	b.put("other", key, 0o600)

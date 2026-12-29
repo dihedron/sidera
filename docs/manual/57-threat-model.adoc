@@ -45,8 +45,12 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 | A value transformed by a plugin or a script is not recognised; values under 4 bytes are not masked; a password written as a plain string is not a secret
 
 | Someone stands between the controller and a host
-| Strict host keys, a host CA, or the keys of a fleet source read through another channel; no SHA-1 signatures; jump hosts only forward the encrypted session, and the agent is never forwarded (`internal/remote/auth.go`)
+| Strict host keys, a host CA, or the keys of a fleet source read through another channel; no SHA-1 signatures or key exchanges; jump hosts only forward the encrypted session, and the agent is never forwarded (`internal/remote/auth.go`)
 | `--accept-new-hostkeys` trusts a host's first answer
+
+| Traffic recorded today is decrypted with a quantum computer later
+| SSH prefers a post-quantum key exchange, and `ssh.post_quantum: require` refuses a host without one (`internal/remote/kex.go`); the TLS of the HTTP operations, of the database, of `sidera serve` and of the plugins offers one first (`X25519MLKEM768`)
+| Hosts and servers that have none: the event `host.connect` names the hosts. Nothing says so for TLS. Certificates are classical
 
 | Other users of a target read arguments or passwords
 | Scripts, arguments, environment and passwords travel on standard input, never in argv or files (`internal/remote/script.go`); the nonce of a password run never appears in argv

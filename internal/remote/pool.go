@@ -60,6 +60,7 @@ type Options struct {
 	AcceptNew      bool     // accept the key of a host that has none yet
 	NoRecord       bool     // with AcceptNew: trust such a key for the run only, writing nothing
 	ConnectTimeout time.Duration
+	PostQuantum    bool // refuse a host that has no post-quantum key exchange
 	NoLease        bool
 	Agent          string // socket of the ssh-agent
 	// Secret resolves a reference and registers the value with the redactor.
@@ -321,6 +322,7 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 	var keyErr error
 	greeted := false // the server has shown its key: what follows may be a login
 	cfg := &ssh.ClientConfig{User: login, Auth: auth, ClientVersion: "SSH-2.0-sidera"}
+	cfg.KeyExchanges = exchanges(p.o.PostQuantum)
 	if len(h.HostKeys) > 0 {
 		cfg.HostKeyAlgorithms = pinnedAlgorithms(h.HostKeys)
 		cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
@@ -360,11 +362,14 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 				why = " (" + strings.Join(notes, "; ") + ")"
 			}
 			return nil, fmt.Errorf("%s refuses the login of %s%s", addr, login, why)
+		case p.o.PostQuantum && noExchange(err):
+			return nil, &permanentError{fmt.Errorf("%s has no post-quantum key exchange, and ssh.post_quantum is require: it got no login. OpenSSH has one from 9.9 on, unless the system turns it off", addr)}
 		case !greeted && wasReset(err):
 			return nil, &earlyResetError{fmt.Errorf("%s: %w", addr, err)}
 		}
 		return nil, fmt.Errorf("%s: %w", addr, err)
 	}
+	p.connected(h, sc)
 	return ssh.NewClient(sc, chans, reqs), nil
 }
 

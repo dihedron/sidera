@@ -126,6 +126,21 @@ func (s *Summary) finish() {
 	}
 }
 
+// Classical gives the hosts of a run that got a key exchange which a quantum
+// computer could undo, in order of name. A host may connect more than once.
+func Classical(events []event.Event) []string {
+	var hosts []string
+	for _, e := range events {
+		if pq, ok := e.Attrs["post_quantum"].(bool); e.Type == event.HostConnect && ok && !pq {
+			if h, _ := e.Attrs["host"].(string); !slices.Contains(hosts, h) {
+				hosts = append(hosts, h)
+			}
+		}
+	}
+	slices.Sort(hosts)
+	return hosts
+}
+
 // Outcome classifies an op.end event: ok, changed, failed, unreachable or
 // skipped.
 func Outcome(e event.Event) string {

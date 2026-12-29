@@ -50,6 +50,7 @@ type SSH struct {
 	Identities     []string
 	KnownHosts     []string
 	ConnectTimeout time.Duration
+	PostQuantum    bool // refuse a host without a post-quantum key exchange
 }
 
 // Modules is where modules from Git come from (.specs/sidera-git-modules.md §6).
@@ -102,6 +103,7 @@ func Schema() *pluginv1.Schema {
 		field("identities", list, nil),
 		field("known_hosts", list, nil),
 		field("connect_timeout", duration, text("15s")),
+		field("post_quantum", &pluginv1.Type{Kind: pluginv1.Kind_KIND_ENUM, Values: []string{"prefer", "require"}}, text("prefer")),
 	}}
 	return &pluginv1.Schema{Fields: []*pluginv1.Field{
 		field("fleet", list, nil),
@@ -227,7 +229,7 @@ func (c *Config) fill(m *pluginv1.Map, refs map[string]secret.Ref) error {
 		*to = &r
 	}
 	c.Fleet, c.Forks = texts(f["fleet"]), int(forks)
-	c.SSH = SSH{User: ssh["user"].GetString_(), Identities: c.paths(texts(ssh["identities"])), KnownHosts: c.paths(texts(ssh["known_hosts"]))}
+	c.SSH = SSH{User: ssh["user"].GetString_(), Identities: c.paths(texts(ssh["identities"])), KnownHosts: c.paths(texts(ssh["known_hosts"])), PostQuantum: ssh["post_quantum"].GetString_() == "require"}
 	for _, d := range []struct {
 		v  *pluginv1.Value
 		to *time.Duration

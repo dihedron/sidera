@@ -59,6 +59,8 @@ type server struct {
 	peak  int // sessions at once
 	reset int // connections to reset before a word
 	open  int
+	kex   []string // the key exchanges it has; none: the library's own
+	auths int      // tries to log in
 }
 
 // serve starts a server; it accepts the keys and the password given.
@@ -89,6 +91,11 @@ func serve(t *testing.T, host ssh.Signer, password string, keys ...ssh.PublicKey
 			}
 			return nil, err
 		}
+	}
+	cfg.AuthLogCallback = func(ssh.ConnMetadata, string, error) {
+		s.mu.Lock()
+		s.auths++
+		s.mu.Unlock()
 	}
 	cfg.AddHostKey(host)
 	var wg sync.WaitGroup
@@ -134,7 +141,11 @@ func (s *server) count() (conns, cmds int) {
 }
 
 func (s *server) serve(c net.Conn, cfg *ssh.ServerConfig) {
-	conn, chans, reqs, err := ssh.NewServerConn(c, cfg)
+	mine := *cfg
+	s.mu.Lock()
+	mine.KeyExchanges = s.kex
+	s.mu.Unlock()
+	conn, chans, reqs, err := ssh.NewServerConn(c, &mine)
 	if err != nil {
 		_ = c.Close()
 		return

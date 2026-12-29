@@ -11,6 +11,7 @@ Measured on 2026-12-28 with the released 0.19.1, or read in the code where it sa
 | Connection | Key exchange | Keys that sign |
 | --- | --- | --- |
 | SSH to OpenSSH 9.9 or newer | `mlkem768x25519-sha256`, post-quantum (measured with 10.0 and 10.6) | Ed25519, or `ssh-mldsa44-ed25519` for the host and for the login (measured with 10.6), if the fleet pins the `host_key` |
+| SSH to Enterprise Linux 9 (OpenSSH 9.9) | Classical: its system-wide policy leaves ML-KEM out, until the module `PQ` is added to it (found in the lab, 2026-12-29) | As above |
 | SSH to OpenSSH 8.5 to 9.8 | Classical: their one post-quantum exchange, `sntrup761x25519-sha512`, is not in Go's library | Classical |
 | TLS of sidera (HTTP operations, PostgreSQL, the pages of `serve`) and of the plugins `lxd`, `vault` and `openstack` | `X25519MLKEM768` whenever the other side has it: the default of Go, which nothing in our code or in the dependencies changes (read) | Classical: public authorities issue nothing else |
 | Files of the plugin `sops` | Those of age: post-quantum for a recipient `age1pq1...`, which the plugin opens (in its manual) | None |
@@ -29,7 +30,7 @@ The faults:
 1. **Exchanges.** sidera offers what Go's library offers by default, in its order, without those in `ssh.InsecureAlgorithms()`. An exchange that the library adds later comes with the update.
 2. **A setting**, `ssh.post_quantum` in `sidera.yaml`:
    - `prefer`, the default: post-quantum where the host has it, else classical.
-   - `require`: only post-quantum exchanges are offered, to every host and every jump host. A host without one is refused before the login, so that no password is sent. The error names the host, says that OpenSSH 9.9 or newer has such an exchange, and names the setting. It is permanent: it is not tried again.
+   - `require`: only post-quantum exchanges are offered, to every host and every jump host. A host without one is refused before the login, so that no password is sent. The error names the host, says that OpenSSH has such an exchange from 9.9 on unless the system turns it off, and names the setting. It is permanent: it is not tried again.
 3. **An event**, `host.connect`, for each connection that sidera opens: the host, the key exchange, the type of the host key, and whether the exchange is post-quantum. `sidera logbook show` names the hosts of a run that got a classical one. It is no warning: with `prefer` it is an expected state.
 4. **`known_hosts`** may hold keys of type `ssh-mldsa44-ed25519`, `ssh-mldsa-44`, `ssh-mldsa-65` and `ssh-mldsa-87`. For a host that nobody knows yet they come last, so that `--accept-new-hostkeys` goes on recording keys that older SSH clients can read.
 5. **`local.ssh_key`** takes `type`: `ed25519`, the default, or `mldsa44-ed25519`, which signs with both. A file with a key of the other type is refused and never replaced, as a key may be in use.
@@ -58,7 +59,7 @@ The same test goes into sidera for the HTTP operations, the connection to Postgr
 
 | Threat | Mitigation | What remains |
 | --- | --- | --- |
-| Traffic recorded today is decrypted later | A post-quantum exchange first; `require` for who must be sure | With `prefer`, hosts with OpenSSH before 9.9. The event names them |
+| Traffic recorded today is decrypted later | A post-quantum exchange first; `require` for who must be sure | With `prefer`, hosts with OpenSSH before 9.9, and those of Enterprise Linux 9. The event names them |
 | Someone between sidera and the host removes the post-quantum exchange from the offer | SSH signs the whole negotiation with the host key, so the login fails; `require` leaves nothing to fall back to | Someone who can forge the signature of a classical host key, which needs the quantum computer at that very moment |
 | ML-KEM turns out to be broken | Every exchange that we take joins it with X25519 | None beyond today |
 | A key of a new type locks people out | `ed25519` stays the default, and an existing key is never replaced | A person who chooses `mldsa44-ed25519` for hosts with an older OpenSSH. The documentation of the argument says so |
@@ -68,7 +69,7 @@ The same test goes into sidera for the HTTP operations, the connection to Postgr
 
 - Unit, against SSH servers in the test process: each exchange is negotiated in the order wanted; SHA-1 is not offered; `require` refuses a classical server, before a password is asked for, also through a jump host; the event has the right values; an ML-DSA key in `known_hosts` is recognised, and another one is refused.
 - `local.ssh_key` with both types: made, kept, refused when it is of the other type, and nothing written by `simulate`.
-- `make lab`, with the targets it has: Debian 12 (OpenSSH 9.2) is reached with `prefer` and refused with `require`; AlmaLinux 9 and Alpine are reached with both; on Alpine also with an ML-DSA host key and login key. `make lab-bsd` on the three BSDs, to see that the shorter offer still reaches them.
+- `make lab`, with the targets it has: Debian 12 (OpenSSH 9.2) is reached with `prefer` and refused with `require`, and so is AlmaLinux 9 with its own policy; Ubuntu 26.04, AlmaLinux 10 and Alpine are reached with both; on Alpine also with an ML-DSA host key and login key. `make lab-bsd` on the three BSDs, to see that the shorter offer still reaches them.
 - The TLS tests of section 3, in sidera and in each plugin.
 
 The documentation goes with it: the settings of `ssh`, the event, `local.ssh_key`, and a page of the threat model that has the table of section 1.

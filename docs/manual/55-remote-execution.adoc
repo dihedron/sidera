@@ -6,6 +6,8 @@
 
 The pool opens one SSH connection per host, with `golang.org/x/crypto/ssh` and no OpenSSH client, at the host's first use, and keeps it until the run ends. Channels of that connection carry the scriptlets, at most 8 at once (`maxSessions`), under the `MaxSessions 10` that most `sshd` have. A connection lost between two operations is opened again; one lost during an operation fails it as `unreachable`, because what it did is not known.
 
+The key exchanges offered (`internal/remote/kex.go`) are the defaults of the library without the insecure ones; with `ssh.post_quantum: require`, only those named in `postQuantum`. The bus emits `host.connect` with what was agreed on.
+
 Authentication (`internal/remote/auth.go`) tries the key files of `ssh.identities` with their certificates, then the agent at `SSH_AUTH_SOCK`. A host with an `ssh_key` in the fleet is offered that key only, read through the run's secrets as each connection is opened. A password comes only from a secret in the fleet. Host keys are checked strictly against `known_hosts`, or a `@cert-authority` line; a host whose source gave its keys is checked against those only. `--accept-new-hostkeys` accepts a key that nothing knows, writes it to the first `known_hosts` file (in a simulation it trusts it for that run only) and emits a warning; a key that differs from the known one is never accepted. A jump host is dialled first and the host is reached through it.
 
 === A scriptlet on the wire

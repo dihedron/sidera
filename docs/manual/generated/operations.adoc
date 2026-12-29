@@ -1739,6 +1739,10 @@ the private key, a file of the project; the public one is next to it, with .pub
 | `comment`
 | `string` +
 the comment of a public key that is made (default "sidera")
+
+| `type`
+| `enum{ed25519, mldsa44-ed25519}` +
+the kind of key: ed25519, or mldsa44-ed25519, which also stands up to a quantum computer and which hosts with an older OpenSSH do not take (10.6 does) (default "ed25519")
 |===
 
 .Output
