@@ -1,6 +1,6 @@
 # Voyages at set times
 
-Status: **proposed** on 2026-12-29. Backlog B-64. Step 5 of [sidera-serve.md](sidera-serve.md).
+Status: **approved** on 2026-12-29, with the points at the end. Backlog B-64. Step 5 of [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 
@@ -86,7 +86,7 @@ The expression is read by `github.com/robfig/cron/v3`, which is in the binary al
 - In a real browser: add one, see the next times, turn it off, see its run.
 - The soak of `sidera-serve-soak.md` gets schedules every minute, so that faults hit them: no time runs twice, and each one has a run or a reason.
 
-## 9. To approve
+## 9. Approved
 
 1. A schedule has the rights of a program, not of the person who makes it.
 2. Only administrators make schedules.

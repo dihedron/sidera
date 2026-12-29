@@ -1,6 +1,6 @@
 # Plugins as packages of the operating system
 
-Status: **proposed** on 2026-12-29. Backlog B-38, the part on packages.
+Status: **approved** on 2026-12-29, with the points at the end. Backlog B-38, the part on packages.
 
 ## 1. Purpose
 
@@ -67,7 +67,7 @@ The worker of `sidera serve` needs nothing new. The administrator runs `plugin i
 2. `sidera-lxd-plugin`: the package, tried in containers.
 3. The other three plugins, with the same configuration.
 
-## 8. To approve
+## 8. Approved
 
 1. A package only puts the plugin on the machine. Each project still pins it, with `sidera plugin install lxd`.
 2. The package depends on the `sidera` package: who has sidera from an archive uses the archive of the plugin too.

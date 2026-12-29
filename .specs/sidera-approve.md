@@ -1,6 +1,6 @@
 # A course that waits for a person
 
-Status: **proposed** on 2026-12-29. Backlog B-47. Core engine §7 and §12; [sidera-durability.md](sidera-durability.md); [sidera-serve.md](sidera-serve.md).
+Status: **approved** on 2026-12-29, with the points at the end. Backlog B-47. Core engine §7 and §12; [sidera-durability.md](sidera-durability.md); [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 
@@ -91,7 +91,7 @@ The time of waiting does not count towards the deadline of the run.
 1. The builtin, the command line and the library; the manual and the texts for the editor.
 2. `sidera serve`: the state, the page, the role, the API.
 
-## 8. To approve
+## 8. Approved
 
 1. It is allowed only in the main task, while nothing else runs.
 2. In `sidera serve` the run ends while it waits and releases its hosts.
