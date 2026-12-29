@@ -298,7 +298,10 @@ func TestDatabaseAway(t *testing.T) {
 	w.o.State = u.String()
 	w.work()
 	apply, simulate := w.ask(store.Apply, nil), w.ask(store.Simulate, nil)
-	w.do(waitFor(func() bool { return len(w.types(apply)[1]) > 0 }))
+	w.do(waitFor(func() bool { // the first try has failed, however slow the machine
+		r, err := w.s.Run(t.Context(), w.account, w.admin, apply)
+		return err == nil && r.Part > 1
+	}))
 	w.do(os.Symlink(real, link))
 	if r := w.until(apply, store.Succeeded); r.Part < 2 {
 		t.Errorf("%+v", r)

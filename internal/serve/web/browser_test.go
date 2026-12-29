@@ -51,11 +51,12 @@ func TestBrowser(t *testing.T) {
 	path := chrome(t)
 	w := newSite(t)
 	w.signIn("admin", w.first).furnish()
-	alloc, stop := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(path), chromedp.NoSandbox, chromedp.Env("TZ=Asia/Kolkata"))...)
+	alloc, stop := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(path), chromedp.NoSandbox, chromedp.Env("TZ=Asia/Kolkata"),
+		chromedp.StartTimeout(time.Minute))...)
 	defer stop()
 	ctx, stop := chromedp.NewContext(alloc)
 	defer stop()
-	ctx, stop = context.WithTimeout(ctx, 80*time.Second)
+	ctx, stop = context.WithTimeout(ctx, 2*time.Minute) // a busy machine takes long to start it
 	defer stop()
 	var complaints []string
 	if err := chromedp.Listen(ctx, func(e any) {
