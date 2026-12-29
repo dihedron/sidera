@@ -36,6 +36,7 @@ remote = lxd.connect(url = "https://lxd.example.org:8443",
 | --- | --- |
 | `socket` | Path of the Unix socket. Default: the snap's, then `/var/lib/lxd/unix.socket` |
 | `url`, `client_cert`, `client_key`, `server_cert` | HTTPS. The server certificate is pinned: there is no trust on first use and no system CA. `client_key` is a secret |
+| `token` | A bearer token of LXD 6 or later, a secret, in place of `client_cert` and `client_key` (approved on 2026-12-29). The plugin does not renew it. There is no OpenID Connect: it takes a person at a browser |
 | `project` | The project of every operation, unless one overrides it. Default `default` |
 | `owner` | A config key that marks what the course owns, such as `user.sidera-lab`. Set to `yes` on every object the plugin creates; an object without it is read, never changed or deleted |
 | `timeout` | Of one request, and of one wait on an operation |
@@ -93,7 +94,7 @@ sources:
 
 | Setting | Meaning |
 | --- | --- |
-| `socket`, `url`, `client_cert`, `client_key`, `server_cert`, `project`, `timeout` | As the arguments of `lxd.connect` (§3); `client_key` is a secret |
+| `socket`, `url`, `client_cert`, `client_key`, `token`, `server_cert`, `project`, `timeout` | As the arguments of `lxd.connect` (§3); `client_key` is a secret |
 | `select` | A config key: only the instances where it is `yes` are hosts. Default: every instance of the project |
 | `status` | The statuses of the instances that are hosts. Default `[Running]` |
 | `user`, `become` | Of every host, unless the instance says otherwise (below) |
