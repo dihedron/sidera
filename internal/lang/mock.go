@@ -75,7 +75,7 @@ func builtinMockOp(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tupl
 	if err != nil {
 		return nil, err
 	}
-	o := r.registry.Operation(name)
+	o := r.operation(name)
 	if o == nil {
 		return nil, fmt.Errorf("%s: no operation %s", b.Name(), name)
 	}
@@ -330,7 +330,7 @@ func builtinMockCalls(thr *starlark.Thread, b *starlark.Builtin, args starlark.T
 	if err != nil {
 		return nil, err
 	}
-	if r.registry.Operation(name) == nil {
+	if r.operation(name) == nil {
 		return nil, fmt.Errorf("%s: no operation %s", b.Name(), name)
 	}
 	r.mu.Lock()

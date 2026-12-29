@@ -383,7 +383,7 @@ func joined(s string) string {
 
 // docTypes are the types that documentation has beyond those of a schema:
 // values that only a course handles.
-var docTypes = []string{"any", "call", "ctx", "dict", "endpoint", "error", "fleet", "function", "future", "host", "hostset", "match", "outcome", "perhost", "result", "struct", "tuple"}
+var docTypes = []string{"any", "approval", "call", "ctx", "dict", "endpoint", "error", "fleet", "function", "future", "host", "hostset", "match", "outcome", "perhost", "result", "struct", "tuple"}
 
 // checkDocType refuses a text that is not a type: one of a schema, of
 // docTypes, or a name with a capital letter, which is a record of a module.

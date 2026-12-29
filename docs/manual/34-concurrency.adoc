@@ -77,6 +77,47 @@ An exhausted step budget, or a run that is stopping, still raises.
 
 `wait_for(host, condition = "ssh", timeout = "5m")` returns once the host can be reached: `"ssh"` (it logs in and runs a script), `"port"` (`port = N` accepts connections on the host), `"path"` (`path` exists), or `"regex"` (`regex` matches the content of the file `path`). It is not an operation: it takes no lease and changes nothing.
 
+=== Waiting for a person
+
+`approve(message, timeout = "24h", second_person = False)` stops the course until a person says yes:
+
+[source,python]
+----
+def main(ctx):
+    first, rest = ctx.fleet.group("web-first"), ctx.fleet.group("web-rest")
+    parallel(first, upgrade)
+    ok = approve("web-first runs %s. Upgrade the other %d hosts?" % (ctx.params.version, len(rest)), timeout = "4h")
+    log.info("approved", by = ok.by, comment = ok.comment)
+    parallel(rest, upgrade)
+----
+
+It returns who approved (`by`) and what they wrote (`comment`). A no fails with the kind `approval_refused`, and no answer in time with `approval_timeout`; `attempt` catches both, so that the course can put things back. The timeout is between one minute and 30 days (`"720h"`).
+
+A question can stand only where nothing else goes on: in the entry function or in one that it calls, not in `parallel`, `serial` or `spawn`, and after every future is joined.
+
+[cols="2,3"]
+|===
+| Where the course runs | What happens
+
+| On a terminal
+| sidera asks there, and the run keeps the leases on its hosts. The time of waiting does not count towards `--timeout`.
+
+| Without a terminal, with a database of runs
+| The run ends with status 4 and prints how to answer (<<Answering a question>>).
+
+| Without either
+| The call fails, as nobody can answer.
+
+| In `sidera serve`
+| The run ends and has the state _waiting_, until somebody with the role `approver` answers on its page (<<The server>>).
+|===
+
+A run that ended to wait holds no lease, so that other runs can change its hosts. What the course read before the question is as old as the wait: after a long one, read again what matters.
+
+With `second_person = True`, whoever asked for the run cannot answer. Only `sidera serve` knows who that is, so the call fails on the command line.
+
+`sidera course simulate` asks nobody: it shows the question and goes on, with an answer that is unknown (<<Unknown values>>).
+
 === Tasks share nothing
 
 When a value goes into the body of `parallel`, `serial` or `spawn`, sidera freezes it: a task reads anything from the scope around it, but changes only what it made itself, and gives results back by returning them. There are no data races, and no shared variables to set.

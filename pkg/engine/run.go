@@ -72,6 +72,12 @@ type Run struct {
 	// EventTimeout is how long one call of Events may take; 0 for
 	// DefaultEventTimeout, negative for no limit.
 	EventTimeout time.Duration
+	// Approve answers the questions of the course (approve), and may take as
+	// long as its context lets it: the run's own deadline stands still
+	// meanwhile. With ErrNoAnswer, or without Approve, a run with a database
+	// ends as Interrupted, with its question in Result.Waiting; without a
+	// database the question fails. Any other error fails the question.
+	Approve func(context.Context, Question) (Answer, error)
 }
 
 // Logbook keeps the record of a run, for a program that does not want files.
@@ -95,6 +101,9 @@ type Result struct {
 	// Changed counts the operations that changed something; in a simulation,
 	// those that would, or that cannot be told.
 	Changed int
+	// Waiting is the question that the run ended to wait for, with the error
+	// Interrupted; nil if it does not wait. Resume.Answer goes on.
+	Waiting *Question
 }
 
 // running is a run that starts, or goes on.
@@ -107,6 +116,9 @@ type running struct {
 	secret   []byte       // of the keys of calls
 	database *dbos.Config // nil: the run is not recorded
 	resumed  *resumed     // the earlier part, of a resumed run
+	answer   *Answer      // to the question that a resumed run waits with
+	left     *allowance
+	waiting  *Question // set when the run ends to wait
 }
 
 // Run runs a course, until it ends or ctx does. The error is an *Error; the
@@ -209,9 +221,13 @@ func (r *running) start(ctx context.Context, files func(dir, runID string) (*log
 		begin["resumed"] = true
 	}
 	_ = bus.Emit("", event.RunStart, begin)
-	ctx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	r.left = &allowance{left: r.cfg.Timeout, over: func() { cancel(context.DeadlineExceeded) }}
+	r.left.run()
+	defer r.left.hold()
 	kind, value, runErr := r.run(ctx, bus, red, rec)
+	res.Waiting = r.waiting
 	switch {
 	case kind == Usage && ctx.Err() != nil: // it was stopped while it was made ready
 		kind, runErr = Aborted, fmt.Errorf("run stopped (%v): %w", context.Cause(ctx), runErr)
@@ -224,6 +240,9 @@ func (r *running) start(ctx context.Context, files func(dir, runID string) (*log
 	}
 	if runErr != nil {
 		end["error"] = runErr.Error()
+		if r.waiting != nil {
+			end["waiting"] = true
+		}
 		if kind == Incompatible {
 			end["error_kind"] = lang.KindIncompatible
 		}
@@ -243,7 +262,7 @@ func (r *running) start(ctx context.Context, files func(dir, runID string) (*log
 // count counts the calls that changed something, or in check mode would
 // change or run (skipped: their inputs or host are unknown until apply).
 func (r *Result) count(e Event) error {
-	if e.Type == event.OpEnd && (e.Attrs["changed"] == true || e.Attrs["skipped"] == true) {
+	if e.Type == event.OpEnd && e.Attrs["reason"] != "would_ask" && (e.Attrs["changed"] == true || e.Attrs["skipped"] == true) {
 		r.Changed++
 	}
 	return nil
@@ -328,6 +347,8 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 	if store != nil {
 		so.Durability = whole{store, plugins.Finish}
 	}
+	ctx, leave := context.WithCancelCause(ctx)
+	defer leave(nil)
 	v, err := p.Run(ctx, lang.RunOptions{
 		RunID:    r.id,
 		Mode:     string(r.spec.Mode),
@@ -341,6 +362,7 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 		Reach:    hosts.Wait,
 		Features: hosts.Features,
 		Protect:  red.Add,
+		Approve:  r.approver(red, store != nil, leave),
 		Sched:    so,
 	})
 	if store != nil {
@@ -351,6 +373,9 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 		if stopped {
 			// what the run made for itself is still needed
 			plugins.Leave()
+			if q := r.waiting; q != nil {
+				return Interrupted, nil, fmt.Errorf("the run waits for an answer, until %s, to: %s", q.Until.Format(time.RFC3339), q.Message)
+			}
 			return Interrupted, nil, fmt.Errorf("the run stopped before its end: %w", err)
 		}
 	}

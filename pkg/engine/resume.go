@@ -179,6 +179,12 @@ type Resume struct {
 	SSHAgent     string
 	Events       func(context.Context, Event) error
 	EventTimeout time.Duration
+	Approve      func(context.Context, Question) (Answer, error)
+	// Answer answers the question that the run waits with. If it names no Step,
+	// a run that does not wait is refused (ErrNotWaiting), so that nobody
+	// answers what they were not asked. If it does, it is for that question
+	// alone, and is not used when the run is past it already.
+	Answer *Answer
 }
 
 // Resume goes on with a run of the project, on this controller or on another.
@@ -204,6 +210,16 @@ func (p *Project) Resume(ctx context.Context, o Resume) (*Result, error) {
 	if err := json.Unmarshal(b, &h); err != nil {
 		return nil, usage(fmt.Errorf("the header of the run: %w", err))
 	}
+	answer := o.Answer
+	if answer != nil && answer.Step == "" {
+		at, name := store.Last()
+		if name != lang.ApproveAsked {
+			return nil, usage(ErrNotWaiting)
+		}
+		a := *answer
+		a.Step = at.String()
+		answer = &a
+	}
 	params := map[string]string{}
 	for _, name := range h.Masked {
 		v, ok := o.Params[name]
@@ -221,10 +237,10 @@ func (p *Project) Resume(ctx context.Context, o Resume) (*Result, error) {
 	again := *p
 	again.o.MaxSteps = h.MaxSteps
 	r := &running{
-		Project: &again, cfg: cfg, id: o.RunID, now: h.Now, secret: h.Secret, database: &database, resumed: &resumed{store: store, head: h},
+		Project: &again, cfg: cfg, id: o.RunID, now: h.Now, secret: h.Secret, database: &database, resumed: &resumed{store: store, head: h}, answer: answer,
 		spec: Run{
 			File: filepath.Join(p.root, filepath.FromSlash(h.Course)), Entry: h.Entry, Mode: Apply, Params: params, Limit: h.Limit,
-			AcceptNewHostKeys: h.AcceptNew, NoLease: h.NoLease, Logbook: o.Logbook, Dir: o.Dir, SSHAgent: o.SSHAgent, Events: o.Events, EventTimeout: o.EventTimeout,
+			AcceptNewHostKeys: h.AcceptNew, NoLease: h.NoLease, Logbook: o.Logbook, Dir: o.Dir, SSHAgent: o.SSHAgent, Events: o.Events, EventTimeout: o.EventTimeout, Approve: o.Approve,
 		},
 	}
 	r.defaults()

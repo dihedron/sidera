@@ -1,7 +1,8 @@
 """Answers in place of operations, in test files only.
 
 In a test no operation runs. Each one that the course calls must have an answer
-here, except local.read, which reads the file of the project.
+here, except local.read, which reads the file of the project, and approve(), to
+which the answer is yes.
 """
 
 def calls(name):
@@ -26,7 +27,7 @@ def op(name, returns = None, changed = False, diff = "", fails = None, message =
     A second call for the same operation takes the place of the first.
 
     Args:
-      name (string): the operation, such as "pkg.package".
+      name (string): the operation, such as "pkg.package", or "approve".
       returns (dict): the fields of its output, checked against its schema.
         Those left out are empty: 0, "", False or an empty list.
       changed (bool): whether it says that it changed something.
@@ -43,5 +44,6 @@ def op(name, returns = None, changed = False, diff = "", fails = None, message =
 
     Example:
       mock.op("pkg.package", returns = {"version": "1.26.1"}, changed = True)
+      mock.op("approve", fails = "approval_refused", message = "not today")
       mock.op("cmd.query", answer = lambda call: {"returns": {"stdout": call.host}})
     """

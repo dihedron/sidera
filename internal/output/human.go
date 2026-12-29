@@ -2,6 +2,7 @@ package output
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -133,6 +134,17 @@ func (h *human) Close() error {
 	defer h.mu.Unlock()
 	h.tasks, h.height = nil, nil
 	return h.print("")
+}
+
+// aside removes the live region, and keeps the output still while f runs.
+func (h *human) aside(f func() error) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	height := h.height
+	h.height = nil
+	err := h.print("")
+	h.height, h.dirty = height, true
+	return errors.Join(err, f())
 }
 
 // print replaces the live region with text and draws it again below. All in
@@ -305,6 +317,7 @@ func (h *human) end(e event.Event, o op, exec event.Event) string {
 		why := map[string]string{
 			"inputs_unknown": "would run, inputs unknown: " + strings.Join(strs(e.Attrs["unknown"]), ", ") + " (" + origins + ")",
 			"host_unknown":   "would run, host unknown (" + origins + ")",
+			"would_ask":      "would wait for the answer",
 			"preflight":      "not checked: an earlier step may provide what it needs",
 		}[reason]
 		return h.paint(cyan, "?") + " " + o.title() + "  " + safe(why) + took + "\n"
@@ -463,7 +476,10 @@ func (h *human) paint(style, s string) string {
 
 // safe shows control characters instead of sending them: the text comes from
 // hosts and plugins, and a terminal obeys them.
-func safe(s string) string {
+func safe(s string) string { return Safe(s) }
+
+// Safe is s for a terminal, with its control characters shown and not sent.
+func Safe(s string) string {
 	if strings.IndexFunc(s, hidden) < 0 {
 		return s
 	}

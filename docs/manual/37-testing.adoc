@@ -61,7 +61,7 @@ A call with no mock fails the test, naming the operation and the line, except `l
 
 === What a test sees
 
-`ctx.mode` is `"test"`; `ctx.run_id` is `"test"` and `ctx.now` is fixed at 2000-01-01T00:00:00Z. `ctx.params` holds the parameters of `-p` and their defaults, when the test file declares `PARAMS`. `ctx.fleet` is the fleet of `-f`, or empty: tests make hosts with `host()`. `secret(ref)` gives a secret that is never resolved. `wait_for` returns at once. Each test starts with no mock and no call recorded.
+`ctx.mode` is `"test"`; `ctx.run_id` is `"test"` and `ctx.now` is fixed at 2000-01-01T00:00:00Z. `ctx.params` holds the parameters of `-p` and their defaults, when the test file declares `PARAMS`. `ctx.fleet` is the fleet of `-f`, or empty: tests make hosts with `host()`. `secret(ref)` gives a secret that is never resolved. `wait_for` returns at once. `approve` gets a yes, by `test`, unless the test says otherwise with `mock.op("approve", ...)`. Each test starts with no mock and no call recorded.
 
 [source,bash]
 ----

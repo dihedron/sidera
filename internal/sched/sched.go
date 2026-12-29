@@ -162,6 +162,20 @@ func (t *Task) ID() string { return t.id }
 // Parent is the ID of the task above, empty for main.
 func (t *Task) Parent() string { return t.parent }
 
+// Alone tells whether nothing else of the run goes on: t is the main task, and
+// has joined every future. The error says what does.
+func (t *Task) Alone() error {
+	if t.id != MainTask {
+		return fmt.Errorf("called in the task %s, and not in the main one", t.id)
+	}
+	for _, f := range t.futures {
+		if !f.joined {
+			return fmt.Errorf("called before join of the future %s", f.out.Task)
+		}
+	}
+	return nil
+}
+
 // child names the next child of kind at site: spawns are always numbered
 // (spawn@a.star:3#1), fan-outs only from their second occurrence in the
 // task (parallel@a.star:9, parallel@a.star:9#2).

@@ -393,6 +393,7 @@ Concurrency is expressed with four builtins. Each takes a function (usually a ne
 | `serial(hosts, body, batch=, max_fail=, pause=)` | Hosts split into batches; batches run one after another, hosts in a batch in parallel | `Fanout` |
 | `spawn(fn, *args, **kwargs)` | Starts `fn` concurrently with the caller | `Future` |
 | `join(futures, max_fail=)` | Waits for every future | list of values, in the order given |
+| `approve(message, timeout=, second_person=)` | Asks a person whether to go on, in the main task while nothing else runs ([sidera-approve.md](sidera-approve.md)) | who approved, and their comment |
 
 ### Fan-out: `parallel` and `serial`
 
@@ -946,7 +947,7 @@ Commands follow `sidera <object> <verb>`. The object that runs a program is a **
 | `sidera course show main.star` | The parameters of a course and what its modules need; `-o json` for programs |
 | `sidera course preflight main.star` | Resolve loads, validate every operation call statically where argument values are literals, check futures are joined, check that the files named by `src` exist |
 | `sidera course test lib/web_test.star` | Run Starlark tests against mocked operations (`mock.op("pkg.package", returns=...)`) |
-| `sidera course resume <run_id> [--rerun-inflight]` | Continue an interrupted run from its last checkpoint; needs a state store (section 12) |
+| `sidera course resume <run_id> [--rerun-inflight] [--approve \| --refuse] [--comment TEXT]` | Continue an interrupted run from its last checkpoint; needs a state store (section 12) |
 | `sidera fleet show [host]` | Print hosts, groups and merged vars with the origin of each key |
 | `sidera operation list` / `show <namespace.name>` | Operation reference from plugin manifests |
 | `sidera plugin install / lock / list` | Manage plugins and `sidera.lock` |

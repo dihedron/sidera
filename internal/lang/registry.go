@@ -59,8 +59,13 @@ type Operation struct {
 	files    []string // inputs that name a file of the project
 }
 
-// Name is namespace.name.
-func (o *Operation) Name() string { return o.Desc.GetNamespace() + "." + o.Desc.GetName() }
+// Name is namespace.name, or the name alone for approve, which no plugin has.
+func (o *Operation) Name() string {
+	if o.Desc.GetNamespace() == "" {
+		return o.Desc.GetName()
+	}
+	return o.Desc.GetNamespace() + "." + o.Desc.GetName()
+}
 
 // Field describes a field of an operation, for display.
 type Field struct{ Name, Type, Default, Doc string }

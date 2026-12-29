@@ -154,6 +154,15 @@ Go on with a run that stopped before its end.
 | `--rerun-inflight`
 | Run again the operations that were cut short and are not safe to repeat
 
+| `--approve`
+| Say yes to the question that the run waits with
+
+| `--refuse`
+| Say no to it
+
+| `--comment=TEXT`
+| What to tell the course with the answer
+
 | `-p`, `--param=NAME=VALUE`
 | A masked parameter of the run, which the database does not hold; repeatable
 

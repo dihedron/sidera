@@ -36,6 +36,18 @@ Run it in the same project, on this controller or on another that reaches the da
 
 A run that failed has ended, and cannot be resumed: correct the cause and apply the course again.
 
+=== Answering a question
+
+A course can wait for a person (<<Waiting for a person>>). Where there is no terminal to ask on, the run ends, and its message has the question and the command for the answer:
+
+[source,bash]
+----
+sidera course resume RUN_ID --approve --comment "looked at the graphs"
+sidera course resume RUN_ID --refuse
+----
+
+The answer is for the question that the run waits with, under the name of the user who gives it. A run that asks nothing refuses it. Without `--approve` or `--refuse`, the run asks at the terminal, or goes on waiting.
+
 === When sidera refuses
 
 [cols="2,3"]

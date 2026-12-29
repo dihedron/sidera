@@ -7,6 +7,57 @@ The names that every module has, without loading anything.
 This file is documentation: nothing runs it. sidera reads it for the Manual
 and for editors, and a test keeps it in step with the program.
 
+==== approve
+
+[source,python]
+----
+approve(message, timeout = "24h", second_person = False)
+----
+
+Stops the course until a person says yes.
+
+Only the entry function, or one that it calls, can ask, and only while
+nothing else goes on: not in `parallel()`, `serial()` or `spawn()`, and with every
+future joined.
+
+On a terminal, sidera asks there. In sidera serve the run ends and has the
+state waiting, until somebody with the role approver answers on its page.
+Elsewhere the run ends too, if it has a state store, and goes on with
+sidera course resume RUN_ID `--approve`, or `--refuse`. While nobody has
+answered, a run that ended holds no lease: what the course read before the
+question may have changed since.
+
+A simulation does not ask, and the answer is unknown there. In a test the
+answer is yes, by "test", unless mock.op("approve", ...) sets another.
+
+[cols="1,3"]
+|===
+| Parameter | Type and meaning
+
+| `+message+`
+| `string` +
+what the person is asked, up to 1000 characters. Say what was done and what comes next.
+
+| `+timeout+`
+| `duration` +
+how long to wait, from "1m" to "720h", which is 30 days.
+
+| `+second_person+`
+| `bool` +
+whether the answer must come from another person than the one who asked for the run. Only sidera serve can tell, and with True the call fails elsewhere.
+|===
+
+*Returns* `approval`: who approved, and what they wrote.
+
+*Fails:* With the kind `approval_refused` when the answer is no, with the name and the comment in the message; with `approval_timeout` when nobody answered in time. `attempt()` catches both.
+
+[source,python]
+----
+parallel(ctx.fleet.group("web-first"), upgrade)
+ok = approve("web-first is upgraded. Upgrade the others?", timeout = "4h")
+log.info("approved", by = ok.by, comment = ok.comment)
+----
+
 ==== assert_
 
 [source,python]
@@ -1192,7 +1243,8 @@ log.warn("no backup is configured", host = h.name)
 Answers in place of operations, in test files only.
 
 In a test no operation runs. Each one that the course calls must have an answer
-here, except `local.read`, which reads the file of the project.
+here, except `local.read`, which reads the file of the project, and `approve()`, to
+which the answer is yes.
 
 ==== mock.calls
 
@@ -1238,7 +1290,7 @@ A second call for the same operation takes the place of the first.
 
 | `+name+`
 | `string` +
-the operation, such as "pkg.package".
+the operation, such as "pkg.package", or "approve".
 
 | `+returns+`
 | `dict` +
@@ -1270,6 +1322,7 @@ takes the call, and returns a dict with any of returns, changed, diff, fails and
 [source,python]
 ----
 mock.op("pkg.package", returns = {"version": "1.26.1"}, changed = True)
+mock.op("approve", fails = "approval_refused", message = "not today")
 mock.op("cmd.query", answer = lambda call: {"returns": {"stdout": call.host}})
 ----
 
@@ -1867,6 +1920,23 @@ the spaces of each level, 2 or 4.
 conf = yaml.encode({"scope": "main", "password": secret("env:PG_PASSWORD")})
 file.content(h, path = "/etc/patroni/main.yml", secret_data = conf, mode = "0600", _become = True)
 ----
+
+=== The value `approval`
+
+The yes of a person, as `approve()` returns it.
+
+[cols="1,3"]
+|===
+| Attribute | Type and meaning
+
+| `by`
+| `string` +
+the name of the person.
+
+| `comment`
+| `string` +
+what they wrote; empty if nothing.
+|===
 
 === The value `call`
 

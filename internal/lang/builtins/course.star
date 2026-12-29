@@ -4,6 +4,45 @@ This file is documentation: nothing runs it. sidera reads it for the Manual
 and for editors, and a test keeps it in step with the program.
 """
 
+def approve(message, timeout = "24h", second_person = False):
+    """Stops the course until a person says yes.
+
+    Only the entry function, or one that it calls, can ask, and only while
+    nothing else goes on: not in parallel(), serial() or spawn(), and with every
+    future joined.
+
+    On a terminal, sidera asks there. In sidera serve the run ends and has the
+    state waiting, until somebody with the role approver answers on its page.
+    Elsewhere the run ends too, if it has a state store, and goes on with
+    sidera course resume RUN_ID --approve, or --refuse. While nobody has
+    answered, a run that ended holds no lease: what the course read before the
+    question may have changed since.
+
+    A simulation does not ask, and the answer is unknown there. In a test the
+    answer is yes, by "test", unless mock.op("approve", ...) sets another.
+
+    Args:
+      message (string): what the person is asked, up to 1000 characters. Say what
+        was done and what comes next.
+      timeout (duration): how long to wait, from "1m" to "720h", which is 30 days.
+      second_person (bool): whether the answer must come from another person than
+        the one who asked for the run. Only sidera serve can tell, and with True
+        the call fails elsewhere.
+
+    Returns:
+      approval: who approved, and what they wrote.
+
+    Fails:
+      With the kind approval_refused when the answer is no, with the name and the
+      comment in the message; with approval_timeout when nobody answered in time.
+      attempt() catches both.
+
+    Example:
+      parallel(ctx.fleet.group("web-first"), upgrade)
+      ok = approve("web-first is upgraded. Upgrade the others?", timeout = "4h")
+      log.info("approved", by = ok.by, comment = ok.comment)
+    """
+
 def assert_(cond, msg = "assertion failed"):
     """Fails the task unless a condition holds.
 

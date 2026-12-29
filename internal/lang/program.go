@@ -107,6 +107,11 @@ type RunOptions struct {
 	// Reach returns once a host accepts an SSH login and the condition
 	// holds there, or the context ends.
 	Reach func(context.Context, *fleet.Host, Condition) error
+	// Approve puts a question of the course to a person, and returns with the
+	// answer. Its context ends when the time for an answer is over, and may be
+	// over already when it is called: an answer that was given in time still
+	// counts. Nil: approve fails.
+	Approve func(context.Context, Question) (Answer, error)
 	// Sleep waits in retry; tests replace it.
 	Sleep func(context.Context, time.Duration) error
 	// Registry names the operations mock.op may mock, in TestMode.
@@ -152,7 +157,7 @@ func (p *Program) Run(ctx context.Context, o RunOptions) (starlark.Value, error)
 	if r.secret = o.Secret; len(r.secret) == 0 {
 		r.secret = NewSecret()
 	}
-	r.resolve, r.protect, r.reach = o.Resolve, o.Protect, o.Reach
+	r.resolve, r.protect, r.reach, r.approve = o.Resolve, o.Protect, o.Reach, o.Approve
 	defer r.closeEndpoints(ctx)
 	so := o.Sched
 	so.Events, so.Logger = o.Events, o.Logger
