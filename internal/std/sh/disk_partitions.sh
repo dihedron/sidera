@@ -2,6 +2,7 @@
 # look reports the device, why it is not empty, and its table as sfdisk has it.
 # make writes the table that is on standard input to an empty disk.
 # append adds the partitions on standard input behind those that are there.
+# read makes the kernel read the table again: a run may have been cut off before that.
 # grow LAST makes the partition of that number as large as the disk allows.
 action=$1
 disk_ready
@@ -36,8 +37,9 @@ look)
 	sr_emit out reason "$(disk_reason)"
 	list=$(sr_mktemp)
 	for part in "$sys"/*/partition; do
-		[ ! -e "$part" ] || printf '%s /dev/%s\n' "$(cat "$part")" "$(basename "$(dirname "$part")" | tr '!' /)"
+		[ ! -e "$part" ] || printf '%s /dev/%s\n' "$(cat "${part%/*}/size")" "$(basename "${part%/*}" | tr '!' /)"
 	done >"$list"
+	# the size, in 512 bytes, and the path of each that the kernel knows
 	sr_emit out paths "$(cat "$list")"
 	rm -f -- "$list"
 	;;
@@ -50,6 +52,10 @@ make)
 append)
 	disk_lock
 	sfdisk -q --append --no-reread --wipe never --wipe-partitions never "$dev" >&2 3>&- || sr_fail "cannot add partitions to $dev"
+	told
+	;;
+read)
+	disk_lock
 	told
 	;;
 grow)

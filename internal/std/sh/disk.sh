@@ -25,13 +25,14 @@ disk_find() {
 disk_mounts() { SR_D=$(cat "$sys/dev") awk '$3 == ENVIRON["SR_D"] { print $5 }' /proc/self/mountinfo; }
 
 # disk_dirty FROM MIB LEAST prints where the first byte is that is not zero, in the MIB
-# from the one numbered FROM; nothing if there is none, and "unreadable" if it got less
-# than LEAST of them. od leaves out lines that repeat, and ends with the total.
+# from the one numbered FROM; "zeros" if there is none, and "unreadable" if it got less
+# than LEAST of them. If a part of it is killed, it prints nothing, which is no "zeros".
+# od leaves out lines that repeat, and ends with the total.
 disk_dirty() {
 	dd if="$dev" bs=1048576 skip="$1" count="$2" 2>/dev/null | od -A d -t x1 | awk -v from="$1" -v least="$3" '
 		{ for (i = 2; i <= NF; i++) if ($i != "00") { found = 1; printf "%.0f\n", from * 1048576 + $1 + i - 2; exit } }
 		{ total = $1 }
-		END { if (!found && total < least * 1048576) print "unreadable" }'
+		END { if (!found) print (total < least * 1048576 ? "unreadable" : "zeros") }'
 }
 
 # disk_reason prints why the device is not empty; nothing if it is.
@@ -52,15 +53,21 @@ disk_reason() {
 	found=$(blkid -p -o export "$dev" 2>/dev/null) || code=$?
 	kind=$(printf '%s\n' "$found" | sed -n -e 's/^TYPE=//p' -e 's/^PTTYPE=/a partition table, /p' | sed 1q)
 	[ -z "$kind" ] || { echo "there is $kind on it" && return; }
+	# for a partition it finds what the table says of it, which is nothing on it
+	[ "$code" != 0 ] || printf '%s\n' "$found" | grep -qv -e '^DEVNAME=' -e '^PART_ENTRY_' || code=2
 	[ "$code" = 2 ] || { echo "blkid cannot tell what is on it" && return; }
-	[ -z "$(wipefs -n "$dev" 2>&1)" ] || { echo "wipefs finds something on it" && return; }
+	signs=$(wipefs -n "$dev" 2>&1) || signs=unknown
+	[ -z "$signs" ] || { echo "wipefs finds something on it" && return; }
 	size=$(($(cat "$sys/size") / 2048))
 	[ "$size" -ge 8 ] || { echo "it is smaller than 8 MiB" && return; }
 	byte=$(disk_dirty 0 4 4)
 	# the last one may be cut short, so two
-	[ -n "$byte" ] || byte=$(disk_dirty "$((size - 1))" 2 1)
-	[ "$byte" != unreadable ] || { echo "it cannot be read" && return; }
-	[ -z "$byte" ] || echo "it has data that nothing here knows, from byte $byte: if it may go, clear it with: wipefs -a $dev; dd if=/dev/zero of=$dev bs=1M count=4; dd if=/dev/zero of=$dev bs=1M seek=$((size - 1))"
+	[ "$byte" != zeros ] || byte=$(disk_dirty "$((size - 1))" 2 1)
+	case $byte in
+	zeros) return ;;
+	unreadable | '') echo "it cannot be read" && return ;;
+	esac
+	echo "it has data that nothing here knows, from byte $byte: if it may go, clear it with: wipefs -a $dev; dd if=/dev/zero of=$dev bs=1M count=4; dd if=/dev/zero of=$dev bs=1M seek=$((size - 1))"
 }
 
 # disk_lock keeps udev, and others that ask, off the disk until the script ends.

@@ -10,11 +10,12 @@ shift 2
 disk_ready
 sr_have lvm || sr_fail "lvm is not installed: install lvm2" missing_tool
 
-# ask COMMAND FIELDS ARG...: a table of lvm, in bytes, with blanks between
+# ask COMMAND FIELDS ARG...: a table of lvm, in bytes, with blanks between, in told. No
+# answer is a failure, not an empty table: there would seem to be no volume.
 ask() {
 	command=$1 fields=$2
 	shift 2
-	lvm "$command" --noheadings --nosuffix --units b --separator ' ' -o "$fields" "$@" 3>&- 9>&-
+	told=$(lvm "$command" --noheadings --nosuffix --units b --separator ' ' -o "$fields" "$@" 3>&-) || sr_fail "lvm does not answer: $command"
 }
 # finish NAME: a new volume may lie where an old one was, so its ends are cleared. It
 # has another name until then: what is cleared was never seen, or used, as NAME.
@@ -31,21 +32,26 @@ finish() {
 
 case $action in
 group)
-	sr_emit out group "$(ask vgs vg_name,vg_extent_size,vg_missing_pv_count --select "vg_name=$group" 2>/dev/null)"
+	ask vgs vg_name,vg_extent_size,vg_missing_pv_count --select "vg_name=$group"
+	sr_emit out group "$told"
 	# the names as the kernel has them
 	table=$(sr_mktemp)
-	ask pvs pv_name,pv_size,dev_size,vg_name 2>/dev/null | while read -r name rest; do
-		printf '%s %s\n' "$(readlink -f -- "$name")" "$rest"
+	ask pvs pv_name,pv_size,dev_size,vg_name
+	printf '%s\n' "$told" | while read -r name rest; do
+		[ -z "$name" ] || printf '%s %s\n' "$(readlink -f -- "$name")" "$rest"
 	done >"$table"
 	sr_emit out pvs "$(cat "$table")"
 	rm -f -- "$table"
+	# by their place in the list
+	i=0
 	for path; do
-		if ! disk_find "$path"; then
-			sr_emit out "device:$path" "absent"
-			continue
+		if disk_find "$path"; then
+			sr_emit out "device_$i" "$dev $(($(cat "$sys/size") * 512))"
+			sr_emit out "reason_$i" "$(disk_reason)"
+		else
+			sr_emit out "device_$i" "absent"
 		fi
-		sr_emit out "device:$path" "$dev $(($(cat "$sys/size") * 512))"
-		sr_emit out "reason:$path" "$(disk_reason)"
+		i=$((i + 1))
 	done
 	;;
 create | extend)
@@ -71,9 +77,12 @@ grow)
 	done
 	;;
 volume)
-	sr_emit out group "$(ask vgs vg_extent_size,vg_extent_count,vg_free_count --select "vg_name=$group" 2>/dev/null)"
-	sr_emit out volume "$(ask lvs lv_size --select "vg_name=$group && lv_name=$1" 2>/dev/null)"
-	sr_emit out unfinished "$(ask lvs lv_size --select "vg_name=$group && lv_name=$1.sidera-new" 2>/dev/null)"
+	ask vgs vg_extent_size,vg_extent_count,vg_free_count --select "vg_name=$group"
+	sr_emit out group "$told"
+	ask lvs lv_size --select "vg_name=$group && lv_name=$1"
+	sr_emit out volume "$told"
+	ask lvs lv_size --select "vg_name=$group && lv_name=$1.sidera-new"
+	sr_emit out unfinished "$told"
 	;;
 add)
 	lvm lvcreate -q -W n -Z y -n "$1.sidera-new" -l "$2" "$group" </dev/null >&2 3>&- || sr_fail "cannot make the volume $1"

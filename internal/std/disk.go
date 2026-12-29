@@ -200,10 +200,9 @@ func diskList(ctx sdk.Ctx, h sdk.Host, _ none) (p sdk.Plan[diskListOut], err err
 		return p, err
 	}
 	reasons := map[string]string{}
-	for _, r := range o.Records {
-		if at, ok := strings.CutPrefix(r.Key, "reason:"); ok && r.Type == "out" {
-			reasons[at] = string(r.Value)
-		}
+	for l := range strings.Lines(o.Get("reasons")) {
+		at, reason, _ := strings.Cut(strings.TrimSuffix(l, "\n"), " ")
+		reasons[at] = reason
 	}
 	for i := range p.Out.Disks {
 		d := &p.Out.Disks[i]
@@ -374,7 +373,7 @@ func diskVolumeGroup(ctx sdk.Ctx, h sdk.Host, in volumeGroupIn) (p sdk.Plan[volu
 	var add, grow []string
 	seen := map[string]string{}
 	for i, d := range devices {
-		dev, bytes, _ := strings.Cut(o.Get("device:"+d), " ")
+		dev, bytes, _ := strings.Cut(o.Get("device_"+strconv.Itoa(i)), " ")
 		if first, twice := seen[dev]; twice && dev != "absent" {
 			return p, nil, invalid("devices: %s and %s are the same device", first, d)
 		}
@@ -391,8 +390,8 @@ func diskVolumeGroup(ctx sdk.Ctx, h sdk.Host, in volumeGroupIn) (p sdk.Plan[volu
 			}
 		case is && pv.group != "":
 			return p, nil, sdk.Errorf("precondition", "%s belongs to the volume group %s", d, pv.group)
-		case o.Get("reason:"+d) != "":
-			return p, nil, sdk.Errorf("precondition", "%s is not empty: %s", d, o.Get("reason:"+d))
+		case o.Get("reason_"+strconv.Itoa(i)) != "":
+			return p, nil, sdk.Errorf("precondition", "%s is not empty: %s", d, o.Get("reason_"+strconv.Itoa(i)))
 		default:
 			p.Diff += fmt.Sprintf("%s: + %s\n", in.Name, who(in.Devices[i], dev, bytes, "", ""))
 			add = append(add, d)
@@ -718,8 +717,12 @@ func diskPartitions(ctx sdk.Ctx, h sdk.Host, in partitionsIn) (p sdk.Plan[partit
 	case fresh && left < -mib:
 		return p, nil, sdk.Errorf("precondition", "the partitions do not fit on %s, which has %s", in.Device, size(disk))
 	}
-	p.Changed = fresh || grow
-	p.Out.Devices = paths(in.Parts, o)
+	p.Out.Devices = paths(in.Parts, have, o)
+	if !fresh && !grow && len(p.Out.Devices) != len(in.Parts) {
+		action = "read"
+		p.Diff = fmt.Sprintf("%s: the kernel reads the partitions again, as it has others\n", name)
+	}
+	p.Changed = p.Diff != ""
 	return p, func(out *partitionsOut) error {
 		var err error
 		if grow {
@@ -734,25 +737,27 @@ func diskPartitions(ctx sdk.Ctx, h sdk.Host, in partitionsIn) (p sdk.Plan[partit
 		if err != nil {
 			return err
 		}
-		if out.Devices = paths(in.Parts, o); len(out.Devices) != len(in.Parts) {
-			return sdk.Errorf("error", "%s: %d partitions are there, not %d", in.Device, len(out.Devices), len(in.Parts))
+		if have, err = parseTable(o.Get("table")); err != nil {
+			return err
+		}
+		if out.Devices = paths(in.Parts, have, o); len(out.Devices) != len(in.Parts) {
+			return sdk.Errorf("error", "%s: the kernel has %d of the partitions, not %d: restart the host", in.Device, len(out.Devices), len(in.Parts))
 		}
 		return nil
 	}, nil
 }
 
-// paths are the devices of the partitions, by name, from lines "NUMBER PATH" and the
-// table, whose numbers may have gaps.
-func paths(parts []partition, o *sdk.Output) map[string]string {
-	have, err := parseTable(o.Get("table"))
+// paths are the devices of the partitions, by name, of which the kernel knows the size
+// that the table has. It tells them in lines "SIZE PATH", with sizes in 512 bytes.
+func paths(parts []partition, have *table, o *sdk.Output) map[string]string {
 	out := map[string]string{}
-	if err != nil || have == nil {
+	if have == nil {
 		return out
 	}
 	for l := range strings.Lines(o.Get("paths")) {
-		_, dev, _ := strings.Cut(strings.TrimSpace(l), " ")
+		sectors, dev, _ := strings.Cut(strings.TrimSpace(l), " ")
 		for i, q := range have.Parts {
-			if i < len(parts) && path.Base(q.Node) == path.Base(dev) {
+			if i < len(parts) && path.Base(q.Node) == path.Base(dev) && amount(sectors) == q.Size*(have.Sector/512) {
 				out[parts[i].Name] = dev
 			}
 		}

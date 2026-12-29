@@ -9,8 +9,11 @@ for link in /dev/disk/by-id/*; do
 done >"$links"
 sr_emit out links "$(cat "$links")"
 rm -f -- "$links"
+reasons=$(sr_mktemp)
 lsblk -nrpo NAME,TYPE | sort -u | while read -r name kind; do
 	case $kind in rom | loop) continue ;; esac
 	disk_find "$name" || continue
-	sr_emit out "reason:$name" "$(disk_reason)"
-done
+	printf '%s %s\n' "$name" "$(disk_reason)"
+done >"$reasons"
+sr_emit out reasons "$(cat "$reasons")"
+rm -f -- "$reasons"

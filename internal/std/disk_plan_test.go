@@ -25,15 +25,15 @@ func TestDiskPlans(t *testing.T) {
 		there = "dev=/dev/dm-0 size=2147483648 uuid=u label=old "
 		vg    = `disk.volume_group(h, name = "data", devices = ["/dev/disk/by-id/a", "/dev/disk/by-id/b"])`
 		vgNo  = `kind(disk.volume_group, h, name = "data", devices = ["/dev/disk/by-id/a", "/dev/disk/by-id/b"])`
-		a     = "device:/dev/disk/by-id/a=/dev/sda|2147483648 "
-		bb    = "device:/dev/disk/by-id/b=/dev/sdb|2147483648 "
+		a     = "device_0=/dev/sda|2147483648 "
+		bb    = "device_1=/dev/sdb|2147483648 "
 		lv    = `disk.volume(h, group = "data", name = "pg", `
 		lvNo  = `kind(disk.volume, h, group = "data", name = "pg", `
 		of    = "group=4194304|100|40 " // 4 MiB each, 100 of them, 40 free
 		parts = `disk.partitions(h, device = "/dev/disk/by-id/a", parts = [{"name": "logs", "size": "1GiB"}, {"name": "data", "size": "1GiB", "type": "lvm"}`
 		pNo   = `kind(disk.partitions, h, device = "/dev/disk/by-id/a", parts = [{"name": "logs", "size": "1GiB"}`
 	)
-	table := "table=" + oneLine(t, "disk/sfdisk.json") + " paths=1|/dev/sdb1;3|/dev/sdb3 dev=/dev/sdb size="
+	table := "table=" + oneLine(t, "disk/sfdisk.json") + " paths=2097152|/dev/sdb1;2097152|/dev/sdb3 dev=/dev/sdb size="
 	for name, x := range map[string]struct {
 		script     string
 		answers    []string
@@ -59,11 +59,11 @@ func TestDiskPlans(t *testing.T) {
 		"group, extended":    {"disk_lvm", []string{a + bb + "group=data|4194304|0 pvs=/dev/sda|2143289344|2147483648|data", ""}, vg + `.changed`, `[True]`, "extend data /dev/disk/by-id/b"},
 		"group, grown":       {"disk_lvm", []string{a + bb + "group=data|4194304|0 pvs=/dev/sda|2143289344|2147483648|data;/dev/sdb|1069547520|2147483648|data", ""}, vg + `.changed`, `[True]`, "grow data /dev/disk/by-id/b"},
 		"group, the same":    {"disk_lvm", []string{a + bb + "group=data|4194304|0 pvs=/dev/sda|2143289344|2147483648|data;/dev/sdb|2143289344|2147483648|data;/dev/sdc|1|1|data"}, vg + `.changed`, `[False]`, "group data /dev/disk/by-id/a /dev/disk/by-id/b"},
-		"group, not empty":   {"disk_lvm", []string{a + bb + "reason:/dev/disk/by-id/b=ext4"}, vgNo, `["precondition"]`, "group data /dev/disk/by-id/a /dev/disk/by-id/b"},
+		"group, not empty":   {"disk_lvm", []string{a + bb + "reason_1=ext4"}, vgNo, `["precondition"]`, "group data /dev/disk/by-id/a /dev/disk/by-id/b"},
 		"group, of another":  {"disk_lvm", []string{a + bb + "pvs=/dev/sda|1|2|other"}, vgNo, `["precondition"]`, "group data /dev/disk/by-id/a /dev/disk/by-id/b"},
 		"group, a disk gone": {"disk_lvm", []string{a + bb + "group=data|4194304|1"}, vgNo, `["precondition"]`, "group data /dev/disk/by-id/a /dev/disk/by-id/b"},
-		"group, twice":       {"disk_lvm", []string{a + "device:/dev/disk/by-id/b=/dev/sda|1"}, vgNo, `["invalid_argument"]`, "group data /dev/disk/by-id/a /dev/disk/by-id/b"},
-		"group, no disk yet": {"disk_lvm", []string{a + "device:/dev/disk/by-id/b=absent", "fail=precondition"}, vgNo, `["precondition"]`, "create data /dev/disk/by-id/a /dev/disk/by-id/b"},
+		"group, twice":       {"disk_lvm", []string{a + "device_1=/dev/sda|1"}, vgNo, `["invalid_argument"]`, "group data /dev/disk/by-id/a /dev/disk/by-id/b"},
+		"group, no disk yet": {"disk_lvm", []string{a + "device_1=absent", "fail=precondition"}, vgNo, `["precondition"]`, "create data /dev/disk/by-id/a /dev/disk/by-id/b"},
 		"group, of nothing":  {"disk_lvm", nil, `kind(disk.volume_group, h, name = "data", devices = [])`, `["invalid_argument"]`, ""},
 
 		"volume":              {"disk_lvm", []string{of, ""}, lv + `size = "10MiB").out.device`, `["/dev/data/pg"]`, "add data pg 3"},
@@ -87,11 +87,13 @@ func TestDiskPlans(t *testing.T) {
 		"partitions, of a kind":      {"disk_partitions", []string{table + "6442450944"}, pNo + `, {"name": "data", "size": "1GiB", "type": "swap"}])`, `["precondition"]`, "look /dev/disk/by-id/a"},
 		"partitions, larger":         {"disk_partitions", []string{table + "6442450944"}, pNo + `, {"name": "data", "size": "2GiB"}])`, `["precondition"]`, "look /dev/disk/by-id/a"},
 		"partitions, too large":      {"disk_partitions", []string{table + "6442450944"}, pNo + `, {"name": "data", "size": "9GiB"}], grow = True)`, `["precondition"]`, "look /dev/disk/by-id/a"},
+		"partitions, cut off":        {"disk_partitions", []string{strings.Replace(table, ";2097152", ";7", 1) + "6442450944", "", table + "6442450944"}, parts + `]).changed`, `[True]`, "look /dev/disk/by-id/a"},
+		"partitions, not read":       {"disk_partitions", []string{strings.Replace(table, ";2097152", ";7", 1) + "6442450944"}, strings.Replace(parts, "disk.partitions(", "kind(disk.partitions, ", 1) + `])`, `["error"]`, "look /dev/disk/by-id/a"},
 		"partitions, not empty":      {"disk_partitions", []string{"dev=/dev/sdb reason=x"}, pNo + `])`, `["precondition"]`, "look /dev/disk/by-id/a"},
 		"partitions, of DOS":         {"disk_partitions", []string{`dev=/dev/sdb table={"partitiontable":{"label":"dos"}}`}, pNo + `])`, `["unsupported"]`, "look /dev/disk/by-id/a"},
 		"partitions, an empty table": {"disk_partitions", []string{`dev=/dev/sdb size=6442450944 table={"partitiontable":{"label":"gpt"}} reason=x`, "fail=error"}, pNo + `])`, `["error"]`, "append /dev/disk/by-id/a"},
 
-		"list": {"disk_list", []string{"lsblk=" + oneLine(t, "disk/lsblk.json") + " reason:/dev/sdb= reason:/dev/sdc=it|is|read|only"},
+		"list": {"disk_list", []string{"lsblk=" + oneLine(t, "disk/lsblk.json") + " reasons=/dev/sdb|;/dev/sdc|it|is|read|only"},
 			`[(d.path, d.empty, d.reason) for d in disk.list(h).out.disks if d.kind == "disk"]`, `[[("/dev/vda", False, "it is a disk"), ("/dev/sdb", True, ""), ("/dev/sdc", False, "it is read only")]]`, ""},
 
 		"swap":          {"swap", []string{"uid=0", ""}, `system.mount(h, path = "none", src = "UUID=u", fstype = "swap").changed`, `[True]`, "reload UUID=u"},
