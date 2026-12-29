@@ -1,0 +1,34 @@
+{
+  "realm": "main",
+  "enabled": true,
+  "sslRequired": "none",
+  "groups": [{"name": "sidera"}, {"name": "ops"}],
+  "users": [
+    {
+      "username": "alice", "enabled": true, "email": "alice@example.org", "firstName": "Alice", "lastName": "Example",
+      "groups": ["/sidera", "/ops"],
+      "credentials": [{"type": "password", "value": "alice-password", "temporary": false}]
+    },
+    {
+      "username": "eve", "enabled": true, "email": "eve@example.org", "firstName": "Eve", "lastName": "Example",
+      "credentials": [{"type": "password", "value": "eve-password", "temporary": false}]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "sidera", "enabled": true, "secret": "@SECRET@", "publicClient": false, "standardFlowEnabled": true,
+      "redirectUris": ["http://127.0.0.1:55781/login/sso/callback"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "backchannel.logout.url": "http://127.0.0.1:55781/login/sso/ended",
+        "backchannel.logout.session.required": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups", "protocol": "openid-connect", "protocolMapper": "oidc-group-membership-mapper",
+          "config": {"claim.name": "groups", "full.path": "true", "id.token.claim": "true", "userinfo.token.claim": "true"}
+        }
+      ]
+    }
+  ]
+}

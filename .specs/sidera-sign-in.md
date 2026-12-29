@@ -1,6 +1,6 @@
 # Signing in to `sidera serve` with LDAP, OpenID Connect and SAML
 
-Status: **in progress**: steps 1 and 2 are built (approved 2026-12-28). Backlog B-46. Completes section 4.6 of [sidera-serve.md](sidera-serve.md).
+Status: **in progress**: steps 1 to 3 are built (approved 2026-12-28). Backlog B-46. Completes section 4.6 of [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 
@@ -67,7 +67,7 @@ The file is strict, as today. `ldap://` is refused without StartTLS, `http://` f
 
 ## 4. The interface
 
-LDAP takes a name and a password through a form of ours, OpenID Connect sends the browser away and gets it back: `Begin` and `Finish` of section 4.6 of `sidera-serve.md` come with step 3. What both have (`internal/serve/signin`):
+LDAP takes a name and a password through a form of ours (`Password`), OpenID Connect sends the browser away and gets it back (`Browser`, with `Begin` and `Finish` as in section 4.6 of `sidera-serve.md`, and `Ended` for back-channel logout). What both have (`internal/serve/signin`):
 
 ```go
 // Again asks whether the person of a session is still welcome, and in which
@@ -80,13 +80,13 @@ Again(ctx context.Context, state []byte) (store.Identity, []byte, error)
 
 A provider that does not answer does not end the sessions of people at work: they last 30 minutes more, and then ask to sign in.
 
-Tables: `sessions` gets `state`, `asked_at`, `answered_at`, and with step 3 `sid` (for back-channel logout), and `users` gets `last_seen_at`. The provider of a session is that of its user. A group of a provider is stored when `allow` or an administrator names it, and only such groups are read from what the provider says. Local groups may have members of any provider; groups of a provider get their members only from it.
+Tables: `sessions` gets `state`, `asked_at`, `answered_at`, `sid` (for back-channel logout), and `users` gets `last_seen_at`. The provider of a session is that of its user. A group of a provider is stored when `allow` or an administrator names it, and only such groups are read from what the provider says. Local groups may have members of any provider; groups of a provider get their members only from it.
 
 ## 5. The three ways
 
 **LDAP.** The form of today, with a choice of provider when there is more than one. The server searches for the person with its service account, then binds as them. No entry and two entries are both refusals, after the same work. An empty password is refused before it is sent, as LDAP takes it for an anonymous bind and says yes. The delays that grow with failures count here too, which also keeps the directory from locking an account.
 
-**OpenID Connect.** Authorization code with PKCE. `state`, `nonce` and the verifier travel in a sealed cookie of ten minutes, with nothing in the database before the sign-in succeeds. Each provider has its own callback, `/login/NAME/callback`, and `iss` is checked when it comes, so that one provider cannot answer for another. The ID token is checked for issuer, audience, `nonce`, age and an asymmetric algorithm. If a claim of groups is missing, the sign-in is refused with a message in the log: it never means "no groups".
+**OpenID Connect.** Authorization code with PKCE. `state`, `nonce` and the verifier travel in a cookie of ten minutes, sealed with a key from the client's secret, which all web servers have, with nothing in the database before the sign-in succeeds. Each provider has its own callback, `/login/NAME/callback`, and `iss` is checked when it comes, so that one provider cannot answer for another. The ID token is checked for issuer, audience, `nonce`, age and an asymmetric algorithm. If a claim of groups is missing, the sign-in is refused with a message in the log, and a session whose user is asked for again ends: Keycloak 26 leaves the claim out for a person who is in no group, so taking it for a fault of the provider would keep somebody who has left their last group signed in for the grace period (found with a real Keycloak on 2026-12-29).
 
 **SAML.** The server asks, the provider answers with a form sent by `POST`; an answer that nobody asked for is refused. The assertion itself must be signed, with a key from the metadata file and SHA-256 or better; an answer with more than one assertion is refused. Audience, recipient, time and `InResponseTo` are checked, and each assertion counts once: its ID is kept in the database until it expires, for all web servers together.
 

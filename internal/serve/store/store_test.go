@@ -243,7 +243,7 @@ func TestSessions(t *testing.T) {
 	bob := add(t, s, account, admin, "bob")
 	session := func() string {
 		t.Helper()
-		token, err := s.NewSession(ctx, account, bob.ID, nil)
+		token, err := s.NewSession(ctx, account, bob.ID, nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}

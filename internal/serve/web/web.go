@@ -61,7 +61,7 @@ type server struct {
 // New is the handler of all pages.
 func New(o Options) (http.Handler, error) {
 	s := &server{Options: o, pages: map[string]*template.Template{}}
-	if len(s.ways()) == 0 {
+	if len(s.ways())+len(s.Providers) == 0 {
 		return nil, errors.New("nobody could sign in: there is no provider, and local users may not")
 	}
 	names, err := fs.Glob(files, "pages/*.html")
@@ -101,6 +101,9 @@ func (s *server) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("GET /login/{provider}", s.begin)
+	mux.HandleFunc("GET /login/{provider}/callback", s.back)
+	mux.HandleFunc("POST /login/{provider}/ended", s.ended)
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("GET /password", s.in(s.passwordPage))
 	mux.HandleFunc("POST /password", s.in(s.password))
@@ -206,11 +209,18 @@ func (s *server) cookie() string {
 
 // setCookie gives the browser the token of the session; "" takes it away.
 func (s *server) setCookie(w http.ResponseWriter, token string) {
-	c := &http.Cookie{Name: s.cookie(), Value: token, Path: "/", HttpOnly: true, Secure: !s.Development, SameSite: http.SameSiteLaxMode} //nolint:gosec // development has no TLS, and listens on loopback only
-	if token == "" {
+	http.SetCookie(w, s.newCookie(s.cookie(), token))
+}
+
+// newCookie is a cookie that scripts do not see, for as long as the browser is
+// open; an empty one is over at once. Lax: it comes along when another site,
+// such as a provider, sends the browser here.
+func (s *server) newCookie(name, value string) *http.Cookie {
+	c := &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, Secure: !s.Development, SameSite: http.SameSiteLaxMode} //nolint:gosec // development has no TLS, and listens on loopback only
+	if value == "" {
 		c.MaxAge = -1
 	}
-	http.SetCookie(w, c)
+	return c
 }
 
 // in lets in who has a session, and shows the others the way to sign in.

@@ -27,8 +27,8 @@ func TestSignInSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if set.noLocal || set.emergency != "breakglass" || len(set.providers) != 1 || set.providers[0].Name() != "corp" || set.providers[0].Title() != "Example account" ||
-		!slices.Equal(set.providers[0].Allow(), []string{"sidera-users"}) {
+	if set.noLocal || set.emergency != "breakglass" || len(set.providers) != 2 || set.providers[0].Name() != "corp" || set.providers[0].Title() != "Example account" ||
+		!slices.Equal(set.providers[0].Allow(), []string{"sidera-users"}) || set.providers[1].Name() != "sso" || set.providers[1].Title() != "sso" {
 		t.Errorf("%+v", set)
 	}
 	if set, err = with("web", "local: emergency", "local: no", "emergency_user: breakglass", "", "      title: Example account\n", ""); err != nil || !set.noLocal || set.emergency != "" || set.providers[0].Title() != "corp" {
@@ -47,10 +47,13 @@ func TestSignInSettings(t *testing.T) {
 		`name "Corp"`:                {"name: corp", "name: Corp"},
 		"allow: want the groups":     {"[sidera-users]", "[]"},
 		"allow: want":                {"[sidera-users]", `[" "]`},
-		"bind_password: want a":      {"env:SERVE_LDAP", "hunter2"},
+		"bind_password: want a":      {"bind_password: env:SERVE_LDAP", "bind_password: hunter2"},
 		"bind_password: secret":      {"env:SERVE_LDAP", "env:SERVE_NONE"},
 		"passwords go over it":       {"ldaps://", "ldap://"},
 		"ca: open":                   {"bind_dn", "ca: " + filepath.Join(t.TempDir(), "none") + "\n        bind_dn"},
+		"client_secret: want a":      {"client_secret: env:SERVE_LDAP", "client_secret: hunter2"},
+		`issuer "http://`:            {"issuer: https", "issuer: http"},
+		"(sso): ca: open":            {"client_id", "ca: none.pem\n        client_id"},
 		"field insecure not found":   {"bind_dn", "insecure: true\n        bind_dn"},
 	} {
 		_, err := with("web", change...)
@@ -61,12 +64,12 @@ func TestSignInSettings(t *testing.T) {
 			t.Errorf("the value is in the error: %v", err)
 		}
 	}
-	text := signInYAML + signInYAML[strings.Index(signInYAML, "    - name"):]
+	text := signInYAML + signInYAML[strings.Index(signInYAML, "    - name: sso"):]
 	if _, err := load(t.Context(), conf(t, map[string]string{"sign_in": text}), "web"); err == nil || !strings.Contains(err.Error(), "no name twice") {
 		t.Errorf("the same provider twice: %v", err)
 	}
-	i := strings.Index(signInYAML, "      ldap:")
-	if _, err := with("web", signInYAML[i:strings.Index(signInYAML, "      allow")], ""); err == nil || !strings.Contains(err.Error(), "want ldap") {
+	i := strings.Index(signInYAML, "      oidc:")
+	if _, err := with("web", signInYAML[i:strings.LastIndex(signInYAML, "      allow")], ""); err == nil || !strings.Contains(err.Error(), "want ldap or oidc") {
 		t.Errorf("a provider of no kind: %v", err)
 	}
 }

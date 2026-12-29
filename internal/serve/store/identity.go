@@ -174,6 +174,22 @@ func (s *Store) Left(ctx context.Context, account string, u *User) error {
 	return s.audit(ctx, account, Server(), "end sessions", u.String()+", whom the provider no longer lets in", "ok")
 }
 
+// Ended ends the session that the provider calls sid, or if sid is "" all of a
+// subject, and says how many there were.
+func (s *Store) Ended(ctx context.Context, account, provider, subject, sid string) (int64, error) {
+	if sid == "" && subject == "" {
+		return 0, errors.New("neither a session nor a subject")
+	}
+	tag, err := s.pool.Exec(ctx, `DELETE FROM sessions s USING users u WHERE s.account = $1 AND u.account = s.account AND u.id = s.user_id AND u.provider = $2
+		AND ($3 = '' OR u.subject = $3) AND ($4 = '' OR s.sid = $4)`, account, provider, subject, sid)
+	if err != nil {
+		return 0, err
+	}
+	by := Server()
+	by.Name = shown(provider)
+	return tag.RowsAffected(), s.audit(ctx, account, by, "end sessions", fmt.Sprintf("%d, which ended at the provider", tag.RowsAffected()), "ok")
+}
+
 // sealer encrypts with a key from the token of a session. The database has only
 // a hash of the token, so a copy of it opens nothing.
 func sealer(token string) (cipher.AEAD, error) {

@@ -11,3 +11,9 @@ sign_in:
         users: ou=people,dc=example,dc=org
         groups: ou=groups,dc=example,dc=org
       allow: [sidera-users]
+    - name: sso
+      oidc:
+        issuer: https://id.example.org/realms/main
+        client_id: sidera
+        client_secret: env:SERVE_LDAP
+      allow: [/sidera]

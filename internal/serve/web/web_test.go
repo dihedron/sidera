@@ -90,7 +90,7 @@ func newSite(t *testing.T) *site {
 	w.s = s
 	w.first, err = s.FirstUser(t.Context(), w.account, "admin")
 	w.do(err)
-	log := slog.New(slog.NewTextHandler(t.Output(), nil))
+	log := w.log()
 	h, err := New(Options{Store: s, Account: w.account, Development: true, Version: "v0.0.0", Source: "https://example.org/source", Log: log})
 	w.do(err)
 	server := httptest.NewServer(h)
@@ -105,6 +105,8 @@ func newSite(t *testing.T) *site {
 	t.Cleanup(func() { stop(); <-done })
 	return w
 }
+
+func (w *site) log() *slog.Logger { return slog.New(slog.NewTextHandler(w.t.Output(), nil)) }
 
 func (w *site) do(err error) {
 	w.t.Helper()

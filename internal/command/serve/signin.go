@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -31,6 +32,14 @@ type signIn struct {
 			Groups       string `yaml:"groups"`
 			Nested       bool   `yaml:"nested"`
 		} `yaml:"ldap"`
+		OIDC *struct {
+			Issuer       string   `yaml:"issuer"`
+			CA           string   `yaml:"ca"`
+			ClientID     string   `yaml:"client_id"`
+			ClientSecret string   `yaml:"client_secret"`
+			Groups       string   `yaml:"groups"`
+			Scopes       []string `yaml:"scopes"`
+		} `yaml:"oidc"`
 		Allow []string `yaml:"allow"`
 	} `yaml:"providers"`
 }
@@ -72,34 +81,54 @@ func (c *signIn) settings(set *settings, dir string, read func(name, ref string)
 		if len(p.Allow) == 0 || slices.ContainsFunc(p.Allow, func(g string) bool { return strings.TrimSpace(g) == "" }) {
 			return fmt.Errorf("%s: allow: want the groups whose members may use sidera: a directory has everybody in it", at)
 		}
-		if p.LDAP == nil {
-			return fmt.Errorf("%s: want ldap", at)
+		if (p.LDAP == nil) == (p.OIDC == nil) {
+			return fmt.Errorf("%s: want ldap or oidc", at)
 		}
-		password, err := read(at+": bind_password", p.LDAP.BindPassword)
-		if err != nil {
-			return err
-		}
-		l := signin.LDAP{
-			Name: p.Name, Title: p.Title, Allow: p.Allow, URL: p.LDAP.URL, StartTLS: p.LDAP.StartTLS, BindDN: p.LDAP.BindDN, Password: password,
-			Users: p.LDAP.Users, UserFilter: p.LDAP.UserFilter, ID: p.LDAP.ID, Groups: p.LDAP.Groups, Nested: p.LDAP.Nested,
-		}
-		if l.Title == "" {
-			l.Title = p.Name
-		}
-		if l.UserFilter == "" {
-			l.UserFilter = "(uid={username})"
-		}
-		if l.ID == "" {
-			l.ID = "entryUUID"
-		}
-		if p.LDAP.CA != "" {
-			if l.CA, err = os.ReadFile(from(dir, p.LDAP.CA)); err != nil {
-				return fmt.Errorf("%s: ca: %w", at, err)
+		title := cmp.Or(p.Title, p.Name)
+		// what a provider of either kind reads from elsewhere
+		secret, ca := func(what, ref string) (string, error) { return read(at+": "+what, ref) }, func(name string) ([]byte, error) {
+			if name == "" {
+				return nil, nil
 			}
+			b, err := os.ReadFile(from(dir, name))
+			if err != nil {
+				return nil, fmt.Errorf("%s: ca: %w", at, err)
+			}
+			return b, nil
 		}
-		provider, err := signin.NewLDAP(l)
-		if err != nil {
-			return fmt.Errorf("%s: %w", at, err)
+		var provider signin.Provider
+		if l := p.LDAP; l != nil {
+			password, err := secret("bind_password", l.BindPassword)
+			if err != nil {
+				return err
+			}
+			pem, err := ca(l.CA)
+			if err != nil {
+				return err
+			}
+			provider, err = signin.NewLDAP(signin.LDAP{
+				Name: p.Name, Title: title, Allow: p.Allow, URL: l.URL, StartTLS: l.StartTLS, CA: pem, BindDN: l.BindDN, Password: password, Users: l.Users,
+				UserFilter: cmp.Or(l.UserFilter, "(uid={username})"), ID: cmp.Or(l.ID, "entryUUID"), Groups: l.Groups, Nested: l.Nested,
+			})
+			if err != nil {
+				return fmt.Errorf("%s: %w", at, err)
+			}
+		} else {
+			o := p.OIDC
+			password, err := secret("client_secret", o.ClientSecret)
+			if err != nil {
+				return err
+			}
+			pem, err := ca(o.CA)
+			if err != nil {
+				return err
+			}
+			provider, err = signin.NewOIDC(signin.OIDC{
+				Name: p.Name, Title: title, Allow: p.Allow, Issuer: o.Issuer, CA: pem, ClientID: o.ClientID, Secret: password, Groups: cmp.Or(o.Groups, "groups"), Scopes: o.Scopes,
+			})
+			if err != nil {
+				return fmt.Errorf("%s: %w", at, err)
+			}
 		}
 		set.providers = append(set.providers, provider)
 	}
