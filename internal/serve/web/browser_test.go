@@ -131,7 +131,8 @@ func TestBrowser(t *testing.T) {
 	if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.same = true`)); err != nil {
 		t.Fatal(err)
 	}
-	step("cancel", chromedp.Click(chromedp.CSS(`button[hx-post$="/cancel"]`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/resume"]`)))
+	// once it has started, as the button moves down with that
+	step("cancel", has("Started"), chromedp.Click(chromedp.CSS(`button[hx-post$="/cancel"]`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/resume"]`)))
 	shot("interrupted")
 	close(w.answer)
 	if same, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.same === true`)); !same || err != nil {
