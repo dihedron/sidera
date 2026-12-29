@@ -57,6 +57,13 @@ class Checks(unittest.TestCase):
         self.bad(checks.came(good, 2, 0, 900), "b did not come for 835 s")
         self.bad(checks.came([], 0, 0, 100), "no schedule")
 
+    def test_taking(self):
+        text = "host t8: cmd.ensure: another controller is taking the lease; if none is, remove /tmp/.sidera-lease"
+        self.assertTrue(checks.taking(text, 100, [(None, 0), (100.05, 101)]))
+        self.assertFalse(checks.taking(text, 100, [(None, 100), (200, 230), (10, 40)]))
+        self.assertFalse(checks.taking(text, 100, []))
+        self.assertFalse(checks.taking("no answer", 100, [(100, 101)]))
+
     def test_streamed(self):
         self.assertEqual(checks.streamed(["1.1", "1.2"], ["1.1", "1.2"]), [])
         self.bad(checks.streamed(["1.1"], ["1.1", "1.2"]), "missing ['1.2']")

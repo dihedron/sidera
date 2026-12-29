@@ -590,6 +590,10 @@ class Soak:
         m = re.search(r"leased by run (\S+) of", run["message"])
         with self.lock:
             other = next((r for r in self.runs.values() if m and r["run_id"] == m[1]), None)
+            near = [(r["began"], r["at"]) for r in self.runs.values() if r["id"] != run["id"] and {*self.hosts(run)} & {*self.hosts(r)}]
+        if checks.taking(run["message"], run["began"] or 0, near):
+            self.clashes += 1
+            return True
         if not other or not {*self.hosts(run)} & {*self.hosts(other)} or other["state"] in OVER and other["at"] < run["began"]:
             return False
         self.clashes += 1
