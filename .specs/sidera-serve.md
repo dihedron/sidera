@@ -89,7 +89,7 @@ A role is granted to a user or a group on a project, a fleet, a voyage or the wh
 | viewer | See it, its runs and their events |
 | operator | Simulate, apply, cancel and resume its voyages |
 | fleet manager | Change the hosts, groups and variables of a fleet |
-| approver | Approve a commit of a project |
+| approver | Approve a commit of a project; answer the question of a run that waits ([sidera-approve.md](sidera-approve.md)) |
 | administrator | Grant roles; manage users, projects, voyages and their schedules. The last two take the role on the whole account |
 
 To apply a voyage takes `operator` on the voyage, or on both its project and its fleet. Rights are checked when a request is made and again when the worker takes it. A person who loses a right does not stop a run that has started.
@@ -123,7 +123,7 @@ In the schema `sidera_serve`, apart from the tables of runs:
 
 `users`, `groups`, `members`, `sessions`, `attempts`, `grants`, `projects`, `revisions`, `fleets`, `hosts`, `host_groups`, `voyages`, `schedules`, `runs`, `events`, `courses`, `audit`. PostgreSQL 15 or later.
 
-A run has one row, from the request to its end: queued, running, then succeeded, failed, aborted, interrupted or refused. A run whose database does not answer before it starts goes back to queued, and after five starts it waits for a person. To cancel or to resume changes that row, and the audit log says who asked. A run outlives its voyage, and then only a role on the whole account shows it. A parameter whose name marks it as a secret (`*password*`, `*token*` and so on, as for redaction) is refused unless it is a reference.
+A run has one row, from the request to its end: queued, running, then succeeded, failed, aborted, interrupted or refused. In between it can be waiting, for the answer of a person. A run whose database does not answer before it starts goes back to queued, and after five starts it waits for a person. To cancel or to resume changes that row, and the audit log says who asked. A run outlives its voyage, and then only a role on the whole account shows it. A parameter whose name marks it as a secret (`*password*`, `*token*` and so on, as for redaction) is refused unless it is a reference.
 
 Every table has `account text NOT NULL`, first in its primary key and in every foreign key, so that a row cannot refer to one of another account. There is one account, `default`, until there are more. The Go functions that read or write a table take the account as an argument, and a test checks that each query names it. Row-level security can then be added without changing a table.
 

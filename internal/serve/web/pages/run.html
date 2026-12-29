@@ -18,6 +18,14 @@
   {{with when .EndedAt}}<dt>Ended</dt><dd>{{.}}</dd>{{end}}
   {{range $name, $value := .Params}}<dt class="mono">{{$name}}</dt><dd class="mono">{{$value}}</dd>{{end}}
 </dl></div>
+{{if eq .State "waiting"}}{{with .Question}}<div class="card" id="question"><h2>The course asks</h2>
+<pre>{{visible .Message}}</pre>
+<p class="muted">Asked {{when .Asked}}. The run waits until {{when .Until}}.{{if .SecondPerson}} The answer must come from another person than the one who asked for the run.{{end}}</p>
+{{if $.Answer}}<form hx-post="/runs/{{$.ID}}/answer" hx-target="#state" hx-swap="outerHTML" {{hx}}>
+  <input type="hidden" name="step" value="{{.Step}}">
+  <label>Comment <textarea name="comment" rows="2" maxlength="1000"></textarea></label>
+  <div class="actions"><button name="answer" value="yes">Approve</button> <button class="button-danger" name="answer" value="no">Refuse</button></div>
+</form>{{else}}<p>It takes the role <em>approver</em> to answer{{if .SecondPerson}}, and to be another person than the one who asked{{end}}.</p>{{end}}</div>{{end}}{{end}}
 {{if .Operate}}<div class="actions">
   {{if not .Ended}}<button class="button-danger" hx-post="/runs/{{.ID}}/cancel" hx-target="#state" hx-swap="outerHTML" hx-confirm="Stop run {{.ID}}?" {{hx}}{{if .Cancel}} disabled{{end}}>Cancel</button>{{end}}
   {{if eq .State "interrupted"}}<button hx-post="/runs/{{.ID}}/resume" {{hx}}>Resume</button>

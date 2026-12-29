@@ -468,6 +468,27 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <dd><p class="type"><span class="kind">string</span></p>
 <p class="text">Why it failed, was refused or stopped</p>
 </dd>
+<dt><code>question</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<p class="text">What a waiting run asks. Only a person can answer, on the page of the run.</p>
+<dl>
+<dt><code>message</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>second_person</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">boolean</span></p>
+<p class="text">Who asked for the run cannot answer</p>
+</dd>
+<dt><code>asked_at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>until</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">Without an answer by then the course goes on as its approve() says</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
+</dd>
 <dt><code>params</code> <span class="fact">required</span></dt>
 <dd><p class="type"><span class="kind">object</span></p>
 <p class="text">With those of the voyage, as text</p>
@@ -543,6 +564,27 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <dt><code>message</code></dt>
 <dd><p class="type"><span class="kind">string</span></p>
 <p class="text">Why it failed, was refused or stopped</p>
+</dd>
+<dt><code>question</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<p class="text">What a waiting run asks. Only a person can answer, on the page of the run.</p>
+<dl>
+<dt><code>message</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>second_person</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">boolean</span></p>
+<p class="text">Who asked for the run cannot answer</p>
+</dd>
+<dt><code>asked_at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>until</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">Without an answer by then the course goes on as its approve() says</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
 </dd>
 <dt><code>params</code> <span class="fact">required</span></dt>
 <dd><p class="type"><span class="kind">object</span></p>
@@ -635,8 +677,8 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 </div>
 <div class="field">
 <label><span class="name"><code>state</code></span>
-<select data-in="query" data-name="state"><option value=""></option><option value="queued">queued</option><option value="running">running</option><option value="interrupted">interrupted</option><option value="succeeded">succeeded</option><option value="failed">failed</option><option value="aborted">aborted</option><option value="refused">refused</option></select></label>
-<p class="type">in the query, string, one of &#34;queued&#34;, &#34;running&#34;, &#34;interrupted&#34;, &#34;succeeded&#34;, &#34;failed&#34;, &#34;aborted&#34;, &#34;refused&#34;</p>
+<select data-in="query" data-name="state"><option value=""></option><option value="queued">queued</option><option value="running">running</option><option value="waiting">waiting</option><option value="interrupted">interrupted</option><option value="succeeded">succeeded</option><option value="failed">failed</option><option value="aborted">aborted</option><option value="refused">refused</option></select></label>
+<p class="type">in the query, string, one of &#34;queued&#34;, &#34;running&#34;, &#34;waiting&#34;, &#34;interrupted&#34;, &#34;succeeded&#34;, &#34;failed&#34;, &#34;aborted&#34;, &#34;refused&#34;</p>
 <p class="text">Only those in this state</p>
 </div>
 <input type="hidden" data-in="accept" value="application/json">
@@ -746,6 +788,27 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <dt><code>message</code></dt>
 <dd><p class="type"><span class="kind">string</span></p>
 <p class="text">Why it failed, was refused or stopped</p>
+</dd>
+<dt><code>question</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<p class="text">What a waiting run asks. Only a person can answer, on the page of the run.</p>
+<dl>
+<dt><code>message</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>second_person</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">boolean</span></p>
+<p class="text">Who asked for the run cannot answer</p>
+</dd>
+<dt><code>asked_at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>until</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">Without an answer by then the course goes on as its approve() says</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
 </dd>
 <dt><code>params</code> <span class="fact">required</span></dt>
 <dd><p class="type"><span class="kind">object</span></p>
@@ -874,6 +937,27 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <dd><p class="type"><span class="kind">string</span></p>
 <p class="text">Why it failed, was refused or stopped</p>
 </dd>
+<dt><code>question</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<p class="text">What a waiting run asks. Only a person can answer, on the page of the run.</p>
+<dl>
+<dt><code>message</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>second_person</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">boolean</span></p>
+<p class="text">Who asked for the run cannot answer</p>
+</dd>
+<dt><code>asked_at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>until</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">Without an answer by then the course goes on as its approve() says</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
+</dd>
 <dt><code>params</code> <span class="fact">required</span></dt>
 <dd><p class="type"><span class="kind">object</span></p>
 <p class="text">With those of the voyage, as text</p>
@@ -949,6 +1033,27 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <dt><code>message</code></dt>
 <dd><p class="type"><span class="kind">string</span></p>
 <p class="text">Why it failed, was refused or stopped</p>
+</dd>
+<dt><code>question</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<p class="text">What a waiting run asks. Only a person can answer, on the page of the run.</p>
+<dl>
+<dt><code>message</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>second_person</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">boolean</span></p>
+<p class="text">Who asked for the run cannot answer</p>
+</dd>
+<dt><code>asked_at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>until</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">Without an answer by then the course goes on as its approve() says</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
 </dd>
 <dt><code>params</code> <span class="fact">required</span></dt>
 <dd><p class="type"><span class="kind">object</span></p>
@@ -1065,6 +1170,27 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <dt><code>message</code></dt>
 <dd><p class="type"><span class="kind">string</span></p>
 <p class="text">Why it failed, was refused or stopped</p>
+</dd>
+<dt><code>question</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<p class="text">What a waiting run asks. Only a person can answer, on the page of the run.</p>
+<dl>
+<dt><code>message</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>second_person</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">boolean</span></p>
+<p class="text">Who asked for the run cannot answer</p>
+</dd>
+<dt><code>asked_at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>until</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">Without an answer by then the course goes on as its approve() says</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
 </dd>
 <dt><code>params</code> <span class="fact">required</span></dt>
 <dd><p class="type"><span class="kind">object</span></p>
@@ -1197,6 +1323,27 @@ runs waiting. Beyond that the answer is 429, with Retry-After.</p>
 <dt><code>message</code></dt>
 <dd><p class="type"><span class="kind">string</span></p>
 <p class="text">Why it failed, was refused or stopped</p>
+</dd>
+<dt><code>question</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<p class="text">What a waiting run asks. Only a person can answer, on the page of the run.</p>
+<dl>
+<dt><code>message</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>second_person</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">boolean</span></p>
+<p class="text">Who asked for the run cannot answer</p>
+</dd>
+<dt><code>asked_at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>until</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">Without an answer by then the course goes on as its approve() says</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
 </dd>
 <dt><code>params</code> <span class="fact">required</span></dt>
 <dd><p class="type"><span class="kind">object</span></p>
@@ -1646,8 +1793,8 @@ lost it goes on where it was with Last-Event-ID.</p>
 </details>
 <details id="schema/State">
 <summary><code>State</code></summary>
-<div class="nested"><p class="type"><span class="kind">string</span>, one of &#34;queued&#34;, &#34;running&#34;, &#34;interrupted&#34;, &#34;succeeded&#34;, &#34;failed&#34;, &#34;aborted&#34;, &#34;refused&#34;</p>
-<p class="text">An interrupted run can be resumed; a refused one did nothing; an aborted one was cancelled before it started, or stopped by its course.</p>
+<div class="nested"><p class="type"><span class="kind">string</span>, one of &#34;queued&#34;, &#34;running&#34;, &#34;waiting&#34;, &#34;interrupted&#34;, &#34;succeeded&#34;, &#34;failed&#34;, &#34;aborted&#34;, &#34;refused&#34;</p>
+<p class="text">A waiting run has a question, which only a person can answer, on its page; then it goes on. An interrupted run can be resumed; a refused one did nothing; an aborted one was cancelled before it started, or stopped by its course.</p>
 </div>
 </details>
 <details id="schema/Me">
@@ -1841,6 +1988,27 @@ lost it goes on where it was with Last-Event-ID.</p>
 <dt><code>message</code></dt>
 <dd><p class="type"><span class="kind">string</span></p>
 <p class="text">Why it failed, was refused or stopped</p>
+</dd>
+<dt><code>question</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<p class="text">What a waiting run asks. Only a person can answer, on the page of the run.</p>
+<dl>
+<dt><code>message</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>second_person</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">boolean</span></p>
+<p class="text">Who asked for the run cannot answer</p>
+</dd>
+<dt><code>asked_at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>until</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">Without an answer by then the course goes on as its approve() says</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
 </dd>
 <dt><code>params</code> <span class="fact">required</span></dt>
 <dd><p class="type"><span class="kind">object</span></p>

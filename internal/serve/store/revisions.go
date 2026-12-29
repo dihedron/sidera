@@ -195,7 +195,7 @@ func (w *Worker) NotFound(ctx context.Context, account string, p *Project, text 
 // those of runs that have not ended or can be resumed.
 func (w *Worker) Needed(ctx context.Context, account string) ([]string, error) {
 	rows, err := w.s.pool.Query(ctx, `SELECT approved FROM projects WHERE account = $1
-		UNION SELECT unnest(ARRAY[commit, fleet_commit]) FROM runs WHERE account = $1 AND state IN ('queued', 'running', 'interrupted')`, account)
+		UNION SELECT unnest(ARRAY[commit, fleet_commit]) FROM runs WHERE account = $1 AND state IN ('queued', 'running', 'waiting', 'interrupted')`, account)
 	if err != nil {
 		return nil, err
 	}

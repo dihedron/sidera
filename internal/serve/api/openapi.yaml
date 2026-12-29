@@ -366,9 +366,10 @@ components:
     State:
       type: string
       description: >-
-        An interrupted run can be resumed; a refused one did nothing; an aborted
+        A waiting run has a question, which only a person can answer, on its
+        page; then it goes on. An interrupted run can be resumed; a refused one did nothing; an aborted
         one was cancelled before it started, or stopped by its course.
-      enum: [queued, running, interrupted, succeeded, failed, aborted, refused]
+      enum: [queued, running, waiting, interrupted, succeeded, failed, aborted, refused]
     Me:
       type: object
       additionalProperties: false
@@ -477,6 +478,16 @@ components:
         mode: {type: string, enum: [simulate, apply]}
         state: {$ref: "#/components/schemas/State"}
         message: {type: string, description: "Why it failed, was refused or stopped"}
+        question:
+          type: object
+          description: What a waiting run asks. Only a person can answer, on the page of the run.
+          additionalProperties: false
+          required: [message, second_person, asked_at, until]
+          properties:
+            message: {type: string}
+            second_person: {type: boolean, description: Who asked for the run cannot answer}
+            asked_at: {type: string, format: date-time}
+            until: {type: string, format: date-time, description: Without an answer by then the course goes on as its approve() says}
         params:
           type: object
           description: With those of the voyage, as text

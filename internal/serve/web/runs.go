@@ -32,9 +32,13 @@ func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *asker) erro
 	if err != nil {
 		return err
 	}
+	waiting, err := s.Store.WaitingFor(r.Context(), s.Account, by.Actor)
+	if err != nil {
+		return err
+	}
 	add, err := s.may(r, by, store.Administer, store.Account)
 	if err == nil {
-		s.page(w, r, by, http.StatusOK, "voyages", "Voyages", map[string]any{"Voyages": voyages, "Runs": runs, "Add": add})
+		s.page(w, r, by, http.StatusOK, "voyages", "Voyages", map[string]any{"Voyages": voyages, "Runs": runs, "Waiting": waiting, "Add": add})
 	}
 	return err
 }
@@ -342,6 +346,7 @@ func (s *server) runs(w http.ResponseWriter, r *http.Request, by *asker) error {
 type runView struct {
 	*store.Run
 	Operate bool
+	Answer  bool // the question that it waits with
 	Ended   bool
 	// Hosts and Returned are there once the run has ended.
 	Hosts    []store.HostSummary
@@ -370,8 +375,8 @@ func (s *server) runOf(r *http.Request, by *asker) (*runView, error) {
 			return nil, err
 		}
 	}
-	if !v.Ended {
-		return v, nil
+	if v.Answer, err = s.Store.CanAnswer(r.Context(), s.Account, by.Actor, run); err != nil || !v.Ended {
+		return v, err
 	}
 	hosts, returned, err := s.Store.Outcome(r.Context(), s.Account, by.Actor, n)
 	if err != nil {
@@ -420,6 +425,23 @@ func (s *server) cancel(w http.ResponseWriter, r *http.Request, by *asker) error
 		err = s.Store.Cancel(r.Context(), s.Account, by.Actor, n)
 	}
 	if err != nil {
+		return err
+	}
+	return s.runState(w, r, by)
+}
+
+// answer says yes or no to the question that a run waits with, and shows its
+// state.
+func (s *server) answer(w http.ResponseWriter, r *http.Request, by *asker) error {
+	n, err := id(r)
+	if err != nil {
+		return err
+	}
+	yes := r.FormValue("answer") == "yes"
+	if !yes && r.FormValue("answer") != "no" {
+		return errors.New("the answer: want yes or no")
+	}
+	if err := s.Store.Answer(r.Context(), s.Account, by.Actor, n, r.FormValue("step"), yes, r.FormValue("comment")); err != nil {
 		return err
 	}
 	return s.runState(w, r, by)
@@ -509,18 +531,27 @@ func show(raw []byte, failed map[string]output) (h happening, ok bool, err error
 		}
 	case engine.FleetBuilt:
 		h.What, h.Text = "fleet", "hosts: "+text("hosts")
+	case engine.OpStart:
+		if text("question") == "" {
+			return h, false, nil
+		}
+		h.Class, h.What, h.Text = "is-changed", "question", text("name")
 	case engine.OpEnd:
 		h.What, h.Text, h.Details = text("op"), "ok", text("diff")
 		switch {
 		case e.Attrs["ok"] == false:
 			h.Class, h.Text = "is-failed", "failed: "+text("error")
 			h.Stdout, h.Stderr = failed[e.TaskID].stdout, failed[e.TaskID].stderr
+		case text("reason") == "would_ask":
+			h.Class, h.Text = "is-changed", "would ask: "+text("name")
 		case e.Attrs["skipped"] == true:
 			h.Class, h.Text = "is-changed", "would run"
 		case e.Attrs["changed"] == true:
 			h.Class, h.Text = "is-changed", "changed"
 		}
-		if out, ok := e.Attrs["out"].(map[string]any); ok { // that of another operation can be of any type
+		if out, ok := e.Attrs["out"].(map[string]any); ok && text("op") == "approve" {
+			h.Text = strings.TrimSuffix(fmt.Sprintf("yes, by %v: %v", out["by"], out["comment"]), ": ")
+		} else if ok { // that of another operation can be of any type
 			h.Stdout, _ = out["stdout"].(string)
 			h.Stderr, _ = out["stderr"].(string)
 		}
@@ -539,8 +570,11 @@ func show(raw []byte, failed map[string]output) (h happening, ok bool, err error
 		h.Class, h.What, h.Text = "is-changed", "warning", strings.TrimSpace(text("msg")+" "+text("error"))
 	case engine.RunEnd:
 		h.What, h.Text = "end", text("main")
-		if e := text("error"); e != "" {
-			h.Class, h.Text = "is-failed", e
+		if why := text("error"); why != "" {
+			h.Class, h.Text = "is-failed", why
+		}
+		if e.Attrs["waiting"] == true {
+			h.Class, h.What = "is-changed", "waiting"
 		}
 	default:
 		return h, false, nil

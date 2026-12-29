@@ -28,6 +28,7 @@ const (
 const (
 	Queued      = "queued"
 	Running     = "running"
+	Waiting     = "waiting"     // for the answer of a person
 	Interrupted = "interrupted" // it can be resumed
 	Succeeded   = "succeeded"
 	Failed      = "failed"
@@ -36,7 +37,7 @@ const (
 )
 
 // States are all of them.
-var States = []string{Queued, Running, Interrupted, Succeeded, Failed, Aborted, Refused}
+var States = []string{Queued, Running, Waiting, Interrupted, Succeeded, Failed, Aborted, Refused}
 
 // Run is a run that somebody asked for.
 type Run struct {
@@ -61,13 +62,16 @@ type Run struct {
 	StartedAt           *time.Time
 	EndedAt             *time.Time
 	Changed             int
-	Expired             bool   // its events are deleted
-	AsAsked             Voyage // the voyage when the run was asked for: it may have changed since
-	ScheduleID          *int64 // nil: a person or a program asked for it
-	Schedule            string // its name then; it may be gone
+	Expired             bool         // its events are deleted
+	AsAsked             Voyage       // the voyage when the run was asked for: it may have changed since
+	ScheduleID          *int64       // nil: a person or a program asked for it
+	Schedule            string       // its name then; it may be gone
+	Question            *RunQuestion // that the run waits with, or waited with last
+	Reply               *RunReply    // to Question; nil: none yet
+	Askers              []int64      // those who asked for it before AskedBy resumed it
 }
 
-const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed, expired, as_asked, schedule_id, schedule`
+const runColumns = `id, voyage_id, voyage, mode, params, commit, fleet_commit, state, message, asked_by, asked_name, asked_at, cancel, resume, rerun, run_id, part, started_at, ended_at, changed, expired, as_asked, schedule_id, schedule, question, reply, askers`
 
 // Asking is a request for a run.
 type Asking struct {
@@ -315,7 +319,7 @@ func (s *Store) run(ctx context.Context, account string, id int64) (*Run, error)
 
 // Over says whether nothing more happens to the run, unless somebody resumes
 // it.
-func (r *Run) Over() bool { return r.State != Queued && r.State != Running }
+func (r *Run) Over() bool { return r.State != Queued && r.State != Running && r.State != Waiting }
 
 // Run is a run that the actor may see.
 func (s *Store) Run(ctx context.Context, account string, by Actor, id int64) (*Run, error) {
@@ -379,10 +383,10 @@ var ErrState = errors.New("the run is not in a state for that")
 // stopped by its worker, and can be resumed.
 func (s *Store) Cancel(ctx context.Context, account string, by Actor, id int64) error {
 	return s.operate(ctx, account, by, id, "cancel", func(tx pgx.Tx) error {
-		return state(one(tx.Exec(ctx, `UPDATE runs SET cancel = true, state = CASE state WHEN 'queued' THEN 'aborted' ELSE state END,
-			message = CASE state WHEN 'queued' THEN 'cancelled before it started' ELSE message END,
-			ended_at = CASE state WHEN 'queued' THEN now() ELSE ended_at END
-			WHERE account = $1 AND id = $2 AND state IN ('queued', 'running')`, account, id)))
+		return state(one(tx.Exec(ctx, `UPDATE runs SET cancel = true, state = CASE WHEN state IN ('queued', 'waiting') THEN 'aborted' ELSE state END,
+			message = CASE state WHEN 'queued' THEN 'cancelled before it started' WHEN 'waiting' THEN 'cancelled while it waited for an answer' ELSE message END,
+			ended_at = CASE WHEN state IN ('queued', 'waiting') THEN now() ELSE ended_at END
+			WHERE account = $1 AND id = $2 AND state IN ('queued', 'waiting', 'running')`, account, id)))
 	})
 }
 
@@ -404,7 +408,7 @@ func (s *Store) Resume(ctx context.Context, account string, by Actor, id int64, 
 		what = "resume, with the operations cut short"
 	}
 	return s.operate(ctx, account, by, id, what, func(tx pgx.Tx) error {
-		return state(one(tx.Exec(ctx, `UPDATE runs SET state = 'queued', resume = true, rerun = $3, cancel = false, message = '', ended_at = NULL, asked_by = $4, asked_name = $5
+		return state(one(tx.Exec(ctx, `UPDATE runs SET state = 'queued', resume = true, rerun = $3, cancel = false, message = '', ended_at = NULL, askers = array_append(askers, asked_by), asked_by = $4, asked_name = $5
 			WHERE account = $1 AND id = $2 AND state = 'interrupted'`, account, id, rerun, by.ID, by.Name)))
 	})
 }
