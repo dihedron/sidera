@@ -179,8 +179,15 @@ func TestBrowser(t *testing.T) {
 	shot("api")
 	step("back to the program", chromedp.Navigate(made[1]), chromedp.WaitVisible(chromedp.CSS(`#tokens form[action$="/remove"] button`)))
 	step("take it away", chromedp.Click(chromedp.CSS(`#tokens form[action$="/remove"] button`)), has("None yet"))
-	step("dark", chromedp.Click(chromedp.CSS(`.user-menu summary`)), chromedp.Click(chromedp.CSS(`[data-theme-choice=dark]`)), chromedp.Navigate(w.url+"/audit"), chromedp.WaitVisible(chromedp.CSS(`html[data-theme=dark]`)))
+	step("the menu", chromedp.Click(chromedp.CSS(`.user-menu summary`)))
+	shot("menu-light")
+	step("the menu closes", chromedp.Click(chromedp.CSS(`.user-menu summary`)))
+	dark := chromedp.CSS(`#theme-switch`)
+	step("dark", chromedp.Click(chromedp.CSS(`.user-menu summary`)), chromedp.Click(dark), chromedp.Navigate(w.url+"/audit"), chromedp.WaitVisible(chromedp.CSS(`html[data-theme=dark]`)),
+		chromedp.Click(chromedp.CSS(`.user-menu summary`)), chromedp.WaitVisible(chromedp.CSS(`#theme-switch[aria-checked=true]`)))
 	shot("audit")
+	shot("menu-dark")
+	step("as the system again", chromedp.Click(dark), chromedp.Navigate(w.url+"/audit"), chromedp.WaitVisible(chromedp.CSS(`html:not([data-theme])`)))
 	if len(complaints) > 0 {
 		t.Errorf("the browser complains:\n%s", strings.Join(complaints, "\n"))
 	}
