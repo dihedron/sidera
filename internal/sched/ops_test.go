@@ -231,13 +231,21 @@ func TestOpError(t *testing.T) {
 func TestHostLock(t *testing.T) {
 	h := hosts(t, 1).Hosts()[0]
 	for _, shared := range []bool{false, true} {
-		var active, peak atomic.Int32
+		var active atomic.Int32
+		var once sync.Once
+		together := make(chan struct{}) // closed: two were at work at once
 		op := func(context.Context) (any, error) {
-			n := active.Add(1)
-			if n > peak.Load() {
-				peak.Store(n)
+			if active.Add(1) > 1 {
+				once.Do(func() { close(together) })
 			}
-			time.Sleep(5 * time.Millisecond)
+			wait := 5 * time.Millisecond
+			if shared { // a busy machine may start the next one late
+				wait = 20 * time.Second
+			}
+			select {
+			case <-together:
+			case <-time.After(wait):
+			}
 			active.Add(-1)
 			return nil, nil
 		}
@@ -258,8 +266,15 @@ func TestHostLock(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p := peak.Load(); (p == 1) == shared {
-			t.Fatalf("shared %v: peak %d", shared, p)
+		select {
+		case <-together:
+			if !shared {
+				t.Fatal("two calls that want the host alone overlap")
+			}
+		default:
+			if shared {
+				t.Fatal("calls that share the host wait for each other")
+			}
 		}
 	}
 }
