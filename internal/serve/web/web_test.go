@@ -715,25 +715,42 @@ func TestShow(t *testing.T) {
 		`{"type":"run.start","attrs":{"course":"main.star:main","mode":"apply","resumed":true}}`:       " resume  main.star:main ",
 		`{"type":"fleet.built","attrs":{"hosts":3}}`:                                                   " fleet  hosts: 3 ",
 	} {
-		h, ok, err := show([]byte(raw))
+		h, ok, err := show([]byte(raw), map[string]output{})
 		if got := strings.Join([]string{h.Class, h.What, h.Host, h.Text, h.Details}, " "); !ok || err != nil || got != want {
 			t.Errorf("%s: %q, %v, want %q", raw, got, err, want)
 		}
 	}
 	for raw, want := range map[string]string{
-		`{"type":"op.end","attrs":{"op":"cmd.sh","ok":true,"out":{"stdout":"a\n","stderr":"b\n","exit_code":0}}}`:        "cmd.sh|ok|a\n|b\n",
-		`{"type":"op.end","attrs":{"op":"x.y","ok":true,"out":"text"}}`:                                                  "x.y|ok||",
-		`{"type":"op.end","attrs":{"op":"x.y","ok":true,"out":{"stdout":3}}}`:                                            "x.y|ok||",
-		`{"type":"exec","attrs":{"op":"cmd.sh","exit_code":7,"stdout":"","stderr":"no\n","script":"cmd_sh","ok":false}}`: "cmd.sh|exit code 7||no\n",
+		`{"type":"op.end","attrs":{"op":"cmd.sh","ok":true,"out":{"stdout":"a\n","stderr":"b\n","exit_code":0}}}`: "cmd.sh|ok|a\n|b\n",
+		`{"type":"op.end","attrs":{"op":"x.y","ok":true,"out":"text"}}`:                                           "x.y|ok||",
+		`{"type":"op.end","attrs":{"op":"x.y","ok":true,"out":{"stdout":3}}}`:                                     "x.y|ok||",
 	} {
-		h, ok, err := show([]byte(raw))
+		h, ok, err := show([]byte(raw), map[string]output{})
 		if got := strings.Join([]string{h.What, h.Text, h.Stdout, h.Stderr}, "|"); !ok || err != nil || got != want {
 			t.Errorf("%s: %q, %v, want %q", raw, got, err, want)
 		}
 	}
-	for _, raw := range []string{`{"type":"exec"}`, `{"type":"exec","attrs":{"exit_code":0,"stdout":"x"}}`, `{"type":"exec","attrs":{"exit_code":1}}`, `{"type":"log","attrs":{"level":"debug"}}`} {
-		if _, ok, err := show([]byte(raw)); ok || err != nil {
+	for _, raw := range []string{`{"type":"exec"}`, `{"type":"exec","attrs":{"exit_code":0,"stdout":"x"}}`, `{"type":"exec","attrs":{"exit_code":1,"stdout":"x"}}`, `{"type":"log","attrs":{"level":"debug"}}`} {
+		if _, ok, err := show([]byte(raw), map[string]output{}); ok || err != nil {
 			t.Errorf("%s: %v, %v", raw, ok, err)
 		}
+	}
+}
+
+// A command that fails has one line, with what its script printed: not that of
+// another task, nor that of the command before.
+func TestShowFailed(t *testing.T) {
+	failed, got := map[string]output{}, ""
+	for raw := range strings.Lines(testFile("failed.jsonl")) {
+		h, ok, err := show([]byte(raw), failed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok {
+			got += strings.Join([]string{h.Host, h.Text, h.Stdout, h.Stderr}, "|") + "\n"
+		}
+	}
+	if want := "b|failed: no|of b|\na|failed: exit code 7|partly|it broke\na|failed: timeout||\na|ok||\na|failed: later||\n"; got != want {
+		t.Errorf("got\n%swant\n%s", got, want)
 	}
 }

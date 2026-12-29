@@ -69,7 +69,7 @@ A resumed run keeps the hosts that it began with, and refuses to go on if its co
 
 The page of a run that has ended shows what the course returned, with its secrets masked, and what the run did on each host: how many operations, how many of them changed something, and how many failed. One that failed and was tried again counts as failed too, so a run can succeed with some of them. Who may see a run sees all of this. It is gone once the events of the run are deleted.
 
-A command that printed something, such as one of `cmd.sh` or `cmd.run`, has a small *+* at its left, which opens what it wrote to `stdout` and to `stderr`, in two tabs. The same *+* shows what an operation changed in a file. The output appears when the command has ended, with its secrets masked, and is cut after 16 KiB of each. When a command fails, its output is on a line of its own, with the exit code. The scripts of other operations show theirs only when they fail.
+A command that printed something, such as one of `cmd.sh` or `cmd.run`, has a small *+* at its left, which opens what it wrote to `stdout` and to `stderr`, in two tabs. The same *+* shows what an operation changed in a file. The output appears when the command has ended, with its secrets masked, and is cut after 16 KiB of each. Other operations have it when they fail, with what their script printed.
 
 *Run it again* opens the form of the voyage with the values of that run, to be changed or not. It starts a new run, with the commits that are approved now. The page *Runs* finds runs by their voyage and state, and by a text in the name of the voyage, who asked, a value, a commit or the reason why a run ended.
 
