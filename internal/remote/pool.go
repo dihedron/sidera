@@ -200,12 +200,7 @@ func (p *Pool) connect(ctx context.Context, c *conn) (*ssh.Client, error) {
 		if cause := context.Cause(ctx); cause != nil {
 			return nil, cause
 		}
-		var hk *hostKeyError
-		var jump *permanentError
-		if errors.As(err, &hk) || errors.As(err, &jump) {
-			return nil, &permanentError{failf(KindUnreachable, "%v", err)}
-		}
-		return nil, failf(KindUnreachable, "%v", err)
+		return nil, undialled(err)
 	}
 	dead := make(chan struct{})
 	c.client, c.dead = client, dead
@@ -215,6 +210,17 @@ func (p *Pool) connect(ctx context.Context, c *conn) (*ssh.Client, error) {
 	})
 	p.background.Go(func() { p.keepAlive(client, dead) })
 	return client, nil
+}
+
+// undialled is the error of a host that dial did not reach. It is permanent when
+// another try cannot help, such as for a wrong host key.
+func undialled(err error) error {
+	var hk *hostKeyError
+	var jump *permanentError
+	if errors.As(err, &hk) || errors.As(err, &jump) {
+		return &permanentError{failf(KindUnreachable, "%v", err)}
+	}
+	return failf(KindUnreachable, "%v", err)
 }
 
 // earlyResets is how many more times a host is tried that resets a connection
@@ -751,9 +757,9 @@ func (p *Pool) Wait(ctx context.Context, h *fleet.Host, w lang.Condition) error 
 	}
 }
 
-// reach tries once whether the host is in the condition w: it answers, a port
-// listens, a path exists or a file has a text. The caller tries again after
-// an error, unless it is permanent.
+// reach tries once whether the host is in the condition w: it answers, a new
+// connection can log in, a port listens, a path exists or a file has a text. The
+// caller tries again after an error, unless it is permanent.
 func (p *Pool) reach(ctx context.Context, h *fleet.Host, w lang.Condition) error {
 	c, unlock, err := p.take(ctx, h)
 	if err != nil {
@@ -763,6 +769,15 @@ func (p *Pool) reach(ctx context.Context, h *fleet.Host, w lang.Condition) error
 	client, err := p.connect(ctx, c)
 	if err != nil {
 		return err
+	}
+	if w.Kind == "login" {
+		// the open connection proves nothing about the next one: a firewall lets it
+		// go on, and sshd does not ask again
+		second, err := p.dial(ctx, c.host)
+		if err != nil {
+			return undialled(fmt.Errorf("a new connection: %w", err))
+		}
+		return second.Close()
 	}
 	if !alive(client, cancelGrace) { // it may be rebooting
 		_ = client.Close()
