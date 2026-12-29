@@ -20,7 +20,7 @@ A file system is mounted before its line is written, so that the file gets no li
 
 When the options change, it is mounted again with them, while it is in use. Another src is refused while the old one is mounted. An option such as "ro", "nodev", "nosuid", "noexec" or "noatime" is also compared with what is mounted, and not only with the line.
 
-It makes no file system, as that erases a disk. It mounts no swap. A password in the options is refused, as every account can read /etc/fstab: name a file that only root can read, such as "credentials=/etc/cifs.secret". The BSDs take no blanks in the names. It needs root to change anything.
+It makes no file system: disk.filesystem does. For swap, pass path = "none" and fstype = "swap"; src then tells the line, and is needed for every state. A password in the options is refused, as every account can read /etc/fstab: name a file that only root can read, such as "credentials=/etc/cifs.secret". The BSDs take no blanks in the names. It needs root to change anything.
 
 Fails:
   With invalid_argument for unmounting or removing /, /usr, /var, /etc, /boot, /dev, /proc, /sys or /run, and for a password. With precondition when there is no such directory, when it is not empty or is reached through a symbolic link, when something else is mounted there, when the file has two lines for the path, or when findmnt refuses the line. With unsupported when the file system does not take an option. With permission without root.

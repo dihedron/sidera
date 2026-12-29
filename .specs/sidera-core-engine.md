@@ -362,6 +362,7 @@ The binary embeds a `std` plugin (same protocol, in-process) so a fresh install 
 | `facts` | `gather` (`os`, `hardware`, `net`, `mounts`, `packages`, `services`), `getent`, `tools` (which of the tools a module declares a host has) | none |
 | `conn` | `ping` | none |
 | `system` | `hostname`, `reboot`, `sysctl`, `mount` | none; `findmnt`, if it is there, judges a line of `fstab` |
+| `disk` | `list`, `partitions`, `volume_group`, `volume`, `filesystem` | `blkid`, `wipefs`, `lsblk` and `flock` of util-linux; `sfdisk`, `lvm`, `mkfs.ext4`, `resize2fs`, `mkfs.xfs`, `xfs_growfs`, `mkswap` for what needs them |
 | `http` | `get` (changes nothing), `request` | none: they run on the controller |
 | `local` | `read` (a file of the project, with `src`, as text; it changes nothing), `write` (a file of the project, with `dest`, `content`, `mode` and `overwrite`), `ssh_key`, `password`, `ca`, `certificate` (made in the project if missing, `sidera-lifecycle.md` §3) | none: they run on the controller |
 

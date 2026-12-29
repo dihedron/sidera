@@ -1,6 +1,6 @@
 # Disks: partitions, volumes and file systems
 
-Status: **approved** on 2026-12-29, with the points of section 9. Backlog B-72. Operations of the core; [sidera-ansible-gaps.md](sidera-ansible-gaps.md) §3.4 (`system.mount`) is the step after them.
+Status: **implemented**; approved on 2026-12-29, with the points of section 10. Backlog B-72. Operations of the core; [sidera-ansible-gaps.md](sidera-ansible-gaps.md) §3.4 (`system.mount`) is the step after them.
 
 ## 1. Purpose
 
@@ -41,7 +41,7 @@ Asks only. The block devices of a host: `path`, `by_id`, `size`, `model`, `seria
 disk.partitions(h, device = "/dev/disk/by-id/...", parts = [{"name": "boot", "size": "1GiB"}, {"name": "data", "size": "rest", "type": "lvm"}], _become = True)
 ```
 
-- It writes a GPT on an empty disk. On a disk that has one, the partitions that are there must be the first ones of the list, with the same names and at least the sizes; new ones are added behind them. Anything else is refused.
+- It writes a GPT on an empty disk. On a disk that has one, the partitions that are there must be the first ones of the list, with the same names and at least the sizes that the list has; new ones are added behind them. Anything else is refused.
 - `size = "rest"`, for the last one, takes what is left. With `grow = True`, the last partition grows when the disk did. This is for a virtual machine whose disk was made larger.
 - Boundaries are aligned to 1 MiB. The kernel must have read the new table before the operation ends.
 - Returns the paths of the partitions, by name.
@@ -119,7 +119,15 @@ None of this runs on the controller or in a container with the disks of the cont
 
 Each is a pull request; one release of sidera has all of them.
 
-## 9. Approved
+## 9. What building settled
+
+- **A new volume has another name until its ends are cleared**: `pg.sidera-new`, then `pg`. If a run is cut off in between, the next one clears it and gives it its name. Nobody can have used the volume `pg` before that, so what is cleared was never anybody's.
+- `vgcreate` runs without the lock on the device, as LVM has its own and `udev` must see the new physical volumes. It gets no answer when it finds a signature, and then stops.
+- Things grow only when there are more than 16 MiB to win: file systems, physical volumes and tables all leave some room at the end.
+- What is not there yet, such as a device or a volume group, is a change in a simulation, as another operation of the same course may make it. The run fails when it gets there.
+- A partition is told from another by its name and its place in the list. The type and the size of one that is there must fit too.
+
+## 10. Approved
 
 1. Operations of the core, in the namespace `disk`, and not a module of the library.
 2. No operation erases, shrinks or removes, and there is no `force`.

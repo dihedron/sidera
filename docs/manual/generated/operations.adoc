@@ -324,6 +324,222 @@ the time of the round trip, in milliseconds
 log.info("root on %s" % h.name, user = conn.ping(h, _become = True).out.user)
 ----
 
+=== disk.filesystem
+
+Makes a file system on an empty device, or makes it larger.
+
+_target, ensures._
+
+If the device has a file system of that kind, it stays, and only its label and its size may change. If it has anything else, or data that no tool knows, the operation fails, also in a simulation: it never erases anything, and cannot be told to. The error says what is there and how to clear it by hand.
+
+A device that grew takes its file system along, unless grow is False. An ext4 grows with or without being mounted, an xfs only while it is mounted, and swap not at all.
+
+Name the device in a way that stays, such as "/dev/disk/by-id/virtio-data" or "/dev/data/pg": with "/dev/sdb" there is a warning, as another disk may have that name after a restart. It needs `_become`, and Linux.
+
+.Arguments
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `device`
+| `path` +
+the device, best by a name that stays, such as /dev/disk/by-id/... or /dev/GROUP/VOLUME
+
+| `fstype`
+| `enum{ext4, xfs, swap}` +
+the kind of file system; swap is space to swap to
+
+| `label`
+| `optional[string]` +
+its label (default: none, and one that is there stays)
+
+| `grow`
+| `bool` +
+make it larger when its device has grown; xfs has to be mounted for that (default True)
+|===
+
+.Output
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `device`
+| `string` +
+the device, as it was given
+
+| `uuid`
+| `string` +
+the UUID of the file system, for the src of system.mount
+|===
+
+*Fails:* With precondition when the device is not empty, or is not there. With `missing_tool` without mkfs of that kind, or without the blkid and wipefs of util-linux. With `invalid_argument` for a label that does not fit. With permission without root.
+
+[source,python]
+----
+fs = disk.filesystem(h, device = "/dev/data/pg", fstype = "xfs", _become = True)
+file.directory(h, path = "/srv/pg", _become = True)
+system.mount(h, path = "/srv/pg", src = "UUID=" + fs.out.uuid, fstype = "xfs", options = ["nofail"], _become = True)
+----
+
+=== disk.list
+
+Lists the disks, partitions and volumes of a host.
+
+_target, reads._
+
+It tells which of them are empty, so that a course can look for the disk that it needs. A device is empty if nothing uses it, no tool finds anything on it, and its first 4 MiB and its last 1 MiB are zeros; reason says what is in the way. It needs `_become`, and Linux.
+
+.Output
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `disks`
+| `list[record{path: string,  by_id: string,  kind: string,  parent: string,  size: int,  model: string,  serial: string,  fstype: string,  uuid: string,  label: string,  mount: string,  empty: bool,  reason: string}]` +
+the block devices: path, by_id, kind (disk, part, lvm...), parent, size in bytes, model, serial, fstype, uuid, label, mount, empty, and reason, why it is not empty
+|===
+
+*Fails:* With `missing_tool` without lsblk, or without the blkid and wipefs of util-linux. With permission without root. With unsupported on the BSDs.
+
+[source,python]
+----
+free = [d for d in disk.list(h, _become = True).out.disks if d.empty and d.kind == "disk"]
+----
+
+=== disk.partitions
+
+Divides an empty disk into partitions, or adds some to a disk that has them.
+
+_target, ensures._
+
+It writes a GPT. On a disk that has one, the partitions that are there must come first in parts, in their order, with the same names, and none smaller than its size in the list; those behind them are added. None is ever removed, moved or made smaller. A name is all that tells one from another.
+
+With `grow = True` the last partition gets what is free behind it, such as on a virtual machine whose disk was made larger. Its file system does not grow with it: disk.filesystem does that.
+
+A disk that is only for data needs no partitions: give it to disk.volume_group, or to disk.filesystem. It needs `_become`, and Linux.
+
+.Arguments
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `device`
+| `path` +
+the disk, best by a name that stays, such as /dev/disk/by-id/...
+
+| `parts`
+| `list[record{name: string,  size: string,  type: optional[string]}]` +
+all its partitions in order, each with a name, a size such as "20GiB" or, for the last one, "rest", and a type: linux, lvm, swap, esp or bios (default: linux)
+
+| `grow`
+| `optional[bool]` +
+make the last partition larger when the disk has grown
+|===
+
+.Output
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `devices`
+| `map[string, string]` +
+the path of each partition, by its name
+|===
+
+*Fails:* With precondition when the disk is not empty and has no GPT that fits: see disk.list. With `missing_tool` without sfdisk. With `invalid_argument` for a list that cannot be a table. With permission without root.
+
+[source,python]
+----
+p = disk.partitions(h, device = "/dev/disk/by-id/virtio-data", parts = [{"name": "logs", "size": "10GiB"}, {"name": "data", "size": "rest", "type": "lvm"}], _become = True)
+disk.filesystem(h, device = p.out.devices["logs"], fstype = "ext4", _become = True)
+----
+
+=== disk.volume
+
+Makes a volume in a volume group, or makes it larger.
+
+_target, ensures._
+
+A size of "20GiB" is rounded up to what the group can give. A share such as "80%" is of the whole group, so the volume grows with it. A share such as "100%FREE" is of what is free when the volume is made, and is not looked at again.
+
+It never makes a volume smaller, as that cuts off data. The file system does not grow with it: disk.filesystem does that. A new volume may lie where an old one was, so its beginning and its end are cleared; nobody has used it yet. It needs `_become`, Linux and lvm2.
+
+.Arguments
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `group`
+| `string` +
+its volume group
+
+| `name`
+| `string` +
+the name of the volume
+
+| `size`
+| `string` +
+an amount, such as "20GiB"; a share of the group, such as "80%"; or of what is free when the volume is made, such as "100%FREE"
+|===
+
+.Output
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `device`
+| `string` +
+its path, /dev/GROUP/NAME
+|===
+
+*Fails:* With precondition when the group is not there or has too little room, or when the volume is larger than size. With `missing_tool` without lvm. With permission without root.
+
+[source,python]
+----
+v = disk.volume(h, group = "data", name = "pg", size = "80%", _become = True)
+----
+
+=== disk.volume_group
+
+Makes a volume group of LVM out of empty disks, or adds some to it.
+
+_target, ensures._
+
+Devices that the group has stay in it, also when they are not in the list any more; the log then names them. When a disk has grown, the group gets the room.
+
+It writes only to a device that it has shown to be empty: see disk.list. It cannot be told to go ahead. It needs `_become`, Linux and lvm2.
+
+.Arguments
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `name`
+| `string` +
+the name of the volume group
+
+| `devices`
+| `list[path]` +
+its disks or partitions, best by names that stay, such as /dev/disk/by-id/...
+|===
+
+.Output
+[cols="1,3"]
+|===
+| Name | Type and meaning
+
+| `name`
+| `string` +
+the name of the volume group
+|===
+
+*Fails:* With precondition when a device is not empty or belongs to another group, or when the group lacks a disk. With `missing_tool` without lvm. With permission without root.
+
+[source,python]
+----
+disk.volume_group(h, name = "data", devices = ["/dev/disk/by-id/virtio-data"], _become = True)
+----
+
 === facts.gather
 
 Collects facts about the host: its system, hardware, network, mounts, packages and services.
@@ -2134,7 +2350,7 @@ A file system is mounted before its line is written, so that the file gets no li
 
 When the options change, it is mounted again with them, while it is in use. Another src is refused while the old one is mounted. An option such as "ro", "nodev", "nosuid", "noexec" or "noatime" is also compared with what is mounted, and not only with the line.
 
-It makes no file system, as that erases a disk. It mounts no swap. A password in the options is refused, as every account can read /etc/fstab: name a file that only root can read, such as "credentials=/etc/cifs.secret". The BSDs take no blanks in the names. It needs root to change anything.
+It makes no file system: disk.filesystem does. For swap, pass `path = "none"` and `fstype = "swap"`; src then tells the line, and is needed for every state. A password in the options is refused, as every account can read /etc/fstab: name a file that only root can read, such as "credentials=/etc/cifs.secret". The BSDs take no blanks in the names. It needs root to change anything.
 
 .Arguments
 [cols="1,3"]
@@ -2143,7 +2359,7 @@ It makes no file system, as that erases a disk. It mounts no swap. A password in
 
 | `path`
 | `path` +
-the directory where it is mounted
+the directory where it is mounted; "none" for swap
 
 | `src`
 | `optional[string]` +

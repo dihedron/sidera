@@ -159,11 +159,12 @@ func TestShellcheck(t *testing.T) {
 	}
 	preludes := map[string][]string{
 		"group": {"change"}, "user": {"change", "keep_out"}, "file_set": {"keep_out"}, "package": {"change"}, "hostname": {"change"},
+		"disk_filesystem": {"disk"}, "disk_lvm": {"disk"}, "disk_partitions": {"disk"}, "disk_list": {"disk"},
 		"service": {"change", "backend"}, "service_do": {"change", "backend"},
 	}
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".sh")
-		if name == "change" || name == "backend" || name == "keep_out" {
+		if name == "change" || name == "backend" || name == "keep_out" || name == "disk" {
 			continue // unused functions, alone
 		}
 		src := "#!/bin/sh\nSR_NONCE=x\n" + read("../remote/sh/srlib.sh")
