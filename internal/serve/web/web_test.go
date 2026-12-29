@@ -234,7 +234,7 @@ func TestStatic(t *testing.T) {
 	if a := get("app.js", tag); a.StatusCode != http.StatusNotModified {
 		t.Errorf("the same again: %d", a.StatusCode)
 	}
-	if a := get("none.js", ""); a.StatusCode != http.StatusNotFound || a.Header.Get("Cache-Control") != "no-store" {
+	if a := get("none.js", ""); a.StatusCode != http.StatusNotFound || a.Header.Get("ETag") != "" {
 		t.Errorf("no file: %d %v", a.StatusCode, a.Header)
 	}
 }
