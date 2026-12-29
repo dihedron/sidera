@@ -116,8 +116,9 @@ sr_have() { case " ` + names + ` " in *" $1 "*) return 1;; esac; command -v "$1"
 `
 			}
 			// what chcon was told, with T for the temporary file
-			const selinux = `did=; selinuxenabled() { :; }; matchpathcon() { echo system_u:object_r:etc_t:s0; }
-chcon() { did="chcon $1 $2"; case $2 in --) did="$did T" ;; *) did="$did T" ;; esac; }
+			// chcon reports by itself: sr_write_atomic is a subshell
+			const selinux = `selinuxenabled() { :; }; matchpathcon() { echo system_u:object_r:etc_t:s0; }
+chcon() { sr_emit out x "chcon $1 $2 T"; }
 `
 			for script, want := range map[string]string{
 				`sr_emit out x "$(sr_sha256 "$1")"`:                                                                                                  sum,
@@ -133,9 +134,9 @@ chcon() { did="chcon $1 $2"; case $2 in --) did="$did T" ;; *) did="$did T" ;; e
 				`sr_have() { return 1; }; t=$(sr_mktemp "$2"); u=$(sr_mktemp "$2"); [ "$t" != "$u" ]; set -- $(sr_stat "$u"); sr_emit out x "$1 $4"`: "600 0",
 				`sr_have() { return 1; }; t=$(sr_mktemp -d "$2"); set -- $(sr_stat "$t"); sr_emit out x "$1"`:                                        "700",
 				`echo hi | sr_write_atomic "$2/new" 604; set -- $(sr_stat "$2/new"); sr_emit out x "$1 $4"`:                                          "604 3",
-				selinux + `: >"$2/old"; sr_write_atomic "$2/old" 604 <"$1"; sr_emit out x "$did"`:                                                    "chcon --reference=" + dir + "/old -- T",
-				selinux + `sr_write_atomic "$2/label" 604 <"$1"; sr_emit out x "$did"`:                                                               "chcon -- system_u:object_r:etc_t:s0 T",
-				selinux + `matchpathcon() { echo "<<none>>"; }; sr_label "$2" "$2"; sr_emit out x "none$did"`:                                        "none",
+				selinux + `: >"$2/old"; sr_write_atomic "$2/old" 604 <"$1"`:                                                                          "chcon --reference=" + dir + "/old -- T",
+				selinux + `sr_write_atomic "$2/label" 604 <"$1"`:                                                                                     "chcon -- system_u:object_r:etc_t:s0 T",
+				selinux + `matchpathcon() { echo "<<none>>"; }; sr_label "$2" "$2"; sr_emit out x none`:                                              "none",
 				selinux + `chcon() { return 1; }; sr_label "$1" "$2"; sr_label "$2" "$2"; sr_emit out x ok`:                                          "ok",
 				`id() { echo 0; }; sr_stat() { echo "1777 0 0 0"; }; sr_trusted_parent /tmp/no-such-file 0:0 new; sr_emit out x ok`:                  "ok",
 				`id() { echo 0; }; sr_stat() { echo "2775 0 50 0"; }; sr_trusted_parent /etc/file; sr_emit out x ok`:                                 "ok",

@@ -7,6 +7,16 @@
 # that they survive command substitution. A command that may leave a daemon
 # behind must not inherit it: end it with 3>&-.
 
+# sr__signals makes a signal an ordinary exit: dash and BusyBox do not run the
+# trap on EXIT of a shell that a signal ends, and what it removes would stay. A
+# subshell with a trap of its own calls it again.
+sr__signals() {
+	trap 'exit 129' HUP
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+}
+sr__signals
+
 sr_have() { command -v "$1" >/dev/null 2>&1; }
 
 # sr_os prints the kernel: Linux, FreeBSD, OpenBSD, NetBSD... For the tools that
@@ -248,23 +258,24 @@ sr_replace() {
 
 # sr_write_atomic PATH MODE [OWNER [SHA256]] replaces a file with standard
 # input; readers see the old content or the new one. With a checksum, what
-# arrived must match it.
-sr_write_atomic() {
+# arrived must match it. It is a subshell, whose trap is not the caller's.
+sr_write_atomic() (
 	sr_trusted_parent "$1" "${3:-}" new
 	if [ -d "$1" ]; then
 		sr_fail "$1 is a directory" precondition
 	fi
+	sr__w=
+	trap '[ -z "$sr__w" ] || rm -f -- "$sr__w"' EXIT
+	sr__signals
 	sr__w=$(sr_mktemp "$(sr_dirname "$1")") || sr_fail "cannot write in the directory of $1"
-	if cat >"$sr__w" &&
+	if ! { cat >"$sr__w" &&
 		{ [ -z "${4:-}" ] || [ "$(sr_sha256 "$sr__w")" = "$4" ]; } &&
 		{ [ -z "${3:-}" ] || chown -- "$3" "$sr__w"; } &&
 		chmod -- "$2" "$sr__w" &&
-		sr_replace "$sr__w" "$1"; then
-		return
+		sr_replace "$sr__w" "$1"; }; then
+		sr_fail "cannot write $1"
 	fi
-	rm -f -- "$sr__w"
-	sr_fail "cannot write $1"
-}
+)
 
 # sr_fetch URL DEST [SHA256] downloads a file. The caller compares the checksum.
 # Without one, only HTTPS vouches for the content, and only curl can refuse a
