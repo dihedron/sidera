@@ -107,7 +107,10 @@ try() {
 
 	on "$vm" 'echo keep >/srv/pg/f; echo keep >/srv/log/f; sync'
 	lxd stop "$vm"
-	for d in a b; do lxd storage volume set "$POOL" "$vm-$d" size=3GiB; done
+	for d in a b; do
+		# LXD may hold it for a moment after the stop
+		for _ in 1 2 3 4 5; do if lxd storage volume set "$POOL" "$vm-$d" size=3GiB 2>/dev/null; then break; fi; sleep 3; done
+	done
 	lxd start "$vm"
 	ready "$vm"
 	expect "mounted after a restart" 3 "$(on "$vm" 'grep -c " /srv/" /proc/mounts')"
