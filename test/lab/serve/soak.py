@@ -548,7 +548,8 @@ class Soak:
             self.broken("events", f"run {run['id']}: {text}")
         if whole == (run["voyage"] == "broken" and applied) and not run.get("cancelled"):
             hit = any(w["kind"] == "target" and w["machine"] in self.hosts(run) and w["start"] <= run["at"] + 60 for w in self.faults)
-            if whole or not (hit or self.leased(run)):
+            # refused says that the request was wrong, and the driver makes none that are
+            if whole or run["state"] == "refused" or not (hit or self.leased(run)):
                 self.broken("result", f"run {run['id']} of {run['voyage']} {run['state']}: {run['message'][-300:]}")
         run["checked"] = True
         self.ledgers += 1
