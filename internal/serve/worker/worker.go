@@ -225,7 +225,7 @@ func (o Options) end(ctx context.Context, w *store.Worker, j *store.Job, e *end,
 // finish says whether there is nothing left to do for a run that ended.
 func (o Options) finish(ctx context.Context, w *store.Worker, j *store.Job, e *end, events []store.Event, log *slog.Logger) bool {
 	on := context.WithoutCancel(ctx)
-	if ctx.Err() != nil && (e.State == store.Interrupted || j.Mode == store.Simulate && e.State == store.Aborted) {
+	if ctx.Err() != nil && (e.Away || e.State == store.Interrupted || j.Mode == store.Simulate && e.State == store.Aborted) {
 		// the worker stopped it, not a person: it stays this worker's, and
 		// so the next one resumes it
 		if _, err := w.Append(on, o.Account, j.ID, events); err != nil {
@@ -243,7 +243,7 @@ func (o Options) finish(ctx context.Context, w *store.Worker, j *store.Job, e *e
 			return false
 		}
 		if again {
-			log.Warn("a run starts again: the database did not answer", "error", e.Message)
+			log.Warn("a run starts again, as nothing of it was done", "error", e.Message)
 			return true
 		}
 	}

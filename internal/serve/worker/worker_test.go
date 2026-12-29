@@ -3,6 +3,8 @@ package worker
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +25,7 @@ import (
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/serve/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // The test binary is its own child, as sidera is.
@@ -307,6 +310,38 @@ func TestDatabaseAway(t *testing.T) {
 	w.do(os.Remove(link))
 	if r := w.until(w.ask(store.Apply, nil), store.Interrupted); r.Part != 5 || !strings.Contains(r.Message, "does not answer") {
 		t.Errorf("%+v", r)
+	}
+}
+
+// A run whose worker stops while it gets ready goes to the next one; one that
+// a person cancels then has ended.
+func TestStoppedWhileStarting(t *testing.T) {
+	for name, cancel := range map[string]bool{"worker stopped": false, "cancelled": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			close(w.two)
+			// a run waits for this lock before it makes its tables
+			sum := sha256.Sum256([]byte("sidera run /migrate"))
+			lock, err := pgx.Connect(t.Context(), w.o.State)
+			w.do(err)
+			defer func() { _ = lock.Close(context.Background()) }()
+			_, err = lock.Exec(t.Context(), "SELECT pg_advisory_lock($1)", int64(binary.BigEndian.Uint64(sum[:8]))) //nolint:gosec // any 64 bits
+			w.do(err)
+			stop := w.work()
+			id := w.ask(store.Apply, nil)
+			w.do(waitFor(func() bool { return len(w.types(id)[1]) > 0 }))
+			if cancel {
+				w.do(w.s.Cancel(t.Context(), w.account, w.admin, id))
+				w.until(id, store.Aborted)
+				return
+			}
+			stop()
+			w.do(lock.Close(t.Context()))
+			w.work()
+			if r := w.until(id, store.Succeeded); r.Part != 2 {
+				t.Errorf("%+v", r)
+			}
+		})
 	}
 }
 
