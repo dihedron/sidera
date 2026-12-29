@@ -37,3 +37,6 @@ build/
 
 # images, keys and the fleet of the lab of BSD machines
 /test/lab/bsd/.state/
+
+# keys and fleets of the lab of the operations of disk
+/test/lab/disk/.state/

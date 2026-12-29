@@ -1,0 +1,3 @@
+# The lab of the operations of disk is a project of its own: disk.sh writes the fleet
+# of each machine and gives it with -f.
+fleet: [.state/fleet.star]

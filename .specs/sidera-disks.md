@@ -127,6 +127,11 @@ Each is a pull request; one release of sidera has all of them.
 - What is not there yet, such as a device or a volume group, is a change in a simulation, as another operation of the same course may make it. The run fails when it gets there.
 - A partition is told from another by its name and its place in the list. The type and the size of one that is there must fit too.
 
+- A device is known by its number, as LVM's names are links with `udev` and device files without it (Alpine).
+- A run that is killed while `sfdisk` writes can leave half a table. That disk is refused until it is cleared by hand, as nobody can tell it from data. After the table is written, the next run finishes.
+- A tool that dies while sidera looks at a device counts as "not empty".
+- The lab is `test/lab/disk`.
+
 ## 10. Approved
 
 1. Operations of the core, in the namespace `disk`, and not a module of the library.

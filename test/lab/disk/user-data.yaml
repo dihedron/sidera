@@ -1,0 +1,22 @@
+#cloud-config
+disable_root: false
+ssh_pwauth: false
+packages: [@PACKAGES@]
+users:
+  - name: root
+    lock_passwd: false
+    ssh_authorized_keys: ["@KEY@"]
+write_files:
+  - path: /etc/sudoers.d/root
+    content: |
+      root ALL=(ALL) NOPASSWD: ALL
+    permissions: "0440"
+runcmd:
+  - |
+    if command -v systemctl; then
+      systemctl enable --now ssh || systemctl enable --now sshd
+    else
+      rc-update add lvm boot
+      rc-update add sshd default
+      rc-service sshd restart
+    fi
