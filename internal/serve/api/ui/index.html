@@ -15,6 +15,10 @@
 an administrator made on the page &#34;People and roles&#34;.</p>
 <p class="text">A program may ask 20 times in a second, follow 10 runs at once and have 50
 runs waiting. Beyond that the answer is 429, with Retry-After.</p>
+<p class="text">The server can also call a program: a channel of the kind webhook posts a
+Notice, below, when something happens. It is signed as
+[Standard Webhooks](https://www.standardwebhooks.com) says, and is sent again
+until the answer has a status from 200 to 299, for a day.</p>
 <p class="type">License: AGPL-3.0-only</p>
 <noscript><p class="text">To send requests from this page, turn on JavaScript.</p></noscript>
 </header>
@@ -2104,6 +2108,82 @@ lost it goes on where it was with Last-Event-ID.</p>
 <p class="type">Each item:</p>
 <div class="nested"><p class="type"><a href="#schema/Member">Member</a></p>
 </div>
+</dd>
+</dl>
+<p class="type">No other properties</p>
+</div>
+</details>
+<details id="schema/Named">
+<summary><code>Named</code></summary>
+<div class="nested"><p class="type"><span class="kind">object</span></p>
+<dl>
+<dt><code>id</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">integer</span></p>
+</dd>
+<dt><code>name</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
+</div>
+</details>
+<details id="schema/Notice">
+<summary><code>Notice</code></summary>
+<div class="nested"><p class="type"><span class="kind">object</span></p>
+<p class="text">What a channel of the kind webhook posts. It is no answer to a request. The header webhook-id is the same when a notice is sent again. Later versions may add properties; one that takes away or changes any has another number.</p>
+<dl>
+<dt><code>version</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">integer</span>, one of 1</p>
+</dd>
+<dt><code>event</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, one of &#34;failed&#34;, &#34;stopped&#34;, &#34;waiting&#34;, &#34;recovered&#34;, &#34;left out&#34;, &#34;commit&#34;, &#34;drift&#34;, &#34;succeeded&#34;, &#34;test&#34;</p>
+<p class="text">The last one is a test that a person asked for</p>
+</dd>
+<dt><code>at</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+<p class="text">When it happened</p>
+</dd>
+<dt><code>held</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">integer</span></p>
+<p class="text">How many like it were not sent since the one before</p>
+</dd>
+<dt><code>voyage</code></dt>
+<dd><p class="type"><a href="#schema/Named">Named</a></p>
+</dd>
+<dt><code>project</code></dt>
+<dd><p class="type"><a href="#schema/Named">Named</a></p>
+</dd>
+<dt><code>schedule</code></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+<p class="text">Its name, if it asked for the run or left it out</p>
+</dd>
+<dt><code>run</code></dt>
+<dd><p class="type"><span class="kind">object</span></p>
+<dl>
+<dt><code>id</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">integer</span></p>
+</dd>
+<dt><code>mode</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span>, one of &#34;simulate&#34;, &#34;apply&#34;</p>
+</dd>
+<dt><code>state</code> <span class="fact">required</span></dt>
+<dd><p class="type"><a href="#schema/State">State</a></p>
+</dd>
+<dt><code>asked_by</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+</dd>
+<dt><code>started</code></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+<dt><code>ended</code></dt>
+<dd><p class="type"><span class="kind">string</span>, date-time</p>
+</dd>
+</dl>
+<p class="type">No other properties</p>
+</dd>
+<dt><code>url</code> <span class="fact">required</span></dt>
+<dd><p class="type"><span class="kind">string</span></p>
+<p class="text">The page to look at</p>
 </dd>
 </dl>
 <p class="type">No other properties</p>

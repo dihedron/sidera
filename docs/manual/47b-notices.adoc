@@ -1,0 +1,99 @@
+== Sending notices
+
+`sidera serve` tells people when a run fails or waits for an answer (<<Telling people>> in Part II). It sends e-mail, posts to Slack and what is like it, and calls webhooks by itself; a plugin adds another way out, such as another chat system or a service that wakes people up.
+
+A plugin does one thing: it takes a notice and the settings of a channel, sends it, and says whether that worked. The server does the rest: which event goes where, who may decide that, how often a place hears of something, and trying again. A plugin keeps nothing between two notices.
+
+=== The function
+
+A plugin brings kinds of channels when it sets `Plugin.Channels`, to one `sdk.ChannelOf[In]` for each. `In` is a struct with the settings of a channel, as for the arguments of an operation (<<Schemas>>). `ChannelOf` satisfies the interface `sdk.Channel`. This is a whole plugin, which sends notices to phones through https://ntfy.sh[ntfy]. It is in sidera's repository, under `docs/example/notifier`:
+
+[source,go]
+----
+include::../example/notifier/main.go[tag=code]
+----
+
+[cols="1,4"]
+|===
+| Field of `ChannelOf` | Meaning
+
+| `Kind`
+| the name that the configuration of a server has under `kind`: lower case letters, digits and `-`, starting with a letter, at most 32; not one of `smtp`, `slack`, `webhook` and `log`, which are sidera's own
+
+| `Doc`
+| one line on where it sends
+
+| `Send`
+| sends one notice, once
+|===
+
+* What is secret in the settings has the type `sdk.Secret`. That is often the address too: whoever has the address of an incoming webhook can write to the channel. The server refuses a value there that is not a reference to `env:` or `file:`.
+* `Send` ends before the deadline of its context, ten seconds after the start. The server kills a plugin that does not, and starts it again for the next notice.
+* `Send` does not try again. The server does, for a day.
+* Several notices may be sent at once.
+* The plugin runs on the worker with an empty environment, and reaches no host. It must not need settings of its own, in `Config`.
+
+=== What a notice has
+
+An `sdk.Notice` is all that a plugin gets. It has no error of the run, no question, no parameters and no hosts, as people may read the channel who may not see the run.
+
+[cols="1,4"]
+|===
+| Field | Meaning
+
+| `ID`
+| the same when a notice is sent again, which happens when a worker stops before it could note that it was sent. Give it to a system that can tell duplicates apart
+
+| `Event`
+| `failed`, `stopped`, `waiting`, `recovered`, `left out`, `commit`, `drift`, `succeeded`, or `test` when a person tries a rule
+
+| `At`
+| when it happened
+
+| `Held`
+| how many like it were not sent since the last one, as a place gets one an hour
+
+| `Subject`, `Text`
+| a line, and a message with everything in it, ready to send. A plain channel needs nothing else
+
+| `URL`
+| the page to look at
+
+| `Voyage`, `Project`
+| what it is about, an `sdk.NoticeOf` with `ID` and `Name`; empty if it is about none
+
+| `Schedule`
+| the name of the schedule that has a part in it, or empty
+
+| `Run`
+| the run, an `sdk.NoticeRun`, or nil if there is none: its `ID`, `Mode`, `State`, who asked for it, `AskedBy`, and when it `Started` and `Ended`
+
+| `To`
+| always empty: only e-mail, which is built in, has addresses in its rules
+|===
+
+Names are as people wrote them, and the text holds them. Escape what has a meaning where the notice goes: in many chat systems a voyage named `<!channel>` or `@all` would call everybody. `sdktest` tries such names.
+
+=== Errors
+
+`Send` returns an `sdk.Error`, made with `sdk.Errorf`, whose kind chooses the sentence that the pages show: `unavailable`, `permission`, `not_found` or `invalid_argument`. A deadline that is over is `timeout` by itself. For any other error the page says that the plugin failed. The message of the error goes to the log of the worker only, and must not hold a secret. All of them are tried again alike.
+
+=== Using it
+
+The configuration of the workers names the plugin with its version, under `plugins` and at the channel:
+
+[source,yaml]
+----
+channels:
+  - name: on-call
+    kind: ntfy
+    plugin: ntfy 1.0.0
+    settings:
+      server: https://ntfy.example.org
+      topic: ops
+      token: file:/etc/sidera/worker/ntfy
+plugins:
+  - {name: ntfy, version: 1.0.0, sha256: 5f2c...}
+----
+
+The worker starts it when it starts itself, and does not start without it. No project needs the plugin in its `sidera.lock`.

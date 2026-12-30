@@ -1,6 +1,7 @@
 {{define "content"}}<h1>Voyages</h1>
 {{if .Add}}<p><a class="button" href="/voyages/new">New voyage</a></p>{{end}}
 {{with .Waiting}}<p class="card" id="waiting"><a href="/runs?state=waiting">{{if eq . 1}}One run waits{{else}}{{.}} runs wait{{end}} for your answer</a></p>{{end}}
+{{with .Unsent}}<p class="card" id="unsent"><a href="/notices">{{if eq . 1}}One notice{{else}}{{.}} notices{{end}} could not be sent</a></p>{{end}}
 <p class="hint">A voyage is a course tied to a fleet. It is what people run.</p>
 <div class="card table-wrap"><table>
 <thead><tr><th scope="col">Voyage</th><th scope="col">Course</th><th scope="col">Hosts</th></tr></thead>

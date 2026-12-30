@@ -1,0 +1,15 @@
+{{define "rules"}}{{$v := .}}<section id="rules"{{if .Waits}} hx-get="/rules?on={{.On}}" hx-trigger="every 3s" hx-swap="outerHTML" {{hx}}{{end}}>
+<div class="card table-wrap"><table>
+<thead><tr><th scope="col">When</th><th scope="col">In</th><th scope="col">To</th><th scope="col">Last message</th>{{if .Change}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+<tbody>{{range .Rules}}
+<tr><td>{{range $i, $e := .Events}}{{if $i}}, {{end}}{{$e}}{{end}}</td>
+<td data-label="In">{{if eq ($v.Of .) $v.On}}{{if eq $v.On "account"}}everything{{else}}this {{if .Voyage}}voyage{{else}}project{{end}}{{end}}{{else if .Project}}{{if $v.Change}}<a href="/projects/{{.Project}}">its project</a>{{else}}its project{{end}}{{else}}{{if $v.Change}}<a href="/notices">everything</a>{{else}}everything{{end}}{{end}}</td>
+<td data-label="To">{{.Channel}}{{range .Addresses}}<div class="mono">{{.}}</div>{{end}}{{if .Gone}}<div class="is-failed">No worker has this channel: nothing is sent.</div>{{end}}</td>
+<td data-label="Last message" role="status">{{if .LastAt}}<span class="nowrap">{{.LastEvent}}, {{when .LastAt}}</span> {{if eq .LastState "sent"}}<span class="badge badge-success">sent</span>{{else if eq .LastState "due"}}{{if .LastError}}<span class="badge badge-warning">not sent yet</span><div class="muted">{{.LastError}}. It is tried again for a day.</div>{{else}}<span class="badge badge-info">on its way</span>{{end}}{{else}}<span class="badge badge-danger">not sent</span><div class="muted">{{.LastError}}</div>{{end}}{{else}}<span class="muted">none yet</span>{{end}}</td>
+{{if $v.Change}}<td><div class="actions"><a class="button button-secondary" href="/rules/{{.ID}}/edit">Change</a>
+<button class="button-secondary" hx-post="/rules/{{.ID}}/test" {{hx}}>Send a test</button>
+<button class="button-danger" hx-post="/rules/{{.ID}}/remove" hx-confirm="Remove this rule? What it already led to is still sent." {{hx}}>Remove</button></div></td>{{end}}</tr>{{else}}
+<tr><td colspan="{{if .Change}}5{{else}}4{{end}}" class="muted">Nobody: one has to look at these pages.</td></tr>{{end}}
+</tbody></table></div>
+{{if .Change}}<p><a class="button button-secondary" href="/rules/new?on={{.On}}">New rule</a></p>{{end}}
+</section>{{end}}

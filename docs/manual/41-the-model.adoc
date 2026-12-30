@@ -33,6 +33,10 @@ A plugin that crashes fails the call it was serving with the kind `plugin`; late
 | the plugin, if it serves secrets
 | `Resolve`: the value of a reference, with a lease; `Release`: the run's leases, at its end
 
+| `Notifier`
+| the plugin, if it sends the notices of `sidera serve`
+| `Send`: one notice, through a channel with the given settings
+
 | `Executor`
 | the engine
 | `Exec` (a scriptlet), `Put` and `Get` (a file), `Features` (which tools a host has)
@@ -42,7 +46,7 @@ A plugin that crashes fails the call it was serving with the kind `plugin`; late
 | `Emit`: a progress, log or warning event in the run's stream
 |===
 
-The SDK serves `Provider`, `FleetSource` and `SecretSource` and calls `Executor` and `Events` for you: a plugin in Go never touches gRPC. The protocol is `pkg/plugin/v1/plugin.proto`, so a plugin can be written in another language; it then has to do what the SDK does, which the rest of this part describes.
+The SDK serves `Provider`, `FleetSource`, `SecretSource` and `Notifier` and calls `Executor` and `Events` for you: a plugin in Go never touches gRPC. The protocol is `pkg/plugin/v1/plugin.proto`, so a plugin can be written in another language; it then has to do what the SDK does, which the rest of this part describes.
 
 === Three kinds of operation
 

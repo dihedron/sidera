@@ -310,10 +310,10 @@ func TestTakeAtOnce(t *testing.T) {
 
 // recovered waits for the runs of a worker that was closed: PostgreSQL gives
 // up its lock a moment after the connection is gone.
-func recovered(t *testing.T, w *Worker, account string) int64 {
+func recovered(t *testing.T, w *Worker, account string) int {
 	t.Helper()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if n := must[int64](t)(w.Recover(t.Context(), account)); n > 0 {
+		if n := must[int](t)(w.Recover(t.Context(), account)); n > 0 {
 			return n
 		}
 		if time.Now().After(end) {

@@ -50,6 +50,10 @@ func ParseSettings(file string, src []byte) (*yaml.Node, error) {
 	return n, plainNode(n, file, 0)
 }
 
+// CheckSettings refuses, in a node of a YAML file that something else has read,
+// the parts of YAML that ParseSettings refuses.
+func CheckSettings(n *yaml.Node, file string) error { return plainNode(n, file, 0) }
+
 // empty is a setting without a value.
 func empty(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.Style == 0 && n.Value == "" }
 

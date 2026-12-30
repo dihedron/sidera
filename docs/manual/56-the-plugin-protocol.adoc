@@ -27,6 +27,10 @@ Every `Exec` goes through the pool and becomes an `exec` event with the script's
 
 An endpoint (`lang.Endpoint` in `internal/lang/operation.go`) is opened on its first use: its `connect` arguments, with secrets resolved, go to the plugin's `Connect` once, under a lock, so that tasks that reach it at once open it once. A failure fails the operations waiting on it with `endpoint_unreachable`, and the next one tries again. `Disconnect` closes it when the run ends.
 
+=== Notices
+
+The plugins that `sidera serve` sends notices with do not belong to a run. `plugin.OpenNotifier` (`internal/plugin/notifier.go`) starts one for each plugin that the channels of a worker name, with the same checks of hash, name and version, and with an `Executor` and an `Events` that refuse everything. It keeps the process until the worker ends. A call that takes longer than ten seconds, or that breaks the connection, kills the process; the next notice starts it again. `plugin.EmbedNotifier` serves the kinds that are built in (`internal/serve/notice`) through the same interface, without a process.
+
 === Failures
 
 A plugin that crashes or breaks the connection fails its call with the kind `plugin`, with what it last wrote on standard error; it is not started again in the run, so its later calls fail the same way. A call past its deadline fails with `timeout`. A panic inside an operation is caught by the SDK and fails that call only.

@@ -131,6 +131,13 @@ func (s *server) routes() http.Handler {
 		"GET /schedules/{id}/edit":                  s.editSchedule,
 		"POST /schedules/{id}":                      s.changeSchedule,
 		"POST /schedules/{id}/{action}":             s.actOnSchedule,
+		"GET /notices":                              s.notices,
+		"GET /rules":                                s.rules,
+		"GET /rules/new":                            s.newRule,
+		"POST /rules":                               s.addRule,
+		"GET /rules/{id}/edit":                      s.editRule,
+		"POST /rules/{id}":                          s.changeRule,
+		"POST /rules/{id}/{action}":                 s.actOnRule,
 		"GET /runs":                                 s.runs,
 		"GET /runs/{id}":                            s.run,
 		"GET /runs/{id}/state":                      s.runState,
@@ -329,13 +336,15 @@ func (s *server) source(r *http.Request) string {
 	return host
 }
 
-// to sends the browser to another page.
+// to sends the browser to another page of this server: never to another one,
+// whatever path holds.
 func (s *server) to(w http.ResponseWriter, r *http.Request, path string) {
+	path = "/" + strings.TrimLeft(path, `/\`)
 	if r.Header.Get("HX-Request") != "" {
 		w.Header().Set("HX-Redirect", path)
 		return
 	}
-	http.Redirect(w, r, path, http.StatusSeeOther)
+	http.Redirect(w, r, path, http.StatusSeeOther) //nolint:gosec // it begins with one slash, so it stays here
 }
 
 // fail shows an error: in the page that is there, or as a page of its own.

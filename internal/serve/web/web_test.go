@@ -3,9 +3,11 @@ package web
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -61,6 +64,19 @@ type site struct {
 	asked   chan struct{} // it waits
 	answer  chan struct{} // closed: it waits no longer
 	courses string        // the address that it asks
+	deaf    atomic.Bool   // the channels take nothing
+}
+
+// Known are the channels of the worker: the site is its worker.Notifier.
+func (w *site) Known() []store.Channel {
+	return []store.Channel{{Name: "chat", Kind: "slack"}, {Name: "mail", Kind: store.SMTP, Domains: []string{"example.org"}}}
+}
+
+func (w *site) Send(context.Context, *store.Notice) (string, error) {
+	if w.deaf.Load() {
+		return "it did not answer in time", errors.New("timeout")
+	}
+	return "", nil
 }
 
 func newSite(t *testing.T) *site {
@@ -100,7 +116,7 @@ func newSite(t *testing.T) *site {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = worker.Run(ctx, worker.Options{Store: s, Account: w.account, Command: []string{os.Args[0]}, AtOnce: 2, Dir: t.TempDir(), Git: &module.Git{AllowFile: true}, State: pg.URL(), Key: bytes.Repeat([]byte{7}, 32), Log: log, Stderr: t.Output()})
+		_ = worker.Run(ctx, worker.Options{Store: s, Account: w.account, Command: []string{os.Args[0]}, AtOnce: 2, Dir: t.TempDir(), Git: &module.Git{AllowFile: true}, State: pg.URL(), Key: bytes.Repeat([]byte{7}, 32), Log: log, Stderr: t.Output(), Notices: w})
 	}()
 	t.Cleanup(func() { stop(); <-done })
 	return w
@@ -753,5 +769,19 @@ func TestShowFailed(t *testing.T) {
 	}
 	if want := "b|failed: no|of b|\na|failed: exit code 7|partly|it broke\na|failed: timeout||\na|ok||\na|failed: later||\n"; got != want {
 		t.Errorf("got\n%swant\n%s", got, want)
+	}
+}
+
+// No path takes the browser to another server.
+func TestToStaysHere(t *testing.T) {
+	for to, want := range map[string]string{"/runs/1": "/runs/1", "//evil.example/x": "/evil.example/x", `/\evil.example`: "/evil.example", "https://evil.example": "/https://evil.example"} {
+		for _, header := range []string{"", "true"} {
+			r, w := httptest.NewRequest("GET", "/", nil), httptest.NewRecorder()
+			r.Header.Set("HX-Request", header)
+			(&server{}).to(w, r, to)
+			if got := cmp.Or(w.Header().Get("HX-Redirect"), w.Header().Get("Location")); path.Clean(got) != path.Clean(want) || strings.HasPrefix(got, "//") {
+				t.Errorf("%q leads to %q, want %q", to, got, want)
+			}
+		}
 	}
 }

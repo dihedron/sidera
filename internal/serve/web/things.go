@@ -66,6 +66,7 @@ type projectView struct {
 	store.Project
 	Revisions           []store.Revision
 	Approve, Administer bool
+	Notify              rulesView
 }
 
 // projectOf is the project of the request with its latest commits, and what
@@ -94,6 +95,9 @@ func (s *server) projectOf(r *http.Request, by *asker) (*projectView, error) {
 // project shows a project.
 func (s *server) project(w http.ResponseWriter, r *http.Request, by *asker) error {
 	v, err := s.projectOf(r, by)
+	if err == nil {
+		v.Notify, err = s.rulesFor(r, by, "project "+strconv.FormatInt(v.ID, 10))
+	}
 	if err == nil {
 		s.page(w, r, by, http.StatusOK, "project", "Project "+v.Name, v)
 	}

@@ -42,6 +42,8 @@ type Options struct {
 	Allow func(plugin.Pin) error
 	// Keep is how long the events of a run stay after its end; 0 for ever.
 	Keep time.Duration
+	// Notices tells people what happens; nil: nobody is told.
+	Notices Notifier
 }
 
 const (
@@ -83,6 +85,7 @@ func (o Options) serve(ctx context.Context) error {
 	runs.Go(func() { o.answer(ctx, w) })
 	runs.Go(func() { o.look(ctx, w) })
 	runs.Go(func() { o.expire(ctx, w) })
+	runs.Go(func() { o.tell(ctx, w) })
 	slots := make(chan struct{}, o.AtOnce)
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
@@ -99,11 +102,15 @@ func (o Options) serve(ctx context.Context) error {
 			if n > 0 {
 				o.Log.Warn("took over the runs of a worker that is gone", "runs", n)
 			}
-			if n, err = w.Overdue(ctx, o.Account); err != nil {
+			late, err := w.Overdue(ctx, o.Account)
+			if err != nil {
 				return err
 			}
-			if n > 0 {
-				o.Log.Info("nobody answered the questions of runs in time", "runs", n)
+			if late > 0 {
+				o.Log.Info("nobody answered the questions of runs in time", "runs", late)
+			}
+			if _, err := w.Remind(ctx, o.Account); err != nil {
+				return err
 			}
 			if err := o.come(ctx, w); err != nil {
 				return err
@@ -400,12 +407,15 @@ func (o Options) allowed(dir string) error {
 	return nil
 }
 
-// expire deletes the events of old runs, if they are not kept for ever, and
-// the keys of old requests, now and every hour, until ctx ends.
+// expire deletes the events of old runs, if they are not kept for ever, the
+// keys of old requests and old notices, now and every hour, until ctx ends.
 func (o Options) expire(ctx context.Context, w *store.Worker) {
 	for {
 		if err := w.Forget(ctx, o.Account); err != nil && ctx.Err() == nil {
 			o.Log.Error("old requests are not deleted", "error", err)
+		}
+		if err := w.Tidy(ctx, o.Account); err != nil && ctx.Err() == nil {
+			o.Log.Error("old notices are not deleted", "error", err)
 		}
 		var n int64
 		var err error

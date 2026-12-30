@@ -171,8 +171,11 @@ func (w *Worker) Wait(ctx context.Context, account string, run int64, q RunQuest
 	q.Message = clean(q.Message)
 	return pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
 		if err := state(one(tx.Exec(ctx, `UPDATE runs SET state = CASE WHEN cancel THEN 'interrupted' ELSE 'waiting' END, ended_at = CASE WHEN cancel THEN now() END,
-				message = CASE WHEN cancel THEN 'cancelled' ELSE '' END, question = $3, reply = NULL, changed = $4, waits = waits + 1
+				message = CASE WHEN cancel THEN 'cancelled' ELSE '' END, question = $3, reply = NULL, reminded = false, changed = $4, waits = waits + 1
 			WHERE account = $1 AND id = $2 AND worker = $5 AND state = 'running'`, account, run, q, changed, w.id))); err != nil {
+			return err
+		}
+		if err := tellOfRun(ctx, tx, account, run); err != nil {
 			return err
 		}
 		return record(ctx, tx, account, run, events)
@@ -211,8 +214,13 @@ func (s *Store) answerer(ctx context.Context, account string, r *Run, o Object) 
 
 // waitAgain takes the reply of a run away, which then waits as before.
 func (w *Worker) waitAgain(ctx context.Context, account string, j *Job) error {
-	if _, err := w.s.pool.Exec(ctx, `UPDATE runs SET state = 'waiting', reply = NULL, waits = waits + 1 WHERE account = $1 AND id = $2 AND worker = $3 AND state = 'running'`,
-		account, j.ID, w.id); err != nil {
+	if err := pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE runs SET state = 'waiting', reply = NULL, waits = waits + 1 WHERE account = $1 AND id = $2 AND worker = $3 AND state = 'running'`, account, j.ID, w.id)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		return tellOfRun(ctx, tx, account, j.ID)
+	}); err != nil {
 		return err
 	}
 	return w.s.audit(ctx, account, Actor{Name: j.Reply.Name, Source: "worker"}, "answer", fmt.Sprintf("run %d of voyage %s: %v", j.ID, j.Voyage, errAnswerer), "denied")

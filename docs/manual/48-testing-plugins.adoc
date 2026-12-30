@@ -34,6 +34,17 @@ func TestSource(t *testing.T) {
 }
 ----
 
+=== Channels for notices
+
+`sdktest.Channel(t, PLUGIN, KIND, SETTINGS, SENT)` checks a kind of channel (<<Sending notices>>) through the engine. The author's test makes a server that stands for the real one. `SETTINGS` is YAML, as under `settings` in the configuration of a server, with the secrets as references to `env:` or `file:`. The check sends every kind of notice, one of them twice, and some whose names are made to break the format of a message; `sdktest.Notices()` are those. Each has to be sent, and `SENT` is called after it, to look at what the server got.
+
+`sdktest.ChannelFails(t, PLUGIN, KIND, SETTINGS, WANT)` checks that a notice is not sent, with an error of the kind `WANT`, which must not hold a secret of the settings. With `timeout`, the server of the test takes the connection and does not answer; the check waits two seconds for it, and not ten. This is the test of the example:
+
+[source,go]
+----
+include::../example/notifier/main_test.go[tag=test]
+----
+
 === Targets
 
 `sdktest.Target` is what the harness runs scriptlets on, and `sdktest.Shell` is the one it offers: a command that runs its arguments on the target, given in `Argv`.

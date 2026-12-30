@@ -116,10 +116,12 @@ type provider struct {
 	pluginv1.UnimplementedProviderServer
 	pluginv1.UnimplementedFleetSourceServer
 	pluginv1.UnimplementedSecretSourceServer
+	pluginv1.UnimplementedNotifierServer
 	p          *Plugin
 	manifest   *pluginv1.Manifest
 	ops        map[string]*operation
 	connectors map[string]*connector
+	channels   map[string]sender
 	dial       func(uint32) (grpc.ClientConnInterface, error)
 
 	mu       sync.Mutex
@@ -136,7 +138,7 @@ type session struct {
 // newProvider builds the manifest and all the operations of the plugin, so
 // that a mistake in any of them shows as soon as the plugin starts.
 func newProvider(p *Plugin) (*provider, error) {
-	pr := &provider{p: p, ops: map[string]*operation{}, connectors: map[string]*connector{}, sessions: map[string]session{}}
+	pr := &provider{p: p, ops: map[string]*operation{}, connectors: map[string]*connector{}, channels: map[string]sender{}, sessions: map[string]session{}}
 	pr.manifest = &pluginv1.Manifest{Name: p.Name, Version: p.Version, Sidera: p.Sidera, Doc: p.Doc}
 	_, err := semver.ParseRange(p.Sidera)
 	if err != nil {
@@ -156,6 +158,17 @@ func newProvider(p *Plugin) (*provider, error) {
 		if pr.manifest.Fleet, err = p.Fleet.schema(); err != nil {
 			return nil, fmt.Errorf("fleet: %w", err)
 		}
+	}
+	for i, c := range p.Channels {
+		desc, send, err := c.channel()
+		if err != nil {
+			return nil, fmt.Errorf("channel %d: %w", i+1, err)
+		}
+		if _, twice := pr.channels[desc.GetKind()]; twice {
+			return nil, fmt.Errorf("channel %d: the kind %q is there twice", i+1, desc.GetKind())
+		}
+		pr.channels[desc.GetKind()] = send
+		pr.manifest.Channels = append(pr.manifest.Channels, desc)
 	}
 	for _, ns := range p.Namespaces {
 		if ns.Connect != nil {
@@ -180,8 +193,8 @@ func newProvider(p *Plugin) (*provider, error) {
 	return pr, nil
 }
 
-// register adds the services to s: those for a fleet and for secrets only if
-// the plugin has them.
+// register adds the services to s: those for a fleet, for secrets and for
+// notices only if the plugin has them.
 func (pr *provider) register(s *grpc.Server) {
 	pluginv1.RegisterProviderServer(s, pr)
 	if pr.p.Fleet != nil {
@@ -189,6 +202,9 @@ func (pr *provider) register(s *grpc.Server) {
 	}
 	if pr.p.Secrets != nil {
 		pluginv1.RegisterSecretSourceServer(s, pr)
+	}
+	if len(pr.p.Channels) > 0 {
+		pluginv1.RegisterNotifierServer(s, pr)
 	}
 }
 

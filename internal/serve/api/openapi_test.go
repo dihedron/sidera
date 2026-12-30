@@ -74,7 +74,11 @@ func check(d map[string]any, schema, v any, where string) (out []string) {
 				say("%v is no %s", v, x)
 			}
 		case "enum":
-			if !slices.Contains(x.([]any), v) {
+			y := v
+			if n, ok := v.(float64); ok { // YAML has integers, and JSON none
+				y = int(n)
+			}
+			if !slices.Contains(x.([]any), y) {
 				say("%v is none of %v", v, x)
 			}
 		case "required":

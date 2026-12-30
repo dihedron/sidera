@@ -100,6 +100,9 @@
 | `internal/serve/api`
 | Package api serves programs (.specs/sidera-serve-api.md): JSON over HTTP under /api/v1.
 
+| `internal/serve/notice`
+| Package notice tells people what happens in "sidera serve" (.specs/sidera-serve-notices.md): it writes the messages, and sends them by e-mail, to chat systems, to webhooks and through plugins.
+
 | `internal/serve/signin`
 | Package signin asks the providers of an organisation who somebody is, and in which groups (.specs/sidera-sign-in.md).
 

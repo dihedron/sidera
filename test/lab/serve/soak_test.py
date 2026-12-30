@@ -1,8 +1,13 @@
 """Each check passes what is right, and catches a failure that is planted."""
 
+import base64
+import hmac
+import threading
+import types
 import unittest
 
 import checks
+import hook
 
 A, B = "10.242.0.31", "10.242.0.32"
 
@@ -56,6 +61,31 @@ class Checks(unittest.TestCase):
         self.bad(checks.came(good, 3, 0, 400), "3 runs of schedules, and 2")
         self.bad(checks.came(good, 2, 0, 900), "b did not come for 835 s")
         self.bad(checks.came([], 0, 0, 100), "no schedule")
+
+    def test_told(self):
+        ended, held = {(1, "failed"): 5, (2, "succeeded"): 1}, {(1, "failed"): 1}
+        good = [("a", 1, "failed", 0, "sent", 0), ("b", 1, "failed", 2, "sent", 0), ("c", 2, "succeeded", 0, "due", 90)]
+        self.assertEqual(checks.told(ended, good, held, {}, {"a", "b"}, 100), [])
+        self.assertEqual(checks.told({**ended, (1, "failed"): 7}, good, held, {(1, "failed"): 2}, {"a", "b"}, 100), [])
+        self.bad(checks.told({**ended, (1, "failed"): 6}, good, held, {}, {"a", "b"}, 100), "1 runs more ended")
+        self.bad(checks.told({**ended, (1, "failed"): 4}, good, held, {}, {"a", "b"}, 100), "-1 runs more ended")
+        self.bad(checks.told(ended, good, held, {}, {"a"}, 100), "b was never taken")
+        self.bad(checks.told(ended, good, held, {}, {"a", "b"}, 1000), "c is due since 910 s")
+        self.bad(checks.told(ended, [*good[:2], ("c", 2, "succeeded", 0, "given up", 90)], held, {}, {"a", "b"}, 100), "c was given up")
+
+    def test_hook(self):
+        h = hook.Hook.__new__(hook.Hook)
+        h.key, h.lock, h.got, h.refused, h.wrong = b"k", threading.Lock(), {}, 0, []
+        h.dice = types.SimpleNamespace(random=lambda: luck)
+        body = b'{"version": 1}'
+        good = {"webhook-id": "a", "webhook-timestamp": "100", "webhook-signature": "v1," + base64.b64encode(hmac.new(b"k", b"a.100." + body, "sha256").digest()).decode()}
+        luck = 0.9
+        self.assertEqual([h.take(good, body, 100), h.take(good, body, 130), h.got, h.wrong], [204, 204, {"a": 2}, []])
+        luck = 0.1
+        self.assertEqual(h.take(good, body, 100), 503)
+        luck = 0.01
+        self.assertEqual([h.take(good, body, 100), h.refused], [0, 2])
+        self.assertEqual([h.take(good, body + b" ", 100), h.take(good, body, 200), len(h.wrong)], [401, 401, 2])
 
     def test_taking(self):
         text = "host t8: cmd.ensure: another controller is taking the lease; if none is, remove /tmp/.sidera-lease"

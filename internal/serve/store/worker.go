@@ -57,15 +57,22 @@ func (w *Worker) Close() {
 // Recover puts the runs of workers that are gone back in the queue, to be
 // resumed; a simulation starts again. One that was cancelled, or that was
 // started too often, waits for a person. It returns how many it found.
-func (w *Worker) Recover(ctx context.Context, account string) (int64, error) {
-	tag, err := w.s.pool.Exec(ctx, `WITH busy AS MATERIALIZED (SELECT DISTINCT worker FROM runs WHERE account = $1 AND state = 'running'),
+func (w *Worker) Recover(ctx context.Context, account string) (n int, err error) {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		ids, err := changedRuns(tx.Query(ctx, `WITH busy AS MATERIALIZED (SELECT DISTINCT worker FROM runs WHERE account = $1 AND state = 'running'),
 		gone AS MATERIALIZED (SELECT worker FROM busy WHERE pg_try_advisory_xact_lock(worker))
 		UPDATE runs SET state = CASE WHEN NOT cancel AND part - waits < $2 THEN 'queued' WHEN mode = 'apply' THEN 'interrupted' ELSE 'aborted' END,
 			message = CASE WHEN cancel THEN 'cancelled; its worker is gone' WHEN part - waits < $2 THEN '' ELSE 'its workers were lost too often' END,
 			ended_at = CASE WHEN NOT cancel AND part - waits < $2 THEN NULL ELSE now() END,
 			resume = (mode = 'apply'), rerun = false
-		WHERE account = $1 AND state = 'running' AND worker IN (SELECT worker FROM gone)`, account, maxParts)
-	return tag.RowsAffected(), err
+		WHERE account = $1 AND state = 'running' AND worker IN (SELECT worker FROM gone) RETURNING id`, account, maxParts))
+		if err != nil {
+			return err
+		}
+		n = len(ids)
+		return tellOfRuns(ctx, tx, account, ids)
+	})
+	return n, err
 }
 
 // Job is a run for a worker to start, with what it needs to.
@@ -235,6 +242,9 @@ func (w *Worker) Finish(ctx context.Context, account string, run int64, end, mes
 	return pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
 		if err := state(one(tx.Exec(ctx, `UPDATE runs SET state = $3, message = $4, changed = $5, ended_at = now(), hosts = CASE $3 WHEN 'interrupted' THEN hosts END WHERE account = $1 AND id = $2 AND worker = $6 AND state = 'running'`,
 			account, run, end, clean(message), changed, w.id))); err != nil {
+			return err
+		}
+		if err := tellOfRun(ctx, tx, account, run); err != nil {
 			return err
 		}
 		return record(ctx, tx, account, run, events)

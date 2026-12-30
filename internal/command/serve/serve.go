@@ -20,6 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -27,6 +28,8 @@ import (
 
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/exitcode"
+	"github.com/dihedron/sidera/internal/plugin"
+	"github.com/dihedron/sidera/internal/serve/notice"
 	"github.com/dihedron/sidera/internal/serve/store"
 	"github.com/dihedron/sidera/internal/serve/syslog"
 	"github.com/dihedron/sidera/internal/serve/web"
@@ -110,7 +113,8 @@ func (c *Serve) settings(ctx context.Context) (*settings, error) {
 	}
 	return &settings{
 		development: true, web: true, worker: true, listen: c.Listen,
-		url: c.State, password: os.Getenv("SIDERA_DATABASE_PASSWORD"), key: key, directory: filepath.Join(dir, "serve"), runs: c.Runs,
+		channels: []notice.Config{{Name: "log", Kind: notice.Log, At: "log"}},
+		url:      c.State, password: os.Getenv("SIDERA_DATABASE_PASSWORD"), key: key, directory: filepath.Join(dir, "serve"), runs: c.Runs,
 	}, nil
 }
 
@@ -172,12 +176,19 @@ func (c *Serve) serve(ctx context.Context, set *settings) error {
 	defer s.Close()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	var channels *notice.Channels
+	if set.worker {
+		if channels, err = set.notices(ctx, log); err != nil {
+			return err
+		}
+		defer channels.Close()
+	}
 	done := make(chan error, 1)
 	work := func() {
 		done <- worker.Run(ctx, worker.Options{
 			Store: s, Account: store.DefaultAccount, Command: []string{self, "serve", "--child"}, AtOnce: set.runs,
 			State: set.url, Password: set.password, Key: set.key, Dir: set.directory, Log: log, Stderr: Stderr,
-			Allow: set.allow(), Keep: set.events,
+			Allow: set.allow(), Keep: set.events, Notices: channels,
 		})
 	}
 	if !set.web {
@@ -223,6 +234,27 @@ func (c *Serve) serve(ctx context.Context, set *settings) error {
 		err = nil
 	}
 	return errors.Join(err, <-done)
+}
+
+// notices opens the channels for notices, and starts the plugins that have
+// them.
+func (set *settings) notices(ctx context.Context, log *slog.Logger) (*notice.Channels, error) {
+	dir := ""
+	if slices.ContainsFunc(set.channels, func(c notice.Config) bool { return c.Plugin != nil }) {
+		var err error
+		if dir, err = plugin.DataDir(); err != nil {
+			return nil, err
+		}
+	}
+	base := set.publicURL
+	if base == "" { // in development
+		base = "http://" + set.listen
+	}
+	c, err := notice.Open(ctx, notice.Options{Channels: set.channels, File: set.file, BaseURL: base, DataDir: dir, Packages: plugin.PackagesDir, Log: log})
+	if err != nil && set.file != "" {
+		err = exitcode.With(exitcode.Usage, err)
+	}
+	return c, err
 }
 
 // server is the web server of the pages, and the port that it listens on.

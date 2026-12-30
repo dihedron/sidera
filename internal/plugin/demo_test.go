@@ -50,6 +50,37 @@ type contentOut struct {
 
 type none struct{}
 
+type noteIn struct {
+	File  string     `sidera:"file,required"`
+	Token sdk.Secret `sidera:"token,required"`
+	Do    string     `sidera:"do,enum=send|refuse|panic|hang|die,default=send"`
+}
+
+// sendNote adds a line to a file, or misbehaves as the settings say.
+func sendNote(ctx context.Context, in noteIn, n sdk.Notice) error {
+	f, err := os.OpenFile(in.File, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(f, "%d %s %s %+v\n", os.Getpid(), string(in.Token), n.ID, n.Run); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	switch in.Do {
+	case "refuse":
+		return sdk.Errorf("permission", "no to %s", string(in.Token))
+	case "panic":
+		panic("boom")
+	case "hang":
+		select {} // it does not even look at ctx
+	case "die":
+		os.Exit(7)
+	}
+	return nil
+}
+
 type connectIn struct {
 	URL      string     `sidera:"url,required"`
 	Password sdk.Secret `sidera:"password,required"`
@@ -103,6 +134,7 @@ func demo() *sdk.Plugin {
 					{Name: "vm-2", Unreachable: "no address yet"}},
 			}, nil
 		}),
+		Channels: []sdk.Channel{sdk.ChannelOf[noteIn]{Kind: "demo", Send: sendNote}},
 		Namespaces: []sdk.Namespace{
 			{Name: "demo", Operations: []sdk.Operation{
 				sdk.TargetOp[contentIn, contentOut]{

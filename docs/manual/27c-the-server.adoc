@@ -137,6 +137,129 @@ The page of the voyage shows the next time of each schedule, and what happened t
 
 Times follow the clock of the database.
 
+=== Telling people
+
+The server can tell people when something happens, by e-mail, in a chat or with a call to another program, so that nobody has to look at the pages. A message has a link to the page, where whoever may see the run sees the rest.
+
+A rule says what goes where. The section *Who is told* on the page of a voyage or of a project has its rules, and those from above that count for it too; the page *Notices* has the rules for everything. *New rule* asks for the events, the channel and, for e-mail, up to ten addresses:
+
+[cols="1,3,1"]
+|===
+| Event | When | In a new rule
+
+| `failed`
+| A run failed, ran out of time, or was refused when it was to start
+| Yes
+
+| `stopped`
+| A run was interrupted, and a person has to resume it or give it up
+| Yes
+
+| `waiting`
+| A run waits for the answer of a person; told again when a quarter of the time is left
+| Yes
+
+| `recovered`
+| An application succeeded, after the one before it did not
+| Yes
+
+| `left out`
+| A time of a schedule passed without a run, but not because the run before was going on
+| Yes
+
+| `commit`
+| A new commit of a project waits for approval. Not in the rules of a voyage
+| Yes
+
+| `drift`
+| A simulation found something to change
+| No
+
+| `succeeded`
+| A run succeeded
+| No
+|===
+
+* A run that a person cancelled tells nobody.
+* A place, which is a channel or an address, gets one message an hour at most about the same event of the same voyage, and the next one says how many there were in between. Those that wait for a person, `waiting` and `stopped`, are always sent.
+* If several rules lead to one place, it gets one message.
+* A message has the names of the voyage, the project, the schedule and of who asked, the times and the link. It never has an error, a question, parameters or hosts.
+* What could not be sent is tried again after 1, 5, 15 and 60 minutes, and then every hour for a day. The rule shows the last message and why it was not sent, and the first page tells administrators what was given up.
+* A message may come twice, when a worker stops in the middle.
+
+*Send a test* tries a rule. To add, change, try or remove one takes the role of administrator on everything. Whoever sees a voyage or a project sees who is told.
+
+The server does not tell that it is down itself: watch `/healthz` with the monitoring of your machines.
+
+==== Channels
+
+A channel is a way out. The configuration of the workers has them, with their addresses and secrets, and no page shows or changes those. In development mode there is one, `log`, which writes the messages to the log of the server.
+
+[source,yaml]
+----
+channels:
+  - name: mail
+    kind: smtp
+    settings:
+      server: smtp.example.org:587
+      user: sidera
+      password: file:/etc/sidera/worker/smtp
+      from: sidera@example.org
+      domains: [example.org]
+  - name: ops-chat
+    kind: slack
+    settings:
+      url: file:/etc/sidera/worker/ops-chat
+  - name: tickets
+    kind: webhook
+    settings:
+      url: https://tickets.example.org/hooks/sidera
+      secret: file:/etc/sidera/worker/tickets
+----
+
+[cols="1,1,3"]
+|===
+| Kind | Setting | What it is
+
+| `smtp`
+| `server`
+| The mail server and its port: 465 is TLS from the start, and on any other the server must offer STARTTLS
+
+|
+| `user`, `password`
+| To sign in with; leave both out for a server that wants none
+
+|
+| `from`
+| The address that the messages come from
+
+|
+| `domains`
+| Where mail may go: a rule with an address elsewhere is refused
+
+| `slack`
+| `url`
+| The address of an incoming webhook of Slack, or of Mattermost and Rocket.Chat, which take the same. It is a secret: whoever has it can write to the channel
+
+| `webhook`
+| `url`
+| The `https://` address that gets the messages, as JSON
+
+|
+| `secret`
+| What they are signed with: 24 to 64 random bytes in base64, such as from `openssl rand -base64 32`
+
+| all three
+| `ca`
+| A file in PEM with an authority to trust besides those of the system
+|===
+
+A secret is a reference to `env:` or `file:`, and a value in its place is an error. There is no way to send without TLS, nor to leave out the check of the certificate. A worker does not start with a channel that could not work; all workers should have the same ones. A new channel counts once the workers are started again.
+
+A plugin can bring other kinds. Its channel says so with `plugin: NAME VERSION`, and `plugins` must allow it. How to write one is in <<Sending notices>>. Install it as the user of the worker, or from its package: the worker then copies it from there by itself, if the hash is the one in `plugins`.
+
+A webhook gets a `POST` with a `Notice`, which the page *API* describes. It is signed as https://www.standardwebhooks.com[Standard Webhooks] says, which has libraries for many languages: check the signature and the time before you believe a message, and use `webhook-id` to know one that comes twice. Any answer from 200 to 299 is a yes. Redirects are not followed.
+
 === Who may do what
 
 Nothing is allowed unless granted. A role is granted to a user or a group, on a project, a fleet, a voyage or everything:
@@ -522,7 +645,7 @@ The home directory of the worker is `/var/lib/sidera`: its SSH keys, `known_host
 | Address of the pages; `127.0.0.1:7433` if not set. Without `tls` it must be on the loopback address, unless `proxy` is set.
 
 | `public_url`
-| The `https://` address that people type. The web role needs it: a form sent from any other site is refused.
+| The `https://` address that people type. The web role needs it, and a worker with `channels`: a form sent from any other site is refused.
 
 | `tls`
 | `certificate` and `key`, files in PEM. A renewed certificate is used within seconds, without a restart.
@@ -547,6 +670,9 @@ The home directory of the worker is `/var/lib/sidera`: its SSH keys, `known_host
 
 | `sign_in`
 | Who signs in, and how (<<Signing in with an account of the organisation>>); local users if not set. The web role only.
+
+| `channels`
+| Ways to tell people, each with `name`, `kind`, `settings` and, for a kind of a plugin, `plugin` (<<Telling people>>). The worker role only, which then also needs `public_url`, for the links.
 
 | `plugins`
 | Plugins that may start, each with `name`, `version` and `sha256`. None is allowed unless it is here. The hash is that of the platform of the worker, in the project's `sidera.lock`.

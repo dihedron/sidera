@@ -11,6 +11,8 @@
 {{if or .Schedules .Change}}<h2>Schedules</h2>
 {{template "schedules" .}}
 {{if .Change}}<p><a class="button button-secondary" href="/voyages/{{$v.ID}}/schedules/new">New schedule</a></p>{{end}}{{end}}
+<h2>Who is told</h2>
+{{template "rules" .Notify}}
 <h2>Runs</h2>
 {{template "runs-table" .Runs}}
 <p><a href="/runs?voyage={{$v.ID}}">Search its runs</a></p>

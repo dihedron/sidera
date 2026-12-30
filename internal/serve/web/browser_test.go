@@ -246,6 +246,21 @@ func TestBrowser(t *testing.T) {
 	step("turn it off", chromedp.Click(chromedp.CSS(`button[hx-post$="/off"]`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/on"]`)), has("ci-shop schedule nightly"))
 	shot("schedules")
 	step("its run", chromedp.Click(chromedp.CSS(`td[data-label=Last] a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("by ci-shop, schedule nightly"))
+	// who is told
+	w.deaf.Store(true)
+	step("no rules", chromedp.Navigate(w.url), chromedp.Click(chromedp.CSS(`td a[href^="/voyages/"]`)), has("Nobody: one has to look"), chromedp.Click(chromedp.CSS(`a[href^="/rules/new"]`)), chromedp.WaitVisible(chromedp.CSS(`input[value=waiting]:checked`)))
+	shot("rule")
+	step("an address of elsewhere", chromedp.SetValue(chromedp.CSS(`select[name=channel]`), "mail"), chromedp.SendKeys(chromedp.CSS(`textarea[name=addresses]`), "ops@evil.example"), chromedp.Click(chromedp.CSS(`main form button`)), has("sends to example.org only"))
+	step("a rule", chromedp.SetValue(chromedp.CSS(`textarea[name=addresses]`), "ops@example.org"), chromedp.Click(chromedp.CSS(`main form button`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/test"]`)), has("none yet"))
+	step("its test fails", chromedp.Click(chromedp.CSS(`button[hx-post$="/test"]`)), has("it did not answer in time"))
+	shot("rules")
+	w.deaf.Store(false)
+	if _, err := db.Exec(t.Context(), `UPDATE sidera_serve.notices SET next_at = now() WHERE account = $1`, w.account); err != nil {
+		t.Fatal(err)
+	}
+	step("and is tried again", chromedp.WaitVisible(chromedp.CSS(`#rules .badge-success`)))
+	step("the channels", chromedp.Click(chromedp.CSS(`.app-nav a[href="/notices"]`)), has("the addresses of a rule, in example.org"))
+	shot("notices")
 	step("the menu", chromedp.Click(chromedp.CSS(`.user-menu summary`)))
 	shot("menu-light")
 	step("the menu closes", chromedp.Click(chromedp.CSS(`.user-menu summary`)))

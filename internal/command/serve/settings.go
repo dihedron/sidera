@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/secret"
+	"github.com/dihedron/sidera/internal/serve/notice"
 	"github.com/dihedron/sidera/internal/serve/signin"
 	"github.com/dihedron/sidera/internal/serve/store"
 	"github.com/dihedron/sidera/internal/serve/syslog"
@@ -46,7 +48,13 @@ type file struct {
 	Events    string    `yaml:"events"`
 	Syslog    string    `yaml:"syslog"`
 	Plugins   []allowed `yaml:"plugins"`
-	SignIn    signIn    `yaml:"sign_in"`
+	Channels  []struct {
+		Name     string    `yaml:"name"`
+		Kind     string    `yaml:"kind"`
+		Plugin   string    `yaml:"plugin"`
+		Settings yaml.Node `yaml:"settings"`
+	} `yaml:"channels"`
+	SignIn signIn `yaml:"sign_in"`
 }
 
 // allowed is a plugin that may start.
@@ -69,6 +77,8 @@ type settings struct {
 	events                      time.Duration
 	syslog                      string // "" for none
 	plugins                     []allowed
+	channels                    []notice.Config
+	file                        string // the configuration
 	providers                   []signin.Provider
 	noLocal                     bool   // no local user may sign in
 	emergency                   string // the only one who may; "" for all
@@ -103,6 +113,7 @@ func load(ctx context.Context, name, role string) (*settings, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
+	set.file = name
 	return set, nil
 }
 
@@ -187,16 +198,70 @@ func (c *file) settings(ctx context.Context, dir, role string) (*settings, error
 			return nil, fmt.Errorf("plugins[%d]: sha256: want 64 lower-case hexadecimal digits", i)
 		}
 	}
+	if err := c.notices(set); err != nil {
+		return nil, err
+	}
 	return set, nil
+}
+
+// notices takes the channels for notices into set. Their settings are read when
+// the plugins that have them run (.specs/sidera-serve-notices.md §3).
+func (c *file) notices(set *settings) error {
+	for i, ch := range c.Channels {
+		at := fmt.Sprintf("channels[%d]", i)
+		if err := store.CheckName(ch.Name); err != nil {
+			return fmt.Errorf("%s: %w", at, err)
+		}
+		if slices.ContainsFunc(set.channels, func(o notice.Config) bool { return o.Name == ch.Name }) {
+			return fmt.Errorf("%s: there is a channel %s already", at, ch.Name)
+		}
+		conf := notice.Config{Name: ch.Name, Kind: ch.Kind, At: at}
+		if !ch.Settings.IsZero() {
+			conf.Settings = &ch.Settings
+		}
+		switch {
+		case ch.Kind == "":
+			return fmt.Errorf("%s: want a kind, such as smtp", at)
+		case ch.Plugin == "" && !notice.Builtin(ch.Kind):
+			return fmt.Errorf("%s: kind %q: sidera has smtp, slack, webhook and log; one of a plugin wants plugin: NAME VERSION", at, ch.Kind)
+		case ch.Plugin != "" && notice.Builtin(ch.Kind):
+			return fmt.Errorf("%s: kind %q is sidera's own, and no plugin's", at, ch.Kind)
+		case ch.Plugin != "":
+			i := slices.IndexFunc(c.Plugins, func(p allowed) bool { return p.Name+" "+p.Version == ch.Plugin })
+			if i < 0 {
+				return fmt.Errorf("%s: plugin %q: want the NAME VERSION of one of plugins, which says what may start", at, ch.Plugin)
+			}
+			p := c.Plugins[i]
+			conf.Plugin = &plugin.Pin{Name: p.Name, Version: p.Version, SHA256: map[string]string{plugin.Platform: p.SHA256}}
+		}
+		set.channels = append(set.channels, conf)
+	}
+	if len(set.channels) == 0 || set.publicURL != "" {
+		return nil
+	}
+	var err error
+	if set.publicURL, err = c.public(); err != nil {
+		return fmt.Errorf("the notices have links to the pages: %w", err)
+	}
+	return nil
+}
+
+// public is public_url, without a slash at its end.
+func (c *file) public() (string, error) {
+	u, err := url.Parse(c.PublicURL)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return "", fmt.Errorf("public_url %q: want the address that people type, such as https://sidera.example.org", c.PublicURL)
+	}
+	return "https://" + u.Host, nil
 }
 
 // pages takes what the web role needs into set.
 func (c *file) pages(set *settings, dir string) error {
-	u, err := url.Parse(c.PublicURL)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return fmt.Errorf("public_url %q: want the address that people type, such as https://sidera.example.org", c.PublicURL)
+	var err error
+	if set.publicURL, err = c.public(); err != nil {
+		return err
 	}
-	set.publicURL, set.listen, set.proxy = "https://"+u.Host, c.Listen, c.Proxy
+	set.listen, set.proxy = c.Listen, c.Proxy
 	if (c.TLS.Certificate == "") != (c.TLS.Key == "") {
 		return errors.New("tls: want both certificate and key")
 	}
