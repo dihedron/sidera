@@ -88,11 +88,11 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.25.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.26.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
-- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours, twice, with a replicated PostgreSQL, a load balancer and three workers, the second time with programs and schedules, under 109 faults: every run ended, or waited for a person, no recorded step was done twice, and no scheduled time was run twice ([what was seen](.specs/sidera-serve-soak.md)). It has not been tried for longer, or with many people at once, and runs that wait for an approval were not part of it. Notices go to e-mail, Slack and what is like it, webhooks and the channels of plugins; the plugins for Microsoft Teams and Telegram are not released yet (B-65 of the [backlog](.specs/sidera-backlog.md)), and the eight hours were run without notices. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
+- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours, twice, with a replicated PostgreSQL, a load balancer and three workers, the second time with programs and schedules, under 109 faults: every run ended, or waited for a person, no recorded step was done twice, and no scheduled time was run twice ([what was seen](.specs/sidera-serve-soak.md)). It has not been tried for longer, or with many people at once, and runs that wait for an approval were not part of it. Notices go to e-mail, Slack and what is like it, webhooks and the channels of plugins; the plugins for Microsoft Teams and Telegram are not released yet (B-65 of the [backlog](.specs/sidera-backlog.md)), and the eight hours were run without notices. A secret in the answer of a service, under a name that says nothing of it, is shown with the requests of a run until the plugin names the field. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
 - `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
@@ -150,10 +150,17 @@ The courses, modules and fleets you write are yours, under the license you choos
 
 ## Changelog
 
-### 0.26.0 (not released yet)
+### 0.26.0
 
 - **The commands that ran on a host** ([spec](.specs/sidera-serve-commands.md)), on the page of a run: the + of an operation opens a third tab, `command`, beside `stdout` and `stderr`, with every script that ran for it, its arguments, and the files that it wrote and read. The logbook and the API have the same, in the events `script` and `exec`. Whoever may see a run can read its scripts.
-- **The requests to services, with their answers** ([spec](.specs/sidera-plugin-requests.md)), in two more tabs, `request` and `response`: HTTP as a `curl` command, gRPC as one of `grpcurl`, with the secrets masked. `http.get` and `http.request` have them, and so do plugins that use the new recorders of the SDK.
+- **The requests to services, with their answers** ([spec](.specs/sidera-plugin-requests.md)), in two more tabs, `request` and `response`: HTTP as a `curl` command, gRPC as one of `grpcurl`, with the secrets masked. `http.get` and `http.request` have them, and so do plugins that use the new recorders of the SDK, starting with `openstack` 0.3.0 and `lxd` 0.11.0.
+- **The harness for plugins** fails when a plugin reports a secret that it was given, and `sdktest.Requests` gives a test the requests that a plugin reports.
+
+Before upgrading:
+
+- Upgrade the web processes and the workers of `sidera serve` together. A run goes on only with the version that began it: let runs of 0.25 end first.
+- The logbook now keeps the text of every script that ran, once for each run, and what services answered. Whoever may read a run reads those too.
+- Plugins work as before; those that report their requests also work with an older sidera, which leaves the requests out.
 
 ### 0.25.0
 
