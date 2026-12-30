@@ -499,6 +499,9 @@ func TestRuns(t *testing.T) {
 	if _, err := List(t.Context(), cfg); err == nil {
 		t.Error("a database without tables was read")
 	}
+	if n, err := Clean(t.Context(), cfg, time.Now(), nil); n != 0 || err != nil {
+		t.Errorf("clean without tables: %d, %v", n, err)
+	}
 	ended(t, cfg, "run-1")
 	s, err := Start(t.Context(), cfg, "run-2", nil)
 	if err != nil {
@@ -539,10 +542,28 @@ func TestRuns(t *testing.T) {
 	if got := list(); got != `run-2 false "t.one";run-3 true "";` {
 		t.Errorf("after the purge: %s", got)
 	}
-	for _, id := range []string{"run-2", "run-3"} {
-		if err := Discard(t.Context(), cfg, id); err != nil {
-			t.Fatal(err)
-		}
+	// a server knows itself which runs are over
+	ended(t, cfg, "run-4") // removes run-3 first
+	var asked []string
+	over := func(_ context.Context, ids []string) ([]string, error) {
+		asked = append(asked, ids...)
+		return []string{"run-4"}, nil
+	}
+	if n, err := Clean(t.Context(), cfg, time.Now().Add(-time.Hour), over); n != 0 || err != nil || len(asked) != 0 {
+		t.Errorf("young runs: %d, %v, asked about %v", n, err, asked)
+	}
+	if n, err := Clean(t.Context(), cfg, time.Now().Add(time.Hour), over); n != 1 || err != nil || !slices.Contains(asked, "run-2") {
+		t.Errorf("clean: %d, %v, asked about %v", n, err, asked)
+	}
+	if got := list(); got != `run-2 false "t.one";` {
+		t.Errorf("after Clean: %s", got)
+	}
+	broken := errors.New("no answer")
+	if _, err := Clean(t.Context(), cfg, time.Now().Add(time.Hour), func(context.Context, []string) ([]string, error) { return nil, broken }); !errors.Is(err, broken) {
+		t.Errorf("clean without an answer: %v", err)
+	}
+	if err := Discard(t.Context(), cfg, "run-2"); err != nil {
+		t.Fatal(err)
 	}
 	if err := Discard(t.Context(), cfg, "run-2"); !errors.Is(err, ErrUnknownRun) {
 		t.Errorf("discard again: %v", err)

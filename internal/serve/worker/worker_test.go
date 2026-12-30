@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/serve/store"
@@ -420,7 +421,7 @@ func TestPluginsAllowed(t *testing.T) {
 	w.until(w.ask(store.Apply, nil), store.Succeeded)
 }
 
-// A worker deletes old events as soon as it starts.
+// A worker deletes old events, and what a resume would need, as soon as it starts.
 func TestEventsExpire(t *testing.T) {
 	w := newWorld(t)
 	close(w.two)
@@ -428,17 +429,28 @@ func TestEventsExpire(t *testing.T) {
 	id := w.ask(store.Apply, nil)
 	w.until(id, store.Succeeded)
 	stop()
-	w.o.Keep = time.Nanosecond
+	run, err := w.s.Run(t.Context(), w.account, w.admin, id)
+	w.do(err)
+	cfg := dbos.Config{URL: w.o.State, Password: w.o.Password}
+	recorded := func() bool {
+		runs, err := dbos.List(t.Context(), cfg)
+		w.do(err)
+		return slices.ContainsFunc(runs, func(r dbos.RunInfo) bool { return r.RunID == run.RunID })
+	}
+	if !recorded() {
+		t.Error("the run has no records")
+	}
+	w.o.Keep, w.o.Records = time.Nanosecond, time.Nanosecond
 	w.work()
 	for range 200 {
 		r, err := w.s.Run(t.Context(), w.account, w.admin, id)
 		w.do(err)
-		if r.Expired {
+		if r.Expired && !recorded() {
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Error("the events are still there")
+	t.Error("the events or the records are still there")
 }
 
 // A schedule whose time has come starts a run, with the rights of its program.

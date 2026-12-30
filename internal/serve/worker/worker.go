@@ -4,6 +4,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/module"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/serve/store"
@@ -42,6 +44,9 @@ type Options struct {
 	Allow func(plugin.Pin) error
 	// Keep is how long the events of a run stay after its end; 0 for ever.
 	Keep time.Duration
+	// Records is how long what a run would need to be resumed stays after its
+	// end; 0 for a week.
+	Records time.Duration
 	// Notices tells people what happens; nil: nobody is told.
 	Notices Notifier
 }
@@ -51,6 +56,10 @@ const (
 	flush  = 250 * time.Millisecond // of events to the database
 	rescue = 5 * time.Second        // for the runs of workers that are gone, and the schedules that are due
 	most   = 1000                   // events that wait; then the run does
+
+	// recordsFor is how long the records of a run stay after its end, of which
+	// only a run that can be resumed has a use: as state.keep of sidera.yaml.
+	recordsFor = 7 * 24 * time.Hour
 )
 
 // Run does runs until ctx ends. It stops those that still go on, and leaves
@@ -407,8 +416,8 @@ func (o Options) allowed(dir string) error {
 	return nil
 }
 
-// expire deletes the events of old runs, if they are not kept for ever, the
-// keys of old requests and old notices, now and every hour, until ctx ends.
+// expire deletes the events of old runs, if they are not kept for ever, their
+// records for a resume, the keys of old requests and old notices, now and every hour, until ctx ends.
 func (o Options) expire(ctx context.Context, w *store.Worker) {
 	for {
 		if err := w.Forget(ctx, o.Account); err != nil && ctx.Err() == nil {
@@ -416,6 +425,11 @@ func (o Options) expire(ctx context.Context, w *store.Worker) {
 		}
 		if err := w.Tidy(ctx, o.Account); err != nil && ctx.Err() == nil {
 			o.Log.Error("old notices are not deleted", "error", err)
+		}
+		if n, err := o.clean(ctx, w); err != nil && ctx.Err() == nil {
+			o.Log.Error("the records of old runs are not deleted", "error", err)
+		} else if n > 0 {
+			o.Log.Info("deleted the records of old runs", "runs", n)
 		}
 		var n int64
 		var err error
@@ -435,6 +449,14 @@ func (o Options) expire(ctx context.Context, w *store.Worker) {
 		case <-time.After(time.Hour):
 		}
 	}
+}
+
+// clean deletes what the engine recorded of runs that ended a while ago.
+func (o Options) clean(ctx context.Context, w *store.Worker) (int, error) {
+	before := time.Now().Add(-cmp.Or(o.Records, recordsFor))
+	return dbos.Clean(ctx, dbos.Config{URL: o.State, Password: o.Password, Key: o.Key, Log: o.Log}, before, func(ctx context.Context, runIDs []string) ([]string, error) {
+		return w.Over(ctx, o.Account, runIDs, before)
+	})
 }
 
 // answer describes the courses that somebody asks about, until ctx ends.

@@ -88,7 +88,7 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.26.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.26.1, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
@@ -149,6 +149,14 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.26.1
+
+- **`sidera serve` deletes what only a resume needs** a week after a run ended: a worker does so each hour. Until now these records stayed for ever. The first time after the upgrade it deletes all the old ones. Runs that can be resumed keep theirs.
+
+Before upgrading:
+
+- Nothing to change. Upgrade the web processes and the workers together, and let the runs of 0.26.0 end first.
 
 ### 0.26.0
 

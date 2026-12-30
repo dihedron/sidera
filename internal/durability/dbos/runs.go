@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -109,6 +110,63 @@ func (s *Store) remove(runID string) (int, error) {
 		return 0, fmt.Errorf("state: %w", err)
 	}
 	return len(ids), nil
+}
+
+// Clean removes what the database holds of runs that began before a time, and
+// tells of how many it did. over says which of some runs ended for good, since
+// the caller knows it better than the records: a run whose process was killed,
+// and that a person gave up, has no end in them.
+func Clean(ctx context.Context, cfg Config, before time.Time, over func(ctx context.Context, runIDs []string) ([]string, error)) (int, error) {
+	ids, err := began(ctx, cfg.filled(), before)
+	if err != nil || len(ids) == 0 {
+		return 0, err
+	}
+	c, pool, err := reader(ctx, cfg)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = sdk.Shutdown(c, time.Second); pool.Close() }()
+	s := &Store{cfg: cfg.filled(), pool: pool, root: c}
+	n := 0
+	for some := range slices.Chunk(ids, 500) {
+		gone, err := over(ctx, some)
+		if err != nil {
+			return n, err
+		}
+		for _, id := range gone {
+			if ctx.Err() != nil {
+				return n, ctx.Err()
+			}
+			if _, err := s.remove(id); err != nil {
+				return n, fmt.Errorf("run %s: %w", id, err)
+			}
+			n++
+		}
+	}
+	return n, nil
+}
+
+// began gives the runs that began before a time, oldest first: none if there are
+// no tables yet, as on a server that has done no run.
+func began(ctx context.Context, cfg Config, before time.Time) ([]string, error) {
+	pc, err := PoolConfig(cfg.URL, cfg.Password)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := pgx.ConnectConfig(ctx, pc.ConnConfig)
+	if err != nil {
+		return nil, fmt.Errorf("state: %w", err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	versions, there := cfg.table("application_versions"), false
+	if err := conn.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", versions).Scan(&there); err != nil || !there {
+		return nil, err
+	}
+	rows, err := conn.Query(ctx, "SELECT version_name FROM "+versions+" WHERE created_at < $1 ORDER BY created_at", before.UnixMilli())
+	if err != nil {
+		return nil, fmt.Errorf("state: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // purge removes the runs that ended longer than keep ago. Those that can be

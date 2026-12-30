@@ -113,7 +113,7 @@ sidera logbook discard RUN_ID         # removes what the database holds of a run
 - `state.url`, `state.password` and `state.key` are as in §12. A password inside the URL is refused, and so is any `sslmode` but `verify-full`, except for a Unix socket.
 - `state.key` is a secret reference to 32 bytes in base64. Without it a durable run does not start. It and `state.password` take `env:` and `file:` only: a run is looked up before the plugins start.
 - The tables are in the schema `sidera`. The first run makes them, or `state.migrate: false` leaves that to an administrator.
-- What the database holds of a run that succeeded is removed after `state.keep` (default `168h`), by the next run that starts. Runs that can be resumed stay until they are resumed or discarded.
+- What the database holds of a run that succeeded is removed after `state.keep` (default `168h`), by the next run that starts; under `sidera serve`, a worker removes it each hour, a week after the end. Runs that can be resumed stay until they are resumed or discarded.
 - `course simulate` and `course test` never use the database.
 - An interrupted run exits with 4 (aborted), as today, and prints the command that resumes it.
 - A run that waits for a person (`approve`, [sidera-approve.md](sidera-approve.md)) ends in the same way, and goes on with `--approve` or `--refuse`. Asking and the answer are two steps, so the time to answer counts from the first asking.
