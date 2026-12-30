@@ -756,7 +756,8 @@ Each unit of concurrent work has a stable, hierarchical task ID derived from the
 | `host.connect` | host, key exchange, type of the host key, whether the exchange is post-quantum (`sidera-post-quantum.md`) |
 | `task.start` / `task.end` | task ID, parent, call site, host set size, failure policy, outcome counts |
 | `op.start` / `op.end` | task ID, host, `namespace.name`, redacted arguments, `changed`, `skipped`, `diff`, typed `out`, error, duration |
-| `exec` | host, plugin, scriptlet name and hash, `srlib` hash, interpreter, become user, exit code, duration, truncated stdout/stderr |
+| `script` | the text of a scriptlet, with its name and hash: once per run and plugin, before the first `exec` that names it (`sidera-serve-commands.md`) |
+| `exec` | host, plugin, scriptlet name and hash, `srlib` hash, interpreter, arguments, names of the variables, size of the standard input, become user, exit code, duration, truncated stdout/stderr; or a file written or read, a search for tools, a wait |
 | `log` / `warn` | from `log.*` in Starlark, from plugins (`Events.Emit`) or from scriptlet `log`/`warn` records |
 | `run.end` | totals per host (ok, changed, failed, skipped, unreachable), duration, exit code, `main` return value |
 

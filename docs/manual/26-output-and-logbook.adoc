@@ -22,6 +22,8 @@ A run is one ordered stream of events: the run's start and end, the fleet, each 
 
 Every event carries `ts`, `seq`, `run_id` and `task_id`. The task ID follows the structure of the course, such as `+main/parallel@main.star:12/web-01+`, so a line of output leads back to the call that made it, and two runs of one course give comparable IDs. Text that comes from hosts is shown, never sent to the terminal as control characters.
 
+What ran on a host is in two events. `script` has the text of a script, once, before the first `exec` with the same `script_sha256`; a text is cut after 256 KiB, and the other fields after 16 KiB. The output `plain` leaves out `script`. `exec` has one execution, with its arguments, the names of its variables, the size of its standard input, its exit code and its output. A file that was written (`put`) or read (`get`), a search for tools (`features`) and a `wait_for` (`wait`) are `exec` events too. The values of the variables and the standard input are never recorded.
+
 === The logbook
 
 Every `apply` and `simulate` writes an entry in the logbook, `.sidera/runs/RUN_ID/` (`--dir` names another directory):

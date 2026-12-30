@@ -177,6 +177,20 @@ func TestEmitAfterClose(t *testing.T) {
 	}
 }
 
+// The text of a script is worth more room than the output of a command.
+func TestClipScript(t *testing.T) {
+	m := &memory{}
+	b := NewBus("r", nil, nil, m)
+	for _, typ := range []Type{Exec, Script} {
+		_ = b.Emit("", typ, map[string]any{"text": strings.Repeat("x", MaxScript+1)})
+	}
+	for i, most := range []int{MaxText, MaxScript} {
+		if got, want := m.events[i].Attrs["text"], strings.Repeat("x", most)+fmt.Sprintf("... (%d bytes)", MaxScript+1); got != want {
+			t.Errorf("%s: %d bytes, want %d", m.events[i].Type, len(got.(string)), len(want))
+		}
+	}
+}
+
 func TestUnknownType(t *testing.T) {
 	b := NewBus("r", redact.New(), clock())
 	if err := b.Emit("main", Type("nope"), nil); err == nil {

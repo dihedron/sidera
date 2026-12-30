@@ -504,18 +504,28 @@ type happening struct {
 	// Stdout and Stderr are what a command printed; ID tells the tabs that show
 	// them from those of the other events of the page.
 	Stdout, Stderr, ID string
+	// Commands says that something ran on the host, which the browser asks for
+	// at this event of this run.
+	Commands bool
+	Run      int64
+	Place    store.Place
 }
 
-// output is what a script printed.
-type output struct{ stdout, stderr string }
+// doing is an operation under way: whether something of it ran on its host, and
+// what the last script that failed printed.
+type doing struct {
+	started, ran   bool
+	stdout, stderr string
+}
 
 // show makes a line of an event; false if the page leaves it out. What a command
 // printed is in its result. One that fails has none, but the event of its
-// script came right before: failed keeps what that printed, by task, for the
-// events that follow.
-// shortcut: a browser that connects again between the two does not get it,
-// until the page is loaded again.
-func show(raw []byte, failed map[string]output) (h happening, ok bool, err error) {
+// script came right before: tasks keeps what that printed, by task, for the
+// events that follow, and whether there was any such event. A task does one
+// operation at a time.
+// shortcut: a browser that connects again in the middle of an operation does not
+// get what it printed when it failed, until the page is loaded again.
+func show(raw []byte, tasks map[string]*doing) (h happening, ok bool, err error) {
 	var e engine.Event
 	if err := json.Unmarshal(raw, &e); err != nil {
 		return h, false, err
@@ -542,16 +552,24 @@ func show(raw []byte, failed map[string]output) (h happening, ok bool, err error
 	case engine.FleetBuilt:
 		h.What, h.Text = "fleet", "hosts: "+text("hosts")
 	case engine.OpStart:
+		tasks[e.TaskID] = &doing{started: true}
 		if text("question") == "" {
 			return h, false, nil
 		}
 		h.Class, h.What, h.Text = "is-changed", "question", text("name")
 	case engine.OpEnd:
 		h.What, h.Text, h.Details = text("op"), "ok", text("diff")
+		d := tasks[e.TaskID]
+		if d == nil {
+			d = &doing{}
+		}
+		delete(tasks, e.TaskID)
+		// one whose start was not seen may have run something: the answer says
+		h.Commands = h.Host != "" && e.Attrs["replayed"] != true && (d.ran || !d.started)
 		switch {
 		case e.Attrs["ok"] == false:
 			h.Class, h.Text = "is-failed", "failed: "+text("error")
-			h.Stdout, h.Stderr = failed[e.TaskID].stdout, failed[e.TaskID].stderr
+			h.Stdout, h.Stderr = d.stdout, d.stderr
 		case text("reason") == "would_ask":
 			h.Class, h.Text = "is-changed", "would ask: "+text("name")
 		case e.Attrs["skipped"] == true:
@@ -565,10 +583,30 @@ func show(raw []byte, failed map[string]output) (h happening, ok bool, err error
 			h.Stdout, _ = out["stdout"].(string)
 			h.Stderr, _ = out["stderr"].(string)
 		}
-		delete(failed, e.TaskID)
 	case engine.Exec:
+		if wait := text("wait"); wait != "" {
+			h.What, h.Text = text("op"), wait
+			if why := text("error"); why != "" {
+				h.Class, h.Text = "is-failed", wait+": "+why
+			}
+			return h, true, nil
+		}
+		if e.Attrs["at_end"] == true {
+			h.What, h.Text, h.Commands = "cleaning up", text("script"), true
+			h.Stdout, h.Stderr = text("stdout"), text("stderr")
+			return h, true, nil
+		}
+		d := tasks[e.TaskID]
+		if d == nil {
+			d = &doing{}
+			tasks[e.TaskID] = d
+		}
+		// the events of older runs do not say what ran
+		for _, what := range []string{"args", "bytes", "features"} {
+			d.ran = d.ran || e.Attrs[what] != nil
+		}
 		if code := text("exit_code"); code != "" && code != "0" {
-			failed[e.TaskID] = output{text("stdout"), text("stderr")}
+			d.stdout, d.stderr = text("stdout"), text("stderr")
 		}
 		return h, false, nil
 	case engine.Log:
@@ -617,7 +655,7 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 	page := template.Must(s.pages["run"].Clone()) // which nothing may execute
 	// what the page shows: the run may have gone on since
 	state, sent := r.URL.Query().Get("state"), time.Now()
-	gone, failed := errors.New("nobody is there"), map[string]output{}
+	gone, tasks := errors.New("nobody is there"), map[string]*doing{}
 	err = s.Store.Follow(ctx, s.Account, by.Actor, n, from, func(run *store.Run, events []store.Event, over bool) error {
 		if err := s.still(ctx, by.user, by.token); err != nil {
 			return err
@@ -626,12 +664,12 @@ func (s *server) live(w http.ResponseWriter, r *http.Request, by *asker) error {
 		if len(events) > 0 {
 			var lines bytes.Buffer
 			for _, e := range events {
-				h, ok, err := show(e.Event, failed)
+				h, ok, err := show(e.Event, tasks)
 				if err != nil {
 					s.Log.ErrorContext(ctx, "an event is not shown", "run", n, "part", e.Part, "seq", e.Seq, "error", err)
 				}
 				if ok {
-					h.ID = fmt.Sprintf("%d-%d", e.Part, e.Seq)
+					h.ID, h.Run, h.Place = fmt.Sprintf("%d-%d", e.Part, e.Seq), n, store.Place{Part: e.Part, Seq: e.Seq}
 					if err := page.ExecuteTemplate(&lines, "event", h); err != nil {
 						return err
 					}

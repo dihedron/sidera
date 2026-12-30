@@ -1,0 +1,9 @@
+8 cmd.run|ok|true
+9 wait_for|port 80|false
+10 wait_for|port 81: gave up|false
+12 cleaning up|file_set|true
+17 cmd.raw|failed: exit code 2|true
+20 cmd.sh|ok|false
+22 cmd.sh|ok|false
+24 http.get|ok|false
+25 cmd.sh|ok|true

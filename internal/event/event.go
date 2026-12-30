@@ -35,14 +35,17 @@ const (
 	TaskEnd     Type = "task.end"
 	OpStart     Type = "op.start"
 	OpEnd       Type = "op.end"
-	Exec        Type = "exec"
-	Log         Type = "log"
-	Warn        Type = "warn"
-	RunEnd      Type = "run.end"
+	// Script is the text of a script, once, before the first Exec that names it
+	// by its hash.
+	Script Type = "script"
+	Exec   Type = "exec"
+	Log    Type = "log"
+	Warn   Type = "warn"
+	RunEnd Type = "run.end"
 )
 
 // Types lists every event type, in the order of the schema.
-var Types = []Type{RunStart, FleetBuilt, HostConnect, TaskStart, TaskEnd, OpStart, OpEnd, Exec, Log, Warn, RunEnd}
+var Types = []Type{RunStart, FleetBuilt, HostConnect, TaskStart, TaskEnd, OpStart, OpEnd, Script, Exec, Log, Warn, RunEnd}
 
 // Event is one entry of the stream. Attrs hold the type-specific fields:
 // strings, booleans, numbers, and lists and maps of them.
@@ -115,7 +118,9 @@ func (b *Bus) Emit(taskID string, t Type, attrs map[string]any) error {
 		e.Attrs = clean(b.red, attrs)
 		switch t {
 		case OpStart, OpEnd, Exec, Log, Warn:
-			clip(e.Attrs)
+			clip(e.Attrs, MaxText)
+		case Script:
+			clip(e.Attrs, MaxScript)
 		}
 	}
 	kept := b.sinks[:0]
@@ -203,20 +208,24 @@ func value(r *redact.Redactor, key string, v any) any {
 // piece of a secret would not be recognised.
 const MaxText = 16 << 10
 
-// clip cuts the long strings in v, which clean has just copied.
-func clip(v any) any {
+// MaxScript caps the text of a script, which half of would not say what ran.
+const MaxScript = 256 << 10
+
+// clip cuts the strings in v that are longer than most, which clean has just
+// copied.
+func clip(v any, most int) any {
 	switch x := v.(type) {
 	case string:
-		if len(x) > MaxText {
-			return fmt.Sprintf("%s... (%d bytes)", strings.ToValidUTF8(x[:MaxText], ""), len(x))
+		if len(x) > most {
+			return fmt.Sprintf("%s... (%d bytes)", strings.ToValidUTF8(x[:most], ""), len(x))
 		}
 	case []any:
 		for i := range x {
-			x[i] = clip(x[i])
+			x[i] = clip(x[i], most)
 		}
 	case map[string]any:
 		for k := range x {
-			x[k] = clip(x[k])
+			x[k] = clip(x[k], most)
 		}
 	}
 	return v

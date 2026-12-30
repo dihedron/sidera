@@ -150,6 +150,10 @@ The courses, modules and fleets you write are yours, under the license you choos
 
 ## Changelog
 
+### 0.26.0 (not released yet)
+
+- **The commands that ran on a host** ([spec](.specs/sidera-serve-commands.md)), on the page of a run: the + of an operation opens a third tab, `command`, beside `stdout` and `stderr`, with every script that ran for it, its arguments, and the files that it wrote and read. The logbook and the API have the same, in the events `script` and `exec`. Whoever may see a run can read its scripts.
+
 ### 0.25.0
 
 - **`sidera serve` tells people** when a run fails, stops or waits for an answer, when a voyage works again, and when a scheduled time was left out ([spec](.specs/sidera-serve-notices.md)). It sends e-mail, posts to Slack, Mattermost or Rocket.Chat, and calls webhooks, signed as [Standard Webhooks](https://www.standardwebhooks.com) says. An administrator makes the rules on the page of a voyage or a project; the page Notices shows what was sent and what was not. What could not be sent is tried again for a day.

@@ -399,6 +399,19 @@ type Condition struct {
 	Regex *regexp.Regexp // in the last 1 MiB of the file Path
 }
 
+// String says what is waited for, as the events have it.
+func (c Condition) String() string {
+	switch c.Kind {
+	case "port":
+		return fmt.Sprintf("port %d", c.Port)
+	case "path":
+		return "path " + c.Path
+	case "regex":
+		return fmt.Sprintf("%s in %s", strings.TrimPrefix(c.Regex.String(), "(?m)"), c.Path)
+	}
+	return c.Kind
+}
+
 // condition checks the arguments of wait_for.
 func condition(kind string, port int, path, regex string) (Condition, error) {
 	c := Condition{Kind: kind, Port: port, Path: path}
@@ -465,7 +478,13 @@ func builtinWaitFor(thr *starlark.Thread, b *starlark.Builtin, args starlark.Tup
 		}
 		wait, cancel := context.WithTimeout(ctx, d)
 		defer cancel()
+		start := time.Now()
 		err := r.reach(wait, h.h, what)
+		waited := map[string]any{"op": b.Name(), "host": h.h.Name, "wait": what.String(), "duration_ms": time.Since(start).Milliseconds()}
+		if err != nil {
+			waited["error"] = err.Error()
+		}
+		r.emit(tk.ID(), event.Exec, waited)
 		if err == nil {
 			return nil, nil
 		}

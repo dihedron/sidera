@@ -614,7 +614,14 @@ func TestWaitFor(t *testing.T) {
 		<-ctx.Done()
 		return &OpError{Kind: "unreachable", Message: "gave up"}
 	}
-	v, _ := mustRun(t, runCase{files: courseFiles(src), opts: RunOptions{Reach: reach}})
+	v, ev := mustRun(t, runCase{files: courseFiles(src), opts: RunOptions{Reach: reach}})
+	var waits []string
+	for _, e := range ev.of(event.Exec) {
+		waits = append(waits, fmt.Sprint(e.Attrs["wait"], " ", e.Attrs["host"], " ", e.Attrs["error"]))
+	}
+	if got := strings.Join(waits, ", "); !strings.Contains(got, "port 80 ") || !strings.Contains(got, "^ready$ in /log") || !strings.Contains(got, "ssh down gave up") {
+		t.Errorf("the events say %s", got)
+	}
 	if v.String() != `[None, False, "unreachable", "down", "wait_for: down: gave up", "unreachable"]` {
 		t.Errorf("%s", v)
 	}

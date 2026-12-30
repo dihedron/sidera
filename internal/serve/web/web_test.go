@@ -732,7 +732,7 @@ func TestShow(t *testing.T) {
 		`{"type":"run.start","attrs":{"course":"main.star:main","mode":"apply","resumed":true}}`:       " resume  main.star:main ",
 		`{"type":"fleet.built","attrs":{"hosts":3}}`:                                                   " fleet  hosts: 3 ",
 	} {
-		h, ok, err := show([]byte(raw), map[string]output{})
+		h, ok, err := show([]byte(raw), map[string]*doing{})
 		if got := strings.Join([]string{h.Class, h.What, h.Host, h.Text, h.Details}, " "); !ok || err != nil || got != want {
 			t.Errorf("%s: %q, %v, want %q", raw, got, err, want)
 		}
@@ -742,13 +742,13 @@ func TestShow(t *testing.T) {
 		`{"type":"op.end","attrs":{"op":"x.y","ok":true,"out":"text"}}`:                                           "x.y|ok||",
 		`{"type":"op.end","attrs":{"op":"x.y","ok":true,"out":{"stdout":3}}}`:                                     "x.y|ok||",
 	} {
-		h, ok, err := show([]byte(raw), map[string]output{})
+		h, ok, err := show([]byte(raw), map[string]*doing{})
 		if got := strings.Join([]string{h.What, h.Text, h.Stdout, h.Stderr}, "|"); !ok || err != nil || got != want {
 			t.Errorf("%s: %q, %v, want %q", raw, got, err, want)
 		}
 	}
 	for _, raw := range []string{`{"type":"exec"}`, `{"type":"exec","attrs":{"exit_code":0,"stdout":"x"}}`, `{"type":"exec","attrs":{"exit_code":1,"stdout":"x"}}`, `{"type":"log","attrs":{"level":"debug"}}`} {
-		if _, ok, err := show([]byte(raw), map[string]output{}); ok || err != nil {
+		if _, ok, err := show([]byte(raw), map[string]*doing{}); ok || err != nil {
 			t.Errorf("%s: %v, %v", raw, ok, err)
 		}
 	}
@@ -757,9 +757,9 @@ func TestShow(t *testing.T) {
 // A command that fails has one line, with what its script printed: not that of
 // another task, nor that of the command before.
 func TestShowFailed(t *testing.T) {
-	failed, got := map[string]output{}, ""
+	tasks, got := map[string]*doing{}, ""
 	for raw := range strings.Lines(testFile("failed.jsonl")) {
-		h, ok, err := show([]byte(raw), failed)
+		h, ok, err := show([]byte(raw), tasks)
 		if err != nil {
 			t.Fatal(err)
 		}

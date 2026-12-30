@@ -1,0 +1,25 @@
+{"type": "op.start", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.run"}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.run", "features": ["tar", "gzip"], "duration_ms": 3}}
+{"type": "script", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"script": "cmd_run", "script_sha256": "f1", "text": "exec \"$@\"\n"}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/b", "attrs": {"host": "b", "op": "cmd.run", "script": "cmd_run", "script_sha256": "f1", "args": ["", "of", "b"], "exit_code": 0, "duration_ms": 1}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.run", "become": "root", "interpreter": "sh", "script": "cmd_run", "script_sha256": "f1", "args": ["/srv", "echo", "it's <img src=x onerror=alert(1)>", "***"], "env": ["LANG", "TOKEN"], "stdin_bytes": 12, "exit_code": 0, "duration_ms": 1200}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "x.y", "put": "/etc/x", "mode": "0644", "owner": "root", "bytes": 5, "duration_ms": 7}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "x.y", "get": "/etc/x", "bytes": 5, "duration_ms": 7, "error": "it went away"}}
+{"type": "op.end", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.run", "ok": true, "out": {"stdout": "", "stderr": ""}}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "wait_for", "wait": "port 80", "duration_ms": 9}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "wait_for", "wait": "port 81", "duration_ms": 9, "error": "gave up"}}
+{"type": "script", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"script": "file_set", "script_sha256": "f2", "text": "rm\n"}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "file.tempdir", "script": "file_set", "script_sha256": "f2", "args": ["absent", "/tmp/x y"], "at_end": true, "exit_code": 0, "duration_ms": 9}}
+{"type": "op.start", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.raw"}}
+{"type": "script", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"script": "cmd_raw", "script_sha256": "f3", "text": "uname -a"}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.raw", "interpreter": "raw", "script": "cmd_raw", "script_sha256": "f3", "args": [], "exit_code": 2, "stderr": "no", "duration_ms": 9}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/q", "attrs": {"host": "q", "op": "cmd.sh", "script": "cmd_sh", "script_sha256": "f1", "args": [""], "error": "leased", "duration_ms": 9}}
+{"type": "op.end", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.raw", "ok": false, "error": "exit code 2"}}
+{"type": "op.start", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.sh"}}
+{"type": "exec", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.sh", "script": "of an older run", "exit_code": 0}}
+{"type": "op.end", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.sh", "ok": true}}
+{"type": "op.start", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.sh"}}
+{"type": "op.end", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "a", "op": "cmd.sh", "ok": true, "replayed": true}}
+{"type": "op.start", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "-", "op": "http.get"}}
+{"type": "op.end", "ts": "2026-12-30T12:00:00Z", "task_id": "main/a", "attrs": {"host": "-", "op": "http.get", "ok": true}}
+{"type": "op.end", "ts": "2026-12-30T12:00:00Z", "task_id": "main/z", "attrs": {"host": "z", "op": "cmd.sh", "ok": true}}

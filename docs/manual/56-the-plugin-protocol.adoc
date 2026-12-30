@@ -21,7 +21,7 @@ Arguments and results travel as a generic `Value`, a tagged union of the schema'
 
 Each plugin has its own `callbacks` (`internal/plugin/callback.go`), the server of `Executor` and `Events` that it reaches. Before each `Check` or `Apply`, the engine makes a grant: a random handle (`rand.Text`) for that call, bound to its host, its operation and the user it runs as. Every request of the plugin names a handle; one that is unknown, or past its call, is refused with `PermissionDenied`, and a handle of an operation without a host cannot reach one. When the call ends, the grant is revoked: its requests still running are cancelled, and the engine waits for them before the host is free for the next operation. So a plugin reaches only the host of the call it is serving, only during that call, and only as the user the course chose.
 
-Every `Exec` goes through the pool and becomes an `exec` event with the script's name, its hash, the hash of `srlib`, the exit code and the output, all redacted. Records of type `log` and `warn` become events too. A scriptlet left with `at_end` waits in a list that runs at the end of the run, last first, where a failure is a warning.
+Every `Exec` goes through the pool and becomes an `exec` event with the script's name, its hash, the hash of `srlib`, its arguments, the names of its variables, the size of its standard input, the exit code and the output, all redacted. The first one with a hash is preceded by a `script` event with the text (`callbacks.tell`), which goes out before the script runs. Records of type `log` and `warn` become events too. A scriptlet left with `at_end` waits in a list that runs at the end of the run, last first, where a failure is a warning.
 
 === Endpoints
 

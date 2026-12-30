@@ -32,7 +32,7 @@ func TestPlain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range sample() {
+	for _, e := range append(sample(), event.Event{TS: at, Type: event.Script, Attrs: map[string]any{"text": "rm"}}) {
 		if err := s.Write(e); err != nil {
 			t.Fatal(err)
 		}

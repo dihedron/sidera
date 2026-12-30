@@ -44,11 +44,18 @@
 </tbody></table></div>{{end}}
 </section>{{end}}
 
-{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}" data-local="time">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span>{{if or .Details .Stdout .Stderr}}<details class="what"><summary><span>{{template "what" .}}</span></summary>
-{{with .Details}}<pre>{{visible .}}</pre>{{end}}{{if or .Stdout .Stderr}}<div class="tabs" role="radiogroup" aria-label="Output">
+{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}" data-local="time">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span>{{if or .Details .Stdout .Stderr .Commands}}<details class="what"{{if .Commands}} data-commands="/runs/{{.Run}}/commands/{{.Place}}"{{end}}><summary><span>{{template "what" .}}</span></summary>
+{{with .Details}}<pre>{{visible .}}</pre>{{end}}{{if or .Stdout .Stderr .Commands}}<div class="tabs" role="radiogroup" aria-label="What to show">
+<input type="radio" name="out-{{.ID}}" id="command-{{.ID}}"{{if not .Commands}} disabled{{else if not (or .Stdout .Stderr)}} checked{{end}}><label for="command-{{.ID}}">command</label>
 <input type="radio" name="out-{{.ID}}" id="stdout-{{.ID}}"{{if .Stdout}} checked{{else}} disabled{{end}}><label for="stdout-{{.ID}}">stdout</label>
 <input type="radio" name="out-{{.ID}}" id="stderr-{{.ID}}"{{if not .Stderr}} disabled{{else if not .Stdout}} checked{{end}}><label for="stderr-{{.ID}}">stderr</label>
-<pre>{{visible .Stdout}}</pre><pre>{{visible .Stderr}}</pre></div>{{end}}</details>{{else}}<span class="what">{{template "what" .}}</span>{{end}}</li>
+<div class="commands" aria-live="polite"><p class="muted">Loading…</p></div><div><pre>{{visible .Stdout}}</pre></div><div><pre>{{visible .Stderr}}</pre></div></div>{{end}}</details>{{else}}<span class="what">{{template "what" .}}</span>{{end}}</li>
 {{end}}
+
+{{define "commands"}}{{if .}}<ol>{{range .}}<li>
+<pre>{{visible .Line}}</pre>
+<p class="muted">{{range $i, $fact := .Facts}}{{if $i}} · {{end}}{{visible $fact}}{{end}}</p>
+{{with .Error}}<p class="is-failed">{{visible .}}</p>{{end}}{{if .Script}}<details class="script"{{if .Open}} open{{end}}><summary>script</summary><pre>{{visible .Script}}</pre></details>{{end}}</li>{{end}}</ol>
+{{else}}<p class="muted">Nothing is recorded: the operation ran nothing on the host, or the events were deleted.</p>{{end}}{{end}}
 
 {{define "what"}}{{.What}} <span class="muted">{{visible .Text}}</span>{{end}}
