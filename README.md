@@ -150,6 +150,10 @@ The courses, modules and fleets you write are yours, under the license you choos
 
 ## Changelog
 
+### 0.26.1 (not released yet)
+
+- **`sidera serve` deletes what only a resume needs** a week after a run ended: a worker does so each hour. Until now these records stayed for ever. The first time after the upgrade it deletes all the old ones. Runs that can be resumed keep theirs.
+
 ### 0.26.0
 
 - **The commands that ran on a host** ([spec](.specs/sidera-serve-commands.md)), on the page of a run: the + of an operation opens a third tab, `command`, beside `stdout` and `stderr`, with every script that ran for it, its arguments, and the files that it wrote and read. The logbook and the API have the same, in the events `script` and `exec`. Whoever may see a run can read its scripts.

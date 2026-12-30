@@ -410,6 +410,20 @@ func TestExpire(t *testing.T) {
 		t.Errorf("%d are not old", n)
 	}
 	later := time.Now().Add(time.Hour)
+	names, over := []string{"unknown"}, ""
+	for state, id := range ids {
+		r := must[*Run](t)(w.s.Run(ctx, w.account, w.admin, id))
+		names = append(names, r.RunID)
+		if state == Succeeded {
+			over = r.RunID
+		}
+	}
+	if got := must[[]string](t)(wk.Over(ctx, w.account, names, later)); len(got) != 1 || got[0] != over {
+		t.Errorf("over: %v, want %s", got, over)
+	}
+	if got := must[[]string](t)(wk.Over(ctx, w.account, names, time.Now().Add(-time.Hour))); len(got) != 0 {
+		t.Errorf("over already: %v", got)
+	}
 	if n := must[int64](t)(wk.Expire(ctx, w.account, later)); n != 1 {
 		t.Errorf("%d expired, want 1", n)
 	}

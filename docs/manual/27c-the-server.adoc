@@ -672,7 +672,7 @@ The home directory of the worker is `/var/lib/sidera`: its SSH keys, `known_host
 | Runs at once in one worker, 4 if not set.
 
 | `events`
-| How long the events of a run are kept after its end: 90 days (`2160h`) if not set, `0s` for ever. The run itself, with its result, stays.
+| How long the events of a run are kept after its end: 90 days (`2160h`) if not set, `0s` for ever. The run itself, with its result, stays. What only a resume needs is deleted a week after the end, whatever is set here.
 
 | `syslog`
 | Socket that the audit log goes to as well, `/dev/log` if not set, or `none`.

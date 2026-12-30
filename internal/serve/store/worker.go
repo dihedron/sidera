@@ -262,6 +262,16 @@ func (w *Worker) Expire(ctx context.Context, account string, before time.Time) (
 	return tag.RowsAffected(), err
 }
 
+// Over gives those of some runs, by their ID in the engine, that ended before a
+// time and cannot go on.
+func (w *Worker) Over(ctx context.Context, account string, runIDs []string, before time.Time) ([]string, error) {
+	rows, err := w.s.pool.Query(ctx, `SELECT run_id FROM runs WHERE account = $1 AND run_id = ANY($2) AND ended_at < $3 AND state <> 'interrupted'`, account, runIDs, before)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
 // Forget deletes the keys of requests that count no more.
 func (w *Worker) Forget(ctx context.Context, account string) error {
 	_, err := w.s.pool.Exec(ctx, `DELETE FROM requests WHERE account = $1 AND made_at < now() - interval '1 day'`, account)
