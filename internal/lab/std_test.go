@@ -523,8 +523,11 @@ func mounts(t *testing.T, f *fixture, family string, target sdktest.Target, in f
 		return `system.mount(h, path = "/srv/` + at + `", src = "` + src + `", fstype = "` + kind + `"` + more + `)`
 	}
 	size := `"size=1m"`
-	if kind == "mfs" {
+	switch family { // whose own fstab has it so
+	case "openbsd":
 		size = `"-s=4m"`
+	case "netbsd":
+		size = `"-s1m"`
 	}
 	is := func(step, script string) {
 		t.Helper()

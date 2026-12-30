@@ -2350,7 +2350,7 @@ A file system is mounted before its line is written, so that the file gets no li
 
 When the options change, it is mounted again with them, while it is in use. Another src is refused while the old one is mounted. An option such as "ro", "nodev", "nosuid", "noexec" or "noatime" is also compared with what is mounted, and not only with the line.
 
-It makes no file system: disk.filesystem does. For swap, pass `path = "none"` and `fstype = "swap"`; src then tells the line, and is needed for every state. A password in the options is refused, as every account can read /etc/fstab: name a file that only root can read, such as "credentials=/etc/cifs.secret". The BSDs take no blanks in the names. It needs root to change anything.
+It makes no file system: disk.filesystem does. For swap, pass `path = "none"` and `fstype = "swap"`; src then tells the line, and is needed for every state. A password in the options is refused, as every account can read /etc/fstab: name a file that only root can read, such as "credentials=/etc/cifs.secret". The BSDs take no blanks in the names. The options are those of the host's own mount: a tmpfs of 1 MiB is "size=1m" on Linux and FreeBSD, and "-s1m" on NetBSD. It needs root to change anything.
 
 .Arguments
 [cols="1,3"]
