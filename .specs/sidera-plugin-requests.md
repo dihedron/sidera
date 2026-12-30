@@ -1,6 +1,6 @@
 # The requests that an operation made
 
-Status: approved on 2026-12-30, with the points of section 10, and built in sidera and its SDK the same day; the plugins follow. Backlog B-76. It follows [sidera-serve-commands.md](sidera-serve-commands.md) (B-75), which shows the commands that ran on a host, and adds to the plugin protocol of [sidera-core-engine.md](sidera-core-engine.md) §9.
+Status: approved on 2026-12-30, with the points of section 10, and built the same day, in sidera 0.26.0 and the plugins `openstack` 0.3.0 and `lxd` 0.11.0. Backlog B-76. It follows [sidera-serve-commands.md](sidera-serve-commands.md) (B-75), which shows the commands that ran on a host, and adds to the plugin protocol of [sidera-core-engine.md](sidera-core-engine.md) §9.
 
 ## 1. Purpose
 
