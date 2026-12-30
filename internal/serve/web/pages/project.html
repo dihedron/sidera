@@ -3,7 +3,9 @@
 {{if .Administer}}<h2>Approval</h2>
 <div class="card">{{if .Approval}}<p>A new commit is used once somebody has approved it.</p>
 <button class="button-danger" hx-post="/projects/{{.ID}}/approval" hx-vals='{"by": "nobody"}' hx-confirm="Use each new commit of {{.Branch}} at once? Whoever can push to it then runs code on the worker and on the hosts." {{hx}}>Use new commits without approval</button>{{else}}<p>Each new commit is used as soon as it is found. Whoever can push to <span class="mono">{{.Branch}}</span> runs code on the worker and on the hosts.</p>
-<button hx-post="/projects/{{.ID}}/approval" hx-vals='{"by": "person"}' {{hx}}>Ask for approval</button>{{end}}</div>{{end}}{{else}}<p>Its files are in <span class="mono">{{.Directory}}</span>, and run as they are.</p>{{end}}{{end}}
+<button hx-post="/projects/{{.ID}}/approval" hx-vals='{"by": "person"}' {{hx}}>Ask for approval</button>{{end}}</div>{{end}}{{else}}<p>Its files are in <span class="mono">{{.Directory}}</span>, and run as they are.</p>{{end}}
+<h2>Who is told</h2>
+{{template "rules" .Notify}}{{end}}
 
 {{define "commits"}}{{$p := .}}<section id="commits"{{if .Waits}} hx-get="/projects/{{.ID}}/state" hx-trigger="every 2s" hx-swap="outerHTML" {{hx}}{{end}}>
 <div class="card"><dl class="facts">

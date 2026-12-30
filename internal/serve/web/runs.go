@@ -37,10 +37,17 @@ func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *asker) erro
 		return err
 	}
 	add, err := s.may(r, by, store.Administer, store.Account)
-	if err == nil {
-		s.page(w, r, by, http.StatusOK, "voyages", "Voyages", map[string]any{"Voyages": voyages, "Runs": runs, "Waiting": waiting, "Add": add})
+	if err != nil {
+		return err
 	}
-	return err
+	var unsent []store.Unsent
+	if add {
+		if unsent, err = s.Store.Unsent(r.Context(), s.Account, by.Actor); err != nil {
+			return err
+		}
+	}
+	s.page(w, r, by, http.StatusOK, "voyages", "Voyages", map[string]any{"Voyages": voyages, "Runs": runs, "Waiting": waiting, "Add": add, "Unsent": len(unsent)})
+	return nil
 }
 
 // newVoyage shows the form for a new voyage.
@@ -176,6 +183,9 @@ func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error
 	}
 	data := map[string]any{"Voyage": v, "Operate": operate, "Administer": administer, "Runs": runs}
 	if data["Schedules"], err = s.Store.Schedules(r.Context(), s.Account, by.Actor, n); err != nil {
+		return err
+	}
+	if data["Notify"], err = s.rulesFor(r, by, "voyage "+strconv.FormatInt(n, 10)); err != nil {
 		return err
 	}
 	if data["Change"], err = s.may(r, by, store.Administer, store.Account); err != nil {
