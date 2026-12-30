@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -161,8 +162,8 @@ func TestLeave(t *testing.T) {
 	tape := durabilitytest.New(1)
 	src := "def main(ctx):\n    demo.scratch(ctx.fleet.host(\"a\"))\n    demo.scratch(ctx.fleet.host(\"b\"))\n"
 	for _, want := range []string{"", "clean b, clean a"} {
-		tr, red := &ends{}, redact.New()
-		bus := event.NewBus("20261219T080000Z-000000", red, nil, &sink{})
+		tr, red, out := &ends{}, redact.New(), &sink{}
+		bus := event.NewBus("20261219T080000Z-000000", red, nil, out)
 		set, err := Embed(t.Context(), demo(), Options{Events: bus, Transport: tr})
 		if err != nil {
 			t.Fatal(err)
@@ -179,7 +180,57 @@ func TestLeave(t *testing.T) {
 		if got := strings.Join(tr.did, ", "); got != want {
 			t.Errorf("did %q at the end, want %q", got, want)
 		}
+		if n := strings.Count(out.text(), `"at_end":true`); n != len(tr.did) {
+			t.Errorf("%d events say that they are for the end, of %d", n, len(tr.did))
+		}
 		tape.Cut = 0
+	}
+}
+
+// refusing is a sink of events that fails.
+type refusing struct{}
+
+func (refusing) Emit(string, event.Type, map[string]any) error { return errors.New("no space") }
+
+// TestWhatRan: the events say what ran, each text once and before what names it,
+// with hosts in parallel too, and nothing of what may be secret.
+func TestWhatRan(t *testing.T) {
+	out, red := &sink{}, redact.New()
+	red.Add("it's s3cret")
+	bus := event.NewBus("20261219T080000Z-000000", red, nil, out)
+	c := &callbacks{plugin: "demo", transport: &files{m: map[string]string{}}, events: bus, grants: map[string]*grant{}}
+	r := &pluginv1.ExecRequest{
+		Name: "look", Script: "echo it's s3cret\n" + strings.Repeat("# long\n", 4000), Args: []string{"a b", "it's s3cret"},
+		Env: map[string]string{"B": "hidden-b", "A": "hidden-a"}, Stdin: []byte("hidden-c"),
+	}
+	var all sync.WaitGroup
+	for range 20 {
+		all.Go(func() {
+			if _, err := c.exec(t.Context(), &grant{scope: lang.Scope{TaskID: "main"}}, r); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+	if len(out.got) != 21 || out.got[0].Type != event.Script {
+		t.Fatalf("%d events, the first a %s", len(out.got), out.got[0].Type)
+	}
+	text, _ := out.got[0].Attrs["text"].(string)
+	if !strings.HasPrefix(text, "echo ***\n") || len(text) < 28000 || out.got[0].Attrs["script_sha256"] != out.got[7].Attrs["script_sha256"] {
+		t.Errorf("the text of %d bytes: %.40q", len(text), text)
+	}
+	if got := fmt.Sprint(out.got[7].Attrs["args"], out.got[7].Attrs["env"], out.got[7].Attrs["stdin_bytes"]); got != "[a b ***] [A B] 8" {
+		t.Errorf("got %s", got)
+	}
+	if strings.Contains(out.text(), "hidden") || strings.Contains(out.text(), "s3cret") {
+		t.Errorf("a secret in %s", out.text())
+	}
+
+	// nothing runs that cannot be recorded
+	did := &ends{}
+	c = &callbacks{transport: did, events: refusing{}}
+	if _, err := c.exec(t.Context(), &grant{}, r); err == nil || len(did.did) > 0 {
+		t.Errorf("%v, and %v ran", err, did.did)
 	}
 }
 
@@ -201,15 +252,20 @@ func TestOperations(t *testing.T) {
 	}
 	var types []string
 	for _, e := range out.got {
-		if e.TaskID == "main" && len(types) < 8 {
+		if e.TaskID == "main" && len(types) < 11 {
 			types = append(types, string(e.Type))
 		}
 	}
-	if got := strings.Join(types, " "); got != "task.start op.start exec log exec exec op.end op.start" {
+	if got := strings.Join(types, " "); got != "task.start op.start exec script exec log exec exec op.end op.start exec" {
 		t.Fatalf("events %s", got)
 	}
 	text := out.text()
 	for _, w := range []string{`"name":"label"`, `"script":"read"`, `"put":"/etc/x"`, `"fields":{"path":"/etc/x"}`, `"args":{"auth":null`} {
+		if !strings.Contains(text, w) {
+			t.Errorf("no %s in %s", w, text)
+		}
+	}
+	for _, w := range []string{`"features":["sh","no-such-tool"]`, `"args":["/etc/x"]`, `"bytes":2`, `"get":"/etc/x"`} {
 		if !strings.Contains(text, w) {
 			t.Errorf("no %s in %s", w, text)
 		}

@@ -69,7 +69,14 @@ A resumed run keeps the hosts that it began with, and refuses to go on if its co
 
 The page of a run that has ended shows what the course returned, with its secrets masked, and what the run did on each host: how many operations, how many of them changed something, and how many failed. One that failed and was tried again counts as failed too, so a run can succeed with some of them. Who may see a run sees all of this. It is gone once the events of the run are deleted.
 
-A command that printed something, such as one of `cmd.sh` or `cmd.run`, has a small *+* at its left, which opens what it wrote to `stdout` and to `stderr`, in two tabs. The same *+* shows what an operation changed in a file. The output appears when the command has ended, with its secrets masked, and is cut after 16 KiB of each. Other operations have it when they fail, with what their script printed.
+An operation that did something on a host has a small *+* at its left, which opens three tabs:
+
+* `command` has all that ran on the host for the operation, in order: each command or script with its arguments, the user, the exit code and the time, and each file that was written or read. A script of the course is shown in full; those of sidera's own operations, such as `package.installed`, are folded. In a simulation these are the scripts that looked.
+* `stdout` and `stderr` have what a command printed, such as one of `cmd.sh` or `cmd.run`. Other operations have them when they fail, with what their script printed. Each is cut after 16 KiB.
+
+The same *+* shows what an operation changed in a file. All of it appears when the operation has ended, with its secrets masked. Of the variables of a script only the names are kept, and of its standard input the size, as passwords go there. Operations that act on the controller, such as `http.get`, run nothing on a host and have no `command`. Neither have runs of sidera before 0.26.0.
+
+WARNING: Whoever may see a run may read the scripts that it ran, also without access to the repository of the project. A password written into a script is not known to be a secret, and is shown. Pass it as a `secret()` instead.
 
 ==== Runs that wait for a person
 

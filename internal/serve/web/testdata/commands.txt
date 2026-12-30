@@ -1,0 +1,9 @@
+look for the tools tar, gzip | 3ms |  | "" false
+of b | exit code 0, 1ms |  | "exec \"$@\"\n" false
+echo 'it'\''s <img src=x onerror=alert(1)>' '***' | as root, in /srv, with the variables LANG, TOKEN, 12 bytes on standard input, exit code 0, 1.2s |  | "exec \"$@\"\n" false
+write /etc/x | 5 bytes, mode 0644, owner root, 7ms |  | "" false
+read /etc/x | 5 bytes, 7ms | it went away | "" false
+file_set absent '/tmp/x y' | exit code 0, 9ms |  | "rm\n" false
+uname -a | exit code 2, 9ms |  | "" false
+cmd_sh | it did not run, or how it ended is not known, 9ms | leased | "exec \"$@\"\n" true
+'of an older run' | exit code 0, 0s |  | "" false

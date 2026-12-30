@@ -170,6 +170,16 @@ func TestBrowser(t *testing.T) {
 	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("main img").length + document.querySelector("main").innerText.includes("listening on 443")`)); n != 0 || err != nil {
 		t.Errorf("both tabs are shown, or an output became a part of the page: %d, %v", n, err)
 	}
+	// what ran is asked for when the line is opened, and shown at once if the
+	// operation printed nothing
+	_, at := w.eventsAfter(t, testFile("commands.jsonl"))
+	line := fmt.Sprintf(`.events details[data-commands$="/%d.%d"]`, at.Part, at.Seq+8)
+	step("what ran", chromedp.Reload(), chromedp.WaitVisible(chromedp.CSS(line)), chromedp.Click(chromedp.CSS(line+` > summary`)), has("write /etc/x"), has("it went away"))
+	shot("command")
+	step("its script", chromedp.Click(chromedp.CSS(line+` .commands summary`)), has(`exec "$@"`))
+	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("main img").length`)); n != 0 || err != nil {
+		t.Errorf("a command became a part of the page: %d, %v", n, err)
+	}
 	// those of the page, and those of the events that came later
 	times, err := chromedp.Run(ctx, chromedp.Evaluate[[][3]string](`[...document.querySelectorAll("main time")].map(t => [t.dateTime, t.textContent, t.title])`))
 	if err != nil || len(times) < 5 {

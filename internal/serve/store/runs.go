@@ -494,6 +494,29 @@ func (s *Store) Outcome(ctx context.Context, account string, by Actor, run int64
 	return hosts, returned, err
 }
 
+// Commands are the events of what an operation ran on its host, with those that
+// have the texts of its scripts. at is the end of the operation, or a script that
+// cleaned up when the run ended. A task does one operation at a time, so they are
+// those of its task since the operation began.
+func (s *Store) Commands(ctx context.Context, account string, by Actor, run int64, at Place) ([]Event, error) {
+	if _, err := s.Run(ctx, account, by, run); err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, `WITH e AS MATERIALIZED (
+			SELECT part, seq, event, r->>'type' AS type, r->>'task_id' AS task, r->'attrs'->>'script_sha256' AS hash
+			FROM (SELECT part, seq, event, `+readableEvent+` AS r FROM events WHERE account = $1 AND run = $2 AND part = $3 AND seq <= $4) x),
+		op AS MATERIALIZED (SELECT o.type, o.task, (SELECT max(b.seq) FROM e b WHERE b.type = 'op.start' AND b.task IS NOT DISTINCT FROM o.task) AS began
+			FROM e o WHERE o.seq = $4),
+		ran AS MATERIALIZED (SELECT e.seq, e.hash FROM e, op WHERE e.type = 'exec' AND e.task IS NOT DISTINCT FROM op.task
+			AND (op.type = 'exec' AND e.seq = $4 OR op.type = 'op.end' AND e.seq > op.began))
+		SELECT part, seq, event FROM e
+		WHERE seq IN (SELECT seq FROM ran) OR type = 'script' AND hash IN (SELECT hash FROM ran) ORDER BY seq`, account, run, at.Part, at.Seq)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Event])
+}
+
 // Place is where a reader of the events of a run is: at the last one that it
 // had. The zero value is before all of them.
 type Place struct {

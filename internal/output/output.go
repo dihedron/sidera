@@ -68,7 +68,12 @@ func File(path string) (event.Sink, error) {
 
 type plain struct{ w io.Writer }
 
+// Write prints an event. The texts of the scripts are left out: they would drown
+// the rest, and the logbook has them.
 func (p *plain) Write(e event.Event) error {
+	if e.Type == event.Script {
+		return nil
+	}
 	_, err := io.WriteString(p.w, Plain(e))
 	return err
 }

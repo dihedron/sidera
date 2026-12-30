@@ -142,6 +142,7 @@ func (s *server) routes() http.Handler {
 		"GET /runs/{id}":                            s.run,
 		"GET /runs/{id}/state":                      s.runState,
 		"GET /runs/{id}/live":                       s.live,
+		"GET /runs/{id}/commands/{event}":           s.commands,
 		"POST /runs/{id}/cancel":                    s.cancel,
 		"POST /runs/{id}/answer":                    s.answer,
 		"POST /runs/{id}/resume":                    s.resume,

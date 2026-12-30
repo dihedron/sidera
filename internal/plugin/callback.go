@@ -74,6 +74,9 @@ type callbacks struct {
 	mu     sync.Mutex
 	grants map[string]*grant
 	atEnd  []deferred
+
+	told  sync.Mutex
+	texts map[string]bool // the hashes of the scripts whose text is in the events
 }
 
 // deferred is a scriptlet for the end of the run.
@@ -205,6 +208,28 @@ func (c *callbacks) execEvent(g *grant, start time.Time, err error, attrs map[st
 	return c.emit(g, event.Exec, attrs)
 }
 
+// tell puts the text of a script in the events, the first time that the plugin
+// runs it, and returns its hash. It holds the lock until the event is out, so
+// that no exec event comes before the text that it names. The text goes through
+// the redactor there; the hash is of the script as it runs.
+func (c *callbacks) tell(g *grant, r *pluginv1.ExecRequest) (hash string, err error) {
+	sum := sha256.Sum256([]byte(r.GetScript()))
+	hash = hex.EncodeToString(sum[:])
+	c.told.Lock()
+	defer c.told.Unlock()
+	if c.texts[hash] {
+		return hash, nil
+	}
+	if err := c.emit(g, event.Script, map[string]any{"script": r.GetName(), "script_sha256": hash, "text": r.GetScript()}); err != nil {
+		return "", err
+	}
+	if c.texts == nil {
+		c.texts = map[string]bool{}
+	}
+	c.texts[hash] = true
+	return hash, nil
+}
+
 // Exec runs a scriptlet for a plugin, on the host of the call. One that is
 // for the end of the run is only noted, up to maxAtEnd of them, and runs when
 // the run ends, whatever became of the operation.
@@ -245,19 +270,28 @@ func (c *callbacks) finish(ctx context.Context) {
 	}
 }
 
-// exec runs a scriptlet and records it: its hash and that of srlib, so that a
-// logbook says exactly what ran, its output, and the messages that it sent
-// with sr_log and sr_warn. An event that cannot be recorded fails the call: a
+// exec runs a scriptlet and records it: its text, its hash and that of srlib,
+// so that a logbook says exactly what ran, its arguments, its output, and the
+// messages that it sent with sr_log and sr_warn. Of its variables and its
+// standard input, which carry the secrets, it records the names and the size.
+// The arguments are a list: once quoted, a secret in them would not be known. An event that cannot be recorded fails the call: a
 // run without its record is not allowed.
 func (c *callbacks) exec(ctx context.Context, g *grant, r *pluginv1.ExecRequest) (*pluginv1.ExecResponse, error) {
+	hash, err := c.tell(g, r)
+	if err != nil {
+		return nil, failure(err)
+	}
 	start := time.Now()
 	resp, err := c.transport.Exec(ctx, g.scope.Host, g.scope.Become, r)
-	sum := sha256.Sum256([]byte(r.GetScript()))
 	interpreter := r.GetInterpreter()
 	if interpreter == "" {
 		interpreter = "sh"
 	}
-	attrs := map[string]any{"script": r.GetName(), "script_sha256": hex.EncodeToString(sum[:]), "interpreter": interpreter, "srlib_sha256": remote.LibHash}
+	attrs := map[string]any{"script": r.GetName(), "script_sha256": hash, "interpreter": interpreter, "srlib_sha256": remote.LibHash,
+		"args": r.GetArgs(), "env": slices.Sorted(maps.Keys(r.GetEnv())), "stdin_bytes": len(r.GetStdin())}
+	if r.GetAtEnd() {
+		attrs["at_end"] = true
+	}
 	if err == nil {
 		attrs["exit_code"], attrs["truncated"] = resp.GetExitCode(), resp.GetTruncated()
 		attrs["stdout"], attrs["stderr"] = string(resp.GetStdout()), string(resp.GetStderr())
@@ -284,6 +318,7 @@ func (c *callbacks) exec(ctx context.Context, g *grant, r *pluginv1.ExecRequest)
 type chunks struct {
 	st   pluginv1.Executor_PutServer
 	rest []byte
+	size int64 // of what was read
 }
 
 // Read gives the content of a file that a plugin sends in messages, so that
@@ -301,6 +336,7 @@ func (r *chunks) Read(p []byte) (int, error) {
 	}
 	n := copy(p, r.rest)
 	r.rest = r.rest[n:]
+	r.size += int64(n)
 	return n, nil
 }
 
@@ -322,8 +358,9 @@ func (c *callbacks) Put(st pluginv1.Executor_PutServer) error {
 	}
 	defer leave()
 	start := time.Now()
-	err = c.transport.Put(ctx, g.scope.Host, g.scope.Become, f, &chunks{st: st})
-	if eerr := c.execEvent(g, start, err, map[string]any{"put": f.GetPath(), "mode": fmt.Sprintf("%04o", f.GetMode()), "owner": f.GetOwner()}); eerr != nil {
+	content := &chunks{st: st}
+	err = c.transport.Put(ctx, g.scope.Host, g.scope.Become, f, content)
+	if eerr := c.execEvent(g, start, err, map[string]any{"put": f.GetPath(), "mode": fmt.Sprintf("%04o", f.GetMode()), "owner": f.GetOwner(), "bytes": content.size}); eerr != nil {
 		return failure(eerr)
 	}
 	if err != nil {
@@ -332,14 +369,18 @@ func (c *callbacks) Put(st pluginv1.Executor_PutServer) error {
 	return st.SendAndClose(&pluginv1.PutResponse{})
 }
 
-type sender struct{ st pluginv1.Executor_GetServer }
+type sender struct {
+	st   pluginv1.Executor_GetServer
+	size int64 // of what was sent
+}
 
 // Write sends a piece of a file to the plugin. gRPC may keep the message
 // after Send returns, and the caller uses p again, hence the copy.
-func (s sender) Write(p []byte) (int, error) {
+func (s *sender) Write(p []byte) (int, error) {
 	if err := s.st.Send(&pluginv1.GetResponse{Chunk: bytes.Clone(p)}); err != nil {
 		return 0, err
 	}
+	s.size += int64(len(p))
 	return len(p), nil
 }
 
@@ -351,8 +392,9 @@ func (c *callbacks) Get(r *pluginv1.GetRequest, st pluginv1.Executor_GetServer) 
 	}
 	defer leave()
 	start := time.Now()
-	err = c.transport.Get(ctx, g.scope.Host, g.scope.Become, r.GetPath(), sender{st})
-	if eerr := c.execEvent(g, start, err, map[string]any{"get": r.GetPath()}); eerr != nil {
+	to := &sender{st: st}
+	err = c.transport.Get(ctx, g.scope.Host, g.scope.Become, r.GetPath(), to)
+	if eerr := c.execEvent(g, start, err, map[string]any{"get": r.GetPath(), "bytes": to.size}); eerr != nil {
 		return failure(eerr)
 	}
 	return failure(err)
@@ -366,7 +408,11 @@ func (c *callbacks) Features(ctx context.Context, r *pluginv1.FeaturesRequest) (
 		return nil, err
 	}
 	defer leave()
+	start := time.Now()
 	f, err := c.transport.Features(ctx, g.scope.Host, r.GetNames())
+	if eerr := c.execEvent(g, start, err, map[string]any{"features": r.GetNames()}); eerr != nil {
+		return nil, failure(eerr)
+	}
 	if err != nil {
 		return nil, failure(err)
 	}

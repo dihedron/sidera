@@ -1,6 +1,6 @@
 # The commands that ran on a host
 
-Status: approved on 2026-12-30, with the points of section 8. Backlog B-75. An addition to [sidera-serve.md](sidera-serve.md) and to the events of [sidera-core-engine.md](sidera-core-engine.md) §11.
+Status: approved on 2026-12-30, with the points of section 8, and built the same day. Backlog B-75. An addition to [sidera-serve.md](sidera-serve.md) and to the events of [sidera-core-engine.md](sidera-core-engine.md) §11.
 
 ## 1. Purpose
 
@@ -20,7 +20,7 @@ An operation runs one or more scripts on its host. `cmd.ensure` runs up to three
 
 **`exec` gets the arguments.** `args` is the list of them, `env` the names of the variables without their values, and `stdin_bytes` the size of what the script read on its standard input. The arguments are recorded as a list, before any quoting, because the redactor would not recognise a secret that quoting has changed.
 
-**A new event, `script`,** has the text of a script: `script_sha256`, `script` (its name) and `text`. It is sent once per run and hash, before the first `exec` that names it. A resumed run is a new process and sends it again. The text is cut after 256 KiB, not after the 16 KiB of the other fields: half a script is no answer to what ran.
+**A new event, `script`,** has the text of a script: `script_sha256`, `script` (its name) and `text`. It is sent once per run, plugin and hash, before the first `exec` that names it. A resumed run is a new process and sends it again. The text is cut after 256 KiB, not after the 16 KiB of the other fields: half a script is no answer to what ran.
 
 Recording the text with every `exec` would be simpler, but costly. In 40 runs of the labs there were 4462 executions, and only 207 different scripts, counted per run.
 

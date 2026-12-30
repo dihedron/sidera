@@ -24,7 +24,8 @@ const (
 	TaskEnd     = event.TaskEnd
 	OpStart     = event.OpStart // an operation on a host, or on the controller
 	OpEnd       = event.OpEnd
-	Exec        = event.Exec // a script that ran on a host
+	Script      = event.Script // the text of a script, before the first Exec with its hash
+	Exec        = event.Exec   // what ran on a host: a script, a file written or read
 	Log         = event.Log
 	Warn        = event.Warn
 	RunEnd      = event.RunEnd
