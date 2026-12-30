@@ -82,6 +82,11 @@ def query(sql):
     return json.loads(out.split("\n", 1)[1])
 
 
+def change(sql):
+    """Changes something on the leader."""
+    lxc("exec", leader(), "--", "runuser", "-u", "postgres", "--", "psql", "-qAt", "-v", "ON_ERROR_STOP=1", "-d", "sidera", "-c", f"SET search_path TO sidera_serve; {sql}", timeout=60)
+
+
 class Person:
     """A user of the pages, with a session."""
 
@@ -321,6 +326,12 @@ class Soak:
         held = query("SELECT voyage_id AS v, event AS e, held AS n FROM told")
         return ({(r["v"], r["e"]): r["n"] for r in over}, [(n["key"], n["v"], n["e"], n["held"], n["state"], n["next"]) for n in notices],
                 {(r["v"], r["e"]): r["n"] for r in held})
+
+    def hurry(self):
+        """Has the hour pass in which a place hears of an event once, as if the
+        soak took weeks."""
+        with contextlib.suppress(Away, subprocess.SubprocessError):
+            change("UPDATE told SET at = at - interval '1 hour'")
 
     def judge_told(self):
         """The runs have ended. What is due may come for as long as a try that failed waits."""
@@ -940,6 +951,7 @@ class Soak:
         scanned = time.time()
         while time.time() - self.start < self.minutes * 60 and not self.over.wait(60):
             self.sample()
+            self.hurry()
             self.judge()
             if time.time() - scanned > 3600:
                 scanned = time.time()
