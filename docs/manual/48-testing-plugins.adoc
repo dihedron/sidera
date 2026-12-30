@@ -49,6 +49,8 @@ include::../example/notifier/main_test.go[tag=test]
 
 === Targets
 
+`sdktest.Requests(t, PLUGIN, TARGET, CALL)` runs `CALL` once and gives what the plugin reports of its requests (<<Showing what was asked for>>), in their order, each as the JSON that the engine records: a test looks there for the requests that it expects. The check fails if one of them holds a secret that the call was given.
+
 `sdktest.Target` is what the harness runs scriptlets on, and `sdktest.Shell` is the one it offers: a command that runs its arguments on the target, given in `Argv`.
 
 [cols="2,3"]
