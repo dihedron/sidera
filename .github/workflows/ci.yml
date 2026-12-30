@@ -129,24 +129,7 @@ jobs:
       # what the properties of the file show, as Windows reads it
       - name: Icon and details of the binary
         shell: pwsh
-        run: |
-          bash packaging/winres.sh 1.2.3-test
-           = (Select-String -Path Makefile -Pattern '^_APPLICATION_NAME *:?= *(.*?)\s*$').Matches[0].Groups[1].Value
-          go build -o "build/.exe" "./cmd/"
-           = (Resolve-Path "build/.exe").Path
-           = [Diagnostics.FileVersionInfo]::GetVersionInfo()
-           | Format-List
-          if (.ProductName -ne  -or .OriginalFilename -ne ".exe") { throw "wrong name" }
-          if (.ProductVersion -ne "1.2.3-test" -or .FileVersion -ne "1.2.3") { throw "wrong version" }
-          if (-not .FileDescription -or .LegalCopyright -notlike "*©*") { throw "no description, or no copyright" }
-          Add-Type -AssemblyName System.Drawing
-           = [Drawing.Icon]::ExtractAssociatedIcon().ToBitmap()
-           = 0
-          foreach ( in 0..(.Width - 1)) { foreach ( in 0..(.Height - 1)) {
-             = .GetPixel(, )
-            if (.A -gt 200 -and .R -lt 60 -and .G -lt 80 -and .B -gt 80 -and .B -lt 140) { ++ }
-          } }
-          if ( -lt 100) { throw "not the icon of sidera:  navy pixels" }
+        run: packaging/winres-check.ps1
 
   secrets:
     name: Secret scans
