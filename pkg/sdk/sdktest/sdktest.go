@@ -47,6 +47,18 @@ func Idempotent(t testing.TB, p *sdk.Plugin, target Target, call string) {
 	}
 }
 
+// Requests runs call once and gives what the plugin reports of the requests
+// that it makes, in their order: for each, the JSON of what the engine records.
+// It fails if one of them has a secret that the call was given.
+func Requests(t testing.TB, p *sdk.Plugin, target Target, call string) []string {
+	t.Helper()
+	seen := &events{}
+	if _, err := run(t.Context(), t.TempDir(), p, target, call, "apply", seen); err != nil {
+		t.Fatalf("%s: %v", call, err)
+	}
+	return seen.requests()
+}
+
 // idempotent runs the call three times: a simulation, which must predict a
 // change and make none; an apply, which must change something; and another,
 // which must not.
@@ -75,9 +87,13 @@ func idempotent(ctx context.Context, dir string, p *sdk.Plugin, target Target, c
 // once runs call in a course of its own, in mode, and says whether it
 // reports a change.
 func once(ctx context.Context, dir string, p *sdk.Plugin, target Target, call, mode string) (bool, error) {
+	return run(ctx, dir, p, target, call, mode, &events{})
+}
+
+// run is once, which leaves the events in seen.
+func run(ctx context.Context, dir string, p *sdk.Plugin, target Target, call, mode string, seen *events) (bool, error) {
 	// nothing is masked here: what the plugin reports of its requests must not
 	// have a secret that it was given (.specs/sidera-plugin-requests.md §8)
-	seen := &events{}
 	set, err := plugin.Embed(ctx, p, plugin.Options{Transport: target, Events: event.NewBus("20261230T000000Z-sdktest", nil, nil, seen)})
 	if err != nil {
 		return false, err

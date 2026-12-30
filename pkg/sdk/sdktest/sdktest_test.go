@@ -86,6 +86,20 @@ func TestReportedSecret(t *testing.T) {
 	}
 }
 
+// Requests gives what a plugin reports, in its order.
+func TestRequests(t *testing.T) {
+	p := talking()
+	p.Namespaces[0].Operations = append(p.Namespaces[0].Operations, sdk.LocalOp[in, out]{Name: "ask", Apply: func(ctx sdk.Ctx, i in, _ sdk.Plan[out]) (out, error) {
+		ctx.Report(sdk.Text{Title: "ask for " + string(i.Path), Response: "yes"})
+		ctx.Report(sdk.Text{Title: "ask again", Err: os.ErrDeadlineExceeded})
+		return out{}, nil
+	}})
+	got := Requests(t, p, Shell{}, `t.ask(path = "x", data = "")`)
+	if len(got) != 2 || !strings.Contains(got[0], `"title":"ask for x"`) || !strings.Contains(got[0], "yes") || !strings.Contains(got[1], os.ErrDeadlineExceeded.Error()) {
+		t.Errorf("%q", got)
+	}
+}
+
 func needSh(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("sh"); err != nil || os.Getuid() < 0 {

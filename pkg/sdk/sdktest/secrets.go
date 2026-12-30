@@ -124,6 +124,19 @@ func (e *events) text() string {
 	return string(b)
 }
 
+// requests are the requests that the plugin reported, each as JSON.
+func (e *events) requests() (out []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, x := range e.got {
+		if x.Type == event.Request {
+			b, _ := json.Marshal(x.Attrs)
+			out = append(out, string(b))
+		}
+	}
+	return out
+}
+
 // leak is an error if a request that the plugin reported has one of the secrets.
 func (e *events) leak(secrets []string) error {
 	e.mu.Lock()
