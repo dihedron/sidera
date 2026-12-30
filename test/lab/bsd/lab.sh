@@ -53,7 +53,11 @@ images() {
 	mkdir -p "$STATE" && chmod 700 "$STATE"
 	[[ -f "$STATE/id_ed25519" ]] || ssh-keygen -q -t ed25519 -N '' -C sidera-bsd -f "$STATE/id_ed25519"
 	for s in "${SYSTEMS[@]}"; do
-		[[ -f "$STATE/$s.qcow2" ]] || { python3 image.py "$s" "$STATE" "$STATE/id_ed25519.pub" & pids+=($!); }
+		[[ -f "$STATE/$s.qcow2" ]] && continue
+		# LXD's copy of an older one has other host keys
+		lxd image delete "$s" >/dev/null 2>&1 || true
+		python3 image.py "$s" "$STATE" "$STATE/id_ed25519.pub" &
+		pids+=($!)
 	done
 	for s in "${pids[@]}"; do wait "$s" || die "an image failed: see $STATE/*.log"; done
 }
