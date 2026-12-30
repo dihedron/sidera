@@ -1,6 +1,6 @@
 # Python with uv
 
-Status: draft of 2026-12-30, for approval; the questions are in section 9. Backlog B-74. The module `python-pip` of the library stays as it is ([sidera-ansible-rest.md](sidera-ansible-rest.md), section 3).
+Status: approved on 2026-12-30, with the points of section 9. Backlog B-74. The module `python-pip` of the library stays as it is ([sidera-ansible-rest.md](sidera-ansible-rest.md), section 3).
 
 ## 1. Purpose
 
@@ -81,7 +81,7 @@ Mocked operations for each function. Then on virtual machines of Debian 13, Ubun
 
 arm64 is not in the lab: its checksum is checked, and the program is not run.
 
-## 9. To decide
+## 9. Decided
 
 1. Two modules side by side, and `environment` with the same arguments in both, so that a course changes from one to the other with its `load` line.
 2. uv as a static program from its GitHub release, checked against a checksum in the module, in `/usr/local/bin`. One that the host has is used if it is new enough.
