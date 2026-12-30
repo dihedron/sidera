@@ -22,6 +22,8 @@ go.work.sum
 
 # generated documents and tools
 build/
+# icon and details of the Windows binary, written by packaging/winres.sh
+*.syso
 # the manual's logo, read from the theme pack by docs/build.sh
 /docs/common/artwork/logo.png
 
