@@ -1,0 +1,37 @@
+# POST https://nova.example.org/v2.1/servers | 202 Accepted |  | 412ms | partly false | again 0 | [[Content-Type application/json] [X-Subject-Token ***]]
+curl -X POST https://nova.example.org/v2.1/servers \
+  -H 'Content-Type: application/json' \
+  -H "X-Auth-Token: $X_AUTH_TOKEN" \
+  --data-raw '{"server": {"name": "it'\''s <img src=x onerror=alert(1)>"}}'
+--
+{
+  "server": {
+    "id": "7",
+    "adminPass": "***"
+  }
+}
+# GET https://nova.example.org/v2.1/servers/7 | 200 OK |  | 12ms | partly true | again 299 | []
+curl 'https://nova.example.org/v2.1/servers/7?api_key=***'
+--
+(text/html, 60 bytes: not shown, as its secrets cannot be told)
+# POST https://keystone.example.org/v3/auth/tokens | 201 Created |  | 80ms | partly true | again 0 | []
+curl -X POST https://keystone.example.org/v3/auth/tokens
+--
+(a request to sign in: its bodies are not recorded)
+# inventory.v1.Hosts/Add at inventory.example.org:443 | PermissionDenied: not you |  | 5ms | partly true | again 0 | []
+grpcurl \
+  -H "authorization: $AUTHORIZATION" \
+  -d '{"name": "a"} {"name": "b"}' \
+  inventory.example.org:443 inventory.v1.Hosts/Add
+--
+{
+  "reason": "x"
+}
+# run uname in web1 | exit code 0 |  | 5ms | partly false | again 0 | []
+uname -a
+--
+Linux web1
+# a query | 3 rows | it broke | 5ms | partly false | again 0 | []
+
+--
+

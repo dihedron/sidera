@@ -74,9 +74,11 @@ An operation that did something on a host has a small *+* at its left, which ope
 * `command` has all that ran on the host for the operation, in order: each command or script with its arguments, the user, the exit code and the time, and each file that was written or read. A script of the course is shown in full; those of sidera's own operations, such as `package.installed`, are folded. In a simulation these are the scripts that looked.
 * `stdout` and `stderr` have what a command printed, such as one of `cmd.sh` or `cmd.run`. Other operations have them when they fail, with what their script printed. Each is cut after 16 KiB.
 
-The same *+* shows what an operation changed in a file. All of it appears when the operation has ended, with its secrets masked. Of the variables of a script only the names are kept, and of its standard input the size, as passwords go there. Operations that act on the controller, such as `http.get`, run nothing on a host and have no `command`. Neither have runs of sidera before 0.26.0.
+An operation that asked a service for something, such as `http.get` or one of the plugins `lxd` and `openstack`, has two more tabs. `request` has each request over HTTP as a `curl` command, and over gRPC as one of `grpcurl`; `response` has the answers. A variable, such as `$X_AUTH_TOKEN`, stands for a secret. Bodies are shown if they are JSON or a form, as only there sidera can tell the secrets; of others there is the type and the size. A plugin must be made for this: older ones have no such tabs.
 
-WARNING: Whoever may see a run may read the scripts that it ran, also without access to the repository of the project. A password written into a script is not known to be a secret, and is shown. Pass it as a `secret()` instead.
+The same *+* shows what an operation changed in a file. All of it appears when the operation has ended, with its secrets masked. Of the variables of a script only the names are kept, and of its standard input the size, as passwords go there. Operations that act on the controller run nothing on a host and have no `command`. Neither have runs of sidera before 0.26.0.
+
+WARNING: Whoever may see a run may read the scripts that it ran, also without access to the repository of the project. A password written into a script is not known to be a secret, and is shown. Pass it as a `secret()` instead. The same holds for a secret that a service answers under a name that does not say so.
 
 ==== Runs that wait for a person
 

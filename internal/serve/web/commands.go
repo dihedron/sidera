@@ -25,15 +25,7 @@ type command struct {
 // arguments, and the files that it wrote and read. The path has the place of the
 // event that ended the operation.
 func (s *server) commands(w http.ResponseWriter, r *http.Request, by *asker) error {
-	n, err := id(r)
-	if err != nil {
-		return err
-	}
-	at, err := store.ParsePlace(r.PathValue("event"))
-	if err != nil {
-		return err
-	}
-	events, err := s.Store.Commands(r.Context(), s.Account, by.Actor, n, at)
+	events, err := s.eventsOf(r, by)
 	if err != nil {
 		return err
 	}
@@ -42,6 +34,20 @@ func (s *server) commands(w http.ResponseWriter, r *http.Request, by *asker) err
 		s.render(w, r, http.StatusOK, "run", "commands", list)
 	}
 	return err
+}
+
+// eventsOf are the events of what an operation did, by the place of its end in
+// the path.
+func (s *server) eventsOf(r *http.Request, by *asker) ([]store.Event, error) {
+	n, err := id(r)
+	if err != nil {
+		return nil, err
+	}
+	at, err := store.ParsePlace(r.PathValue("event"))
+	if err != nil {
+		return nil, err
+	}
+	return s.Store.Actions(r.Context(), s.Account, by.Actor, n, at)
 }
 
 // commandsOf makes the lines of the page from the exec events of an operation
@@ -62,12 +68,15 @@ func commandsOf(events []store.Event) (list []command, err error) {
 				Bytes                                        int64
 			} `json:"attrs"`
 		}
-		if err := json.Unmarshal(raw.Event, &e); err != nil {
+		if err := json.Unmarshal(raw.Event, &e); err != nil && e.Type != engine.Request {
 			return nil, fmt.Errorf("the event %d.%d: %w", raw.Part, raw.Seq, err)
 		}
 		a := e.Attrs
 		if e.Type == engine.Script {
 			texts[a.Hash] = a.Text
+			continue
+		}
+		if e.Type != engine.Exec {
 			continue
 		}
 		c := command{Error: a.Error}

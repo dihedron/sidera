@@ -44,18 +44,34 @@
 </tbody></table></div>{{end}}
 </section>{{end}}
 
-{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}" data-local="time">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span>{{if or .Details .Stdout .Stderr .Commands}}<details class="what"{{if .Commands}} data-commands="/runs/{{.Run}}/commands/{{.Place}}"{{end}}><summary><span>{{template "what" .}}</span></summary>
-{{with .Details}}<pre>{{visible .}}</pre>{{end}}{{if or .Stdout .Stderr .Commands}}<div class="tabs" role="radiogroup" aria-label="What to show">
-<input type="radio" name="out-{{.ID}}" id="command-{{.ID}}"{{if not .Commands}} disabled{{else if not (or .Stdout .Stderr)}} checked{{end}}><label for="command-{{.ID}}">command</label>
-<input type="radio" name="out-{{.ID}}" id="stdout-{{.ID}}"{{if .Stdout}} checked{{else}} disabled{{end}}><label for="stdout-{{.ID}}">stdout</label>
-<input type="radio" name="out-{{.ID}}" id="stderr-{{.ID}}"{{if not .Stderr}} disabled{{else if not .Stdout}} checked{{end}}><label for="stderr-{{.ID}}">stderr</label>
-<div class="commands" aria-live="polite"><p class="muted">Loading…</p></div><div><pre>{{visible .Stdout}}</pre></div><div><pre>{{visible .Stderr}}</pre></div></div>{{end}}</details>{{else}}<span class="what">{{template "what" .}}</span>{{end}}</li>
+{{define "event"}}<li class="{{.Class}}"><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z07:00"}}" data-local="time">{{.At.UTC.Format "15:04:05"}}</time><span>{{visible .Host}}</span>{{$tabs := or .Stdout .Stderr .Commands .Requests}}{{if or .Details $tabs}}<details class="what"><summary><span>{{template "what" .}}</span></summary>
+{{with .Details}}<pre>{{visible .}}</pre>{{end}}{{if $tabs}}{{$open := "request"}}{{if .Stdout}}{{$open = "stdout"}}{{else if .Stderr}}{{$open = "stderr"}}{{else if .Commands}}{{$open = "command"}}{{end}}<div class="tabs" role="radiogroup" aria-label="What to show">
+{{if .Commands}}<input type="radio" name="out-{{.ID}}" id="command-{{.ID}}"{{if eq $open "command"}} checked{{end}}><label for="command-{{.ID}}">command</label>
+{{end}}{{if .Stdout}}<input type="radio" name="out-{{.ID}}" id="stdout-{{.ID}}"{{if eq $open "stdout"}} checked{{end}}><label for="stdout-{{.ID}}">stdout</label>
+{{end}}{{if .Stderr}}<input type="radio" name="out-{{.ID}}" id="stderr-{{.ID}}"{{if eq $open "stderr"}} checked{{end}}><label for="stderr-{{.ID}}">stderr</label>
+{{end}}{{if .Requests}}<input type="radio" name="out-{{.ID}}" id="request-{{.ID}}"{{if eq $open "request"}} checked{{end}}><label for="request-{{.ID}}">request</label>
+<input type="radio" name="out-{{.ID}}" id="response-{{.ID}}"><label for="response-{{.ID}}">response</label>
+{{end}}{{if .Commands}}<div class="did" aria-live="polite" data-load="/runs/{{.Run}}/commands/{{.Place}}"><p class="muted">Loading…</p></div>{{end}}{{with .Stdout}}<div><pre>{{visible .}}</pre></div>{{end}}{{with .Stderr}}<div><pre>{{visible .}}</pre></div>{{end}}{{if .Requests}}<div class="did" aria-live="polite" data-load="/runs/{{.Run}}/requests/{{.Place}}"><p class="muted">Loading…</p></div><div class="did" aria-live="polite" data-load="/runs/{{.Run}}/responses/{{.Place}}"><p class="muted">Loading…</p></div>{{end}}</div>{{end}}</details>{{else}}<span class="what">{{template "what" .}}</span>{{end}}</li>
 {{end}}
 
 {{define "commands"}}{{if .}}<ol>{{range .}}<li>
 <pre>{{visible .Line}}</pre>
 <p class="muted">{{range $i, $fact := .Facts}}{{if $i}} · {{end}}{{visible $fact}}{{end}}</p>
 {{with .Error}}<p class="is-failed">{{visible .}}</p>{{end}}{{if .Script}}<details class="script"{{if .Open}} open{{end}}><summary>script</summary><pre>{{visible .Script}}</pre></details>{{end}}</li>{{end}}</ol>
-{{else}}<p class="muted">Nothing is recorded: the operation ran nothing on the host, or the events were deleted.</p>{{end}}{{end}}
+{{else}}{{template "nothing"}}{{end}}{{end}}
+
+{{define "requests"}}{{if not .}}{{template "nothing"}}{{end}}<ol>{{range .}}<li>
+<p>{{visible .Title}}</p>
+{{with .Request}}<pre>{{visible .}}</pre>{{end}}{{if .Partly}}<p class="muted">Not complete: secrets are masked, and what is long or of an unknown kind is left out.</p>{{end}}
+{{if .Again}}<p class="muted">Asked {{.Again}} more times, with the same answer.</p>{{end}}</li>{{end}}</ol>
+{{if .}}<p class="muted">As the plugin reported it.</p>{{end}}{{end}}
+
+{{define "responses"}}{{if not .}}{{template "nothing"}}{{end}}<ol>{{range .}}<li>
+<p>{{with .Result}}{{visible .}} <span class="muted">· </span>{{end}}<span class="muted">{{.Took}}</span></p>
+{{with .Error}}<p class="is-failed">{{visible .}}</p>{{end}}{{with .Headers}}<details class="script"><summary>headers</summary><pre>{{range .}}{{visible (index . 0)}}: {{visible (index . 1)}}
+{{end}}</pre></details>{{end}}{{with .Response}}<pre>{{visible .}}</pre>{{end}}</li>{{end}}</ol>{{end}}
 
 {{define "what"}}{{.What}} <span class="muted">{{visible .Text}}</span>{{end}}
+
+
+{{define "nothing"}}<p class="muted">Nothing is recorded: the operation did nothing here, or the events were deleted.</p>{{end}}

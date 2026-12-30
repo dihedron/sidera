@@ -61,6 +61,31 @@ func sneaky() *sdk.Plugin {
 	return p
 }
 
+// talking is content that reports a request with what it was given.
+func talking() *sdk.Plugin {
+	type secretIn struct {
+		Pass sdk.Secret `sidera:"pw"`
+	}
+	return &sdk.Plugin{Name: "t", Version: "1.0.0", Sidera: "[0.1.0,)", Namespaces: []sdk.Namespace{{Name: "t", Operations: []sdk.Operation{
+		sdk.LocalOp[secretIn, out]{Name: "tell", Apply: func(ctx sdk.Ctx, i secretIn, _ sdk.Plan[out]) (out, error) {
+			ctx.Report(sdk.Text{Title: "sign in", Request: "with " + string(i.Pass)})
+			return out{}, nil
+		}},
+	}}}}
+}
+
+// A plugin that reports a secret that it was given does not pass.
+func TestReportedSecret(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pw"), []byte("over the hills"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := once(t.Context(), dir, talking(), Shell{}, `t.tell(pw = secret("file:pw"))`, "apply")
+	if err == nil || !strings.Contains(err.Error(), `reports the request "sign in" with a secret`) {
+		t.Errorf("%v", err)
+	}
+}
+
 func needSh(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("sh"); err != nil || os.Getuid() < 0 {

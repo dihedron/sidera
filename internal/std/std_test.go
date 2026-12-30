@@ -967,6 +967,48 @@ func TestDownloadAndHTTP(t *testing.T) {
 		`kind(http.get, url = "`+tlsSrv.URL+`", ca = "ca.pem", ca_pem = local.read(src = "ca.pem").out.content)`)
 }
 
+// requests keeps the events of the requests that were sent.
+type requests []event.Event
+
+func (r *requests) Write(e event.Event) error {
+	if e.Type == event.Request {
+		*r = append(*r, e)
+	}
+	return nil
+}
+
+func (r *requests) Close() error { return nil }
+
+// The page of a run shows a request and its answer, but no body of one whose
+// body is a secret: neither the one sent nor the answer.
+func TestRequestEvents(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"given": "back"}`)
+	}))
+	defer srv.Close()
+	b := newBench(t)
+	if err := os.WriteFile(filepath.Join(b.env.Root, "tok"), []byte("harmless"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var seen requests
+	b.bus = event.NewBus("", nil, nil, &seen)
+	b.eval(`http.request(url = "`+srv.URL+`/open", body = "{\"name\": \"x\"}", headers = {"Content-Type": "application/json"}).out.status`,
+		`http.request(url = "`+srv.URL+`/shut", secret_body = secret("file:`+b.env.Root+`/tok")).out.status`)
+	if len(seen) != 2 {
+		t.Fatalf("%d requests were told, not 2: %v", len(seen), seen)
+	}
+	open, shut := fmt.Sprint(seen[0].Attrs), fmt.Sprint(seen[1].Attrs)
+	for _, want := range []string{"/open", "name", "given"} {
+		if !strings.Contains(open, want) {
+			t.Errorf("no %q in %s", want, open)
+		}
+	}
+	if !strings.Contains(shut, "/shut") || strings.Contains(shut, "harmless") || strings.Contains(shut, "given") {
+		t.Errorf("%s", shut)
+	}
+}
+
 // What changes a system runs in the lab; here, what is refused before.
 func TestRefused(t *testing.T) {
 	b := newBench(t)

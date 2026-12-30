@@ -758,6 +758,7 @@ Each unit of concurrent work has a stable, hierarchical task ID derived from the
 | `op.start` / `op.end` | task ID, host, `namespace.name`, redacted arguments, `changed`, `skipped`, `diff`, typed `out`, error, duration |
 | `script` | the text of a scriptlet, with its name and hash: once per run and plugin, before the first `exec` that names it (`sidera-serve-commands.md`) |
 | `exec` | host, plugin, scriptlet name and hash, `srlib` hash, interpreter, arguments, names of the variables, size of the standard input, become user, exit code, duration, truncated stdout/stderr; or a file written or read, a search for tools, a wait |
+| `request` | a request that an operation made to a service, with its answer, by `type`: `http`, `grpc`, `text` (`sidera-plugin-requests.md`) |
 | `log` / `warn` | from `log.*` in Starlark, from plugins (`Events.Emit`) or from scriptlet `log`/`warn` records |
 | `run.end` | totals per host (ok, changed, failed, skipped, unreachable), duration, exit code, `main` return value |
 

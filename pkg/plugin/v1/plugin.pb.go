@@ -277,6 +277,59 @@ func (Level) EnumDescriptor() ([]byte, []int) {
 	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{3}
 }
 
+// RequestType is the kind of a request. It grows: a number is never used again.
+type RequestType int32
+
+const (
+	RequestType_REQUEST_TYPE_UNSPECIFIED RequestType = 0 // refused
+	RequestType_REQUEST_TYPE_TEXT        RequestType = 1 // any other kind
+	RequestType_REQUEST_TYPE_HTTP        RequestType = 2
+	RequestType_REQUEST_TYPE_GRPC        RequestType = 3
+)
+
+// Enum value maps for RequestType.
+var (
+	RequestType_name = map[int32]string{
+		0: "REQUEST_TYPE_UNSPECIFIED",
+		1: "REQUEST_TYPE_TEXT",
+		2: "REQUEST_TYPE_HTTP",
+		3: "REQUEST_TYPE_GRPC",
+	}
+	RequestType_value = map[string]int32{
+		"REQUEST_TYPE_UNSPECIFIED": 0,
+		"REQUEST_TYPE_TEXT":        1,
+		"REQUEST_TYPE_HTTP":        2,
+		"REQUEST_TYPE_GRPC":        3,
+	}
+)
+
+func (x RequestType) Enum() *RequestType {
+	p := new(RequestType)
+	*p = x
+	return p
+}
+
+func (x RequestType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RequestType) Descriptor() protoreflect.EnumDescriptor {
+	return file_pkg_plugin_v1_plugin_proto_enumTypes[4].Descriptor()
+}
+
+func (RequestType) Type() protoreflect.EnumType {
+	return &file_pkg_plugin_v1_plugin_proto_enumTypes[4]
+}
+
+func (x RequestType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RequestType.Descriptor instead.
+func (RequestType) EnumDescriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{4}
+}
+
 // Value mirrors the schema types. A Value with no kind set is None. Paths,
 // durations ("1m30s") and enums travel as strings, records as maps. A secret
 // never travels in a Value: its place holds None, and its bytes are in the
@@ -3314,6 +3367,602 @@ func (*EmitResponse) Descriptor() ([]byte, []int) {
 	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{45}
 }
 
+type ReportRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Handle string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	// An engine that does not know the type shows the title and the result.
+	Type       RequestType `protobuf:"varint,2,opt,name=type,proto3,enum=sidera.plugin.v1.RequestType" json:"type,omitempty"`
+	Title      string      `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`   // one line, such as "create server web1"; required
+	Result     string      `protobuf:"bytes,4,opt,name=result,proto3" json:"result,omitempty"` // one line, such as "202 Accepted"
+	DurationMs int64       `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	Error      string      `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"` // no answer came: refused, timed out
+	// Names of fields and headers to mask, besides those that say what they are.
+	SecretFields []string `protobuf:"bytes,7,rep,name=secret_fields,json=secretFields,proto3" json:"secret_fields,omitempty"`
+	SignIn       bool     `protobuf:"varint,8,opt,name=sign_in,json=signIn,proto3" json:"sign_in,omitempty"` // its bodies are not recorded
+	// Types that are valid to be assigned to Details:
+	//
+	//	*ReportRequest_Http
+	//	*ReportRequest_Grpc
+	//	*ReportRequest_Text
+	Details       isReportRequest_Details `protobuf_oneof:"details"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportRequest) Reset() {
+	*x = ReportRequest{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportRequest) ProtoMessage() {}
+
+func (x *ReportRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportRequest.ProtoReflect.Descriptor instead.
+func (*ReportRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *ReportRequest) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *ReportRequest) GetType() RequestType {
+	if x != nil {
+		return x.Type
+	}
+	return RequestType_REQUEST_TYPE_UNSPECIFIED
+}
+
+func (x *ReportRequest) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *ReportRequest) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *ReportRequest) GetDurationMs() int64 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *ReportRequest) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *ReportRequest) GetSecretFields() []string {
+	if x != nil {
+		return x.SecretFields
+	}
+	return nil
+}
+
+func (x *ReportRequest) GetSignIn() bool {
+	if x != nil {
+		return x.SignIn
+	}
+	return false
+}
+
+func (x *ReportRequest) GetDetails() isReportRequest_Details {
+	if x != nil {
+		return x.Details
+	}
+	return nil
+}
+
+func (x *ReportRequest) GetHttp() *HTTPRequest {
+	if x != nil {
+		if x, ok := x.Details.(*ReportRequest_Http); ok {
+			return x.Http
+		}
+	}
+	return nil
+}
+
+func (x *ReportRequest) GetGrpc() *GRPCRequest {
+	if x != nil {
+		if x, ok := x.Details.(*ReportRequest_Grpc); ok {
+			return x.Grpc
+		}
+	}
+	return nil
+}
+
+func (x *ReportRequest) GetText() *TextRequest {
+	if x != nil {
+		if x, ok := x.Details.(*ReportRequest_Text); ok {
+			return x.Text
+		}
+	}
+	return nil
+}
+
+type isReportRequest_Details interface {
+	isReportRequest_Details()
+}
+
+type ReportRequest_Http struct {
+	Http *HTTPRequest `protobuf:"bytes,10,opt,name=http,proto3,oneof"`
+}
+
+type ReportRequest_Grpc struct {
+	Grpc *GRPCRequest `protobuf:"bytes,11,opt,name=grpc,proto3,oneof"`
+}
+
+type ReportRequest_Text struct {
+	Text *TextRequest `protobuf:"bytes,12,opt,name=text,proto3,oneof"`
+}
+
+func (*ReportRequest_Http) isReportRequest_Details() {}
+
+func (*ReportRequest_Grpc) isReportRequest_Details() {}
+
+func (*ReportRequest_Text) isReportRequest_Details() {}
+
+type ReportResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportResponse) Reset() {
+	*x = ReportResponse{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportResponse) ProtoMessage() {}
+
+func (x *ReportResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportResponse.ProtoReflect.Descriptor instead.
+func (*ReportResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{47}
+}
+
+type HTTPRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Method          string                 `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`
+	Url             string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	RequestHeaders  []*Header              `protobuf:"bytes,3,rep,name=request_headers,json=requestHeaders,proto3" json:"request_headers,omitempty"`
+	Request         *Body                  `protobuf:"bytes,4,opt,name=request,proto3" json:"request,omitempty"`
+	Status          int32                  `protobuf:"varint,5,opt,name=status,proto3" json:"status,omitempty"` // 0: no answer
+	ResponseHeaders []*Header              `protobuf:"bytes,6,rep,name=response_headers,json=responseHeaders,proto3" json:"response_headers,omitempty"`
+	Response        *Body                  `protobuf:"bytes,7,opt,name=response,proto3" json:"response,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *HTTPRequest) Reset() {
+	*x = HTTPRequest{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HTTPRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HTTPRequest) ProtoMessage() {}
+
+func (x *HTTPRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HTTPRequest.ProtoReflect.Descriptor instead.
+func (*HTTPRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *HTTPRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *HTTPRequest) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *HTTPRequest) GetRequestHeaders() []*Header {
+	if x != nil {
+		return x.RequestHeaders
+	}
+	return nil
+}
+
+func (x *HTTPRequest) GetRequest() *Body {
+	if x != nil {
+		return x.Request
+	}
+	return nil
+}
+
+func (x *HTTPRequest) GetStatus() int32 {
+	if x != nil {
+		return x.Status
+	}
+	return 0
+}
+
+func (x *HTTPRequest) GetResponseHeaders() []*Header {
+	if x != nil {
+		return x.ResponseHeaders
+	}
+	return nil
+}
+
+func (x *HTTPRequest) GetResponse() *Body {
+	if x != nil {
+		return x.Response
+	}
+	return nil
+}
+
+type GRPCRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Target           string                 `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"` // host:port
+	Method           string                 `protobuf:"bytes,2,opt,name=method,proto3" json:"method,omitempty"` // package.Service/Method
+	ClientStream     bool                   `protobuf:"varint,3,opt,name=client_stream,json=clientStream,proto3" json:"client_stream,omitempty"`
+	ServerStream     bool                   `protobuf:"varint,4,opt,name=server_stream,json=serverStream,proto3" json:"server_stream,omitempty"`
+	RequestMetadata  []*Header              `protobuf:"bytes,5,rep,name=request_metadata,json=requestMetadata,proto3" json:"request_metadata,omitempty"`
+	Requests         []*Body                `protobuf:"bytes,6,rep,name=requests,proto3" json:"requests,omitempty"`                              // the first ones, as JSON
+	RequestCount     int64                  `protobuf:"varint,7,opt,name=request_count,json=requestCount,proto3" json:"request_count,omitempty"` // of all
+	Code             int32                  `protobuf:"varint,8,opt,name=code,proto3" json:"code,omitempty"`                                     // the status of gRPC
+	Message          string                 `protobuf:"bytes,9,opt,name=message,proto3" json:"message,omitempty"`
+	StatusDetails    []*Body                `protobuf:"bytes,10,rep,name=status_details,json=statusDetails,proto3" json:"status_details,omitempty"`
+	ResponseMetadata []*Header              `protobuf:"bytes,11,rep,name=response_metadata,json=responseMetadata,proto3" json:"response_metadata,omitempty"` // headers and trailers
+	Responses        []*Body                `protobuf:"bytes,12,rep,name=responses,proto3" json:"responses,omitempty"`
+	ResponseCount    int64                  `protobuf:"varint,13,opt,name=response_count,json=responseCount,proto3" json:"response_count,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *GRPCRequest) Reset() {
+	*x = GRPCRequest{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GRPCRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GRPCRequest) ProtoMessage() {}
+
+func (x *GRPCRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GRPCRequest.ProtoReflect.Descriptor instead.
+func (*GRPCRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *GRPCRequest) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *GRPCRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *GRPCRequest) GetClientStream() bool {
+	if x != nil {
+		return x.ClientStream
+	}
+	return false
+}
+
+func (x *GRPCRequest) GetServerStream() bool {
+	if x != nil {
+		return x.ServerStream
+	}
+	return false
+}
+
+func (x *GRPCRequest) GetRequestMetadata() []*Header {
+	if x != nil {
+		return x.RequestMetadata
+	}
+	return nil
+}
+
+func (x *GRPCRequest) GetRequests() []*Body {
+	if x != nil {
+		return x.Requests
+	}
+	return nil
+}
+
+func (x *GRPCRequest) GetRequestCount() int64 {
+	if x != nil {
+		return x.RequestCount
+	}
+	return 0
+}
+
+func (x *GRPCRequest) GetCode() int32 {
+	if x != nil {
+		return x.Code
+	}
+	return 0
+}
+
+func (x *GRPCRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *GRPCRequest) GetStatusDetails() []*Body {
+	if x != nil {
+		return x.StatusDetails
+	}
+	return nil
+}
+
+func (x *GRPCRequest) GetResponseMetadata() []*Header {
+	if x != nil {
+		return x.ResponseMetadata
+	}
+	return nil
+}
+
+func (x *GRPCRequest) GetResponses() []*Body {
+	if x != nil {
+		return x.Responses
+	}
+	return nil
+}
+
+func (x *GRPCRequest) GetResponseCount() int64 {
+	if x != nil {
+		return x.ResponseCount
+	}
+	return 0
+}
+
+type TextRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Request       string                 `protobuf:"bytes,1,opt,name=request,proto3" json:"request,omitempty"`
+	Response      string                 `protobuf:"bytes,2,opt,name=response,proto3" json:"response,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TextRequest) Reset() {
+	*x = TextRequest{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TextRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TextRequest) ProtoMessage() {}
+
+func (x *TextRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TextRequest.ProtoReflect.Descriptor instead.
+func (*TextRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *TextRequest) GetRequest() string {
+	if x != nil {
+		return x.Request
+	}
+	return ""
+}
+
+func (x *TextRequest) GetResponse() string {
+	if x != nil {
+		return x.Response
+	}
+	return ""
+}
+
+type Header struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Header) Reset() {
+	*x = Header{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Header) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Header) ProtoMessage() {}
+
+func (x *Header) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Header.ProtoReflect.Descriptor instead.
+func (*Header) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *Header) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Header) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+type Body struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ContentType   string                 `protobuf:"bytes,1,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Content       []byte                 `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"` // may be cut
+	Size          int64                  `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`      // of the whole
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Body) Reset() {
+	*x = Body{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Body) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Body) ProtoMessage() {}
+
+func (x *Body) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Body.ProtoReflect.Descriptor instead.
+func (*Body) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *Body) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *Body) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *Body) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
 var File_pkg_plugin_v1_plugin_proto protoreflect.FileDescriptor
 
 const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
@@ -3563,7 +4212,56 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x0e\n" +
-	"\fEmitResponse*\xed\x01\n" +
+	"\fEmitResponse\"\xa7\x03\n" +
+	"\rReportRequest\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x121\n" +
+	"\x04type\x18\x02 \x01(\x0e2\x1d.sidera.plugin.v1.RequestTypeR\x04type\x12\x14\n" +
+	"\x05title\x18\x03 \x01(\tR\x05title\x12\x16\n" +
+	"\x06result\x18\x04 \x01(\tR\x06result\x12\x1f\n" +
+	"\vduration_ms\x18\x05 \x01(\x03R\n" +
+	"durationMs\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12#\n" +
+	"\rsecret_fields\x18\a \x03(\tR\fsecretFields\x12\x17\n" +
+	"\asign_in\x18\b \x01(\bR\x06signIn\x123\n" +
+	"\x04http\x18\n" +
+	" \x01(\v2\x1d.sidera.plugin.v1.HTTPRequestH\x00R\x04http\x123\n" +
+	"\x04grpc\x18\v \x01(\v2\x1d.sidera.plugin.v1.GRPCRequestH\x00R\x04grpc\x123\n" +
+	"\x04text\x18\f \x01(\v2\x1d.sidera.plugin.v1.TextRequestH\x00R\x04textB\t\n" +
+	"\adetails\"\x10\n" +
+	"\x0eReportResponse\"\xbd\x02\n" +
+	"\vHTTPRequest\x12\x16\n" +
+	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12A\n" +
+	"\x0frequest_headers\x18\x03 \x03(\v2\x18.sidera.plugin.v1.HeaderR\x0erequestHeaders\x120\n" +
+	"\arequest\x18\x04 \x01(\v2\x16.sidera.plugin.v1.BodyR\arequest\x12\x16\n" +
+	"\x06status\x18\x05 \x01(\x05R\x06status\x12C\n" +
+	"\x10response_headers\x18\x06 \x03(\v2\x18.sidera.plugin.v1.HeaderR\x0fresponseHeaders\x122\n" +
+	"\bresponse\x18\a \x01(\v2\x16.sidera.plugin.v1.BodyR\bresponse\"\xb6\x04\n" +
+	"\vGRPCRequest\x12\x16\n" +
+	"\x06target\x18\x01 \x01(\tR\x06target\x12\x16\n" +
+	"\x06method\x18\x02 \x01(\tR\x06method\x12#\n" +
+	"\rclient_stream\x18\x03 \x01(\bR\fclientStream\x12#\n" +
+	"\rserver_stream\x18\x04 \x01(\bR\fserverStream\x12C\n" +
+	"\x10request_metadata\x18\x05 \x03(\v2\x18.sidera.plugin.v1.HeaderR\x0frequestMetadata\x122\n" +
+	"\brequests\x18\x06 \x03(\v2\x16.sidera.plugin.v1.BodyR\brequests\x12#\n" +
+	"\rrequest_count\x18\a \x01(\x03R\frequestCount\x12\x12\n" +
+	"\x04code\x18\b \x01(\x05R\x04code\x12\x18\n" +
+	"\amessage\x18\t \x01(\tR\amessage\x12=\n" +
+	"\x0estatus_details\x18\n" +
+	" \x03(\v2\x16.sidera.plugin.v1.BodyR\rstatusDetails\x12E\n" +
+	"\x11response_metadata\x18\v \x03(\v2\x18.sidera.plugin.v1.HeaderR\x10responseMetadata\x124\n" +
+	"\tresponses\x18\f \x03(\v2\x16.sidera.plugin.v1.BodyR\tresponses\x12%\n" +
+	"\x0eresponse_count\x18\r \x01(\x03R\rresponseCount\"C\n" +
+	"\vTextRequest\x12\x18\n" +
+	"\arequest\x18\x01 \x01(\tR\arequest\x12\x1a\n" +
+	"\bresponse\x18\x02 \x01(\tR\bresponse\"2\n" +
+	"\x06Header\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"W\n" +
+	"\x04Body\x12!\n" +
+	"\fcontent_type\x18\x01 \x01(\tR\vcontentType\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x03R\x04size*\xed\x01\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_BOOL\x10\x01\x12\f\n" +
@@ -3599,7 +4297,12 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"LEVEL_INFO\x10\x02\x12\x0e\n" +
 	"\n" +
 	"LEVEL_WARN\x10\x03\x12\x12\n" +
-	"\x0eLEVEL_PROGRESS\x10\x042\xbd\x04\n" +
+	"\x0eLEVEL_PROGRESS\x10\x04*p\n" +
+	"\vRequestType\x12\x1c\n" +
+	"\x18REQUEST_TYPE_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11REQUEST_TYPE_TEXT\x10\x01\x12\x15\n" +
+	"\x11REQUEST_TYPE_HTTP\x10\x02\x12\x15\n" +
+	"\x11REQUEST_TYPE_GRPC\x10\x032\xbd\x04\n" +
 	"\bProvider\x12O\n" +
 	"\vGetManifest\x12$.sidera.plugin.v1.GetManifestRequest\x1a\x1a.sidera.plugin.v1.Manifest\x12T\n" +
 	"\tConfigure\x12\".sidera.plugin.v1.ConfigureRequest\x1a#.sidera.plugin.v1.ConfigureResponse\x12F\n" +
@@ -3620,9 +4323,10 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x04Exec\x12\x1d.sidera.plugin.v1.ExecRequest\x1a\x1e.sidera.plugin.v1.ExecResponse\x12D\n" +
 	"\x03Put\x12\x1c.sidera.plugin.v1.PutRequest\x1a\x1d.sidera.plugin.v1.PutResponse(\x01\x12D\n" +
 	"\x03Get\x12\x1c.sidera.plugin.v1.GetRequest\x1a\x1d.sidera.plugin.v1.GetResponse0\x01\x12Q\n" +
-	"\bFeatures\x12!.sidera.plugin.v1.FeaturesRequest\x1a\".sidera.plugin.v1.FeaturesResponse2O\n" +
+	"\bFeatures\x12!.sidera.plugin.v1.FeaturesRequest\x1a\".sidera.plugin.v1.FeaturesResponse2\x9c\x01\n" +
 	"\x06Events\x12E\n" +
-	"\x04Emit\x12\x1d.sidera.plugin.v1.EmitRequest\x1a\x1e.sidera.plugin.v1.EmitResponseB3Z1github.com/dihedron/sidera/pkg/plugin/v1;pluginv1b\x06proto3"
+	"\x04Emit\x12\x1d.sidera.plugin.v1.EmitRequest\x1a\x1e.sidera.plugin.v1.EmitResponse\x12K\n" +
+	"\x06Report\x12\x1f.sidera.plugin.v1.ReportRequest\x1a .sidera.plugin.v1.ReportResponseB3Z1github.com/dihedron/sidera/pkg/plugin/v1;pluginv1b\x06proto3"
 
 var (
 	file_pkg_plugin_v1_plugin_proto_rawDescOnce sync.Once
@@ -3636,158 +4340,181 @@ func file_pkg_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 	return file_pkg_plugin_v1_plugin_proto_rawDescData
 }
 
-var file_pkg_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_pkg_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 56)
+var file_pkg_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_pkg_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 63)
 var file_pkg_plugin_v1_plugin_proto_goTypes = []any{
 	(Kind)(0),                  // 0: sidera.plugin.v1.Kind
 	(OperationKind)(0),         // 1: sidera.plugin.v1.OperationKind
 	(Effect)(0),                // 2: sidera.plugin.v1.Effect
 	(Level)(0),                 // 3: sidera.plugin.v1.Level
-	(*Value)(nil),              // 4: sidera.plugin.v1.Value
-	(*List)(nil),               // 5: sidera.plugin.v1.List
-	(*Map)(nil),                // 6: sidera.plugin.v1.Map
-	(*Type)(nil),               // 7: sidera.plugin.v1.Type
-	(*Schema)(nil),             // 8: sidera.plugin.v1.Schema
-	(*Field)(nil),              // 9: sidera.plugin.v1.Field
-	(*GetManifestRequest)(nil), // 10: sidera.plugin.v1.GetManifestRequest
-	(*Manifest)(nil),           // 11: sidera.plugin.v1.Manifest
-	(*Channel)(nil),            // 12: sidera.plugin.v1.Channel
-	(*SendRequest)(nil),        // 13: sidera.plugin.v1.SendRequest
-	(*SendResponse)(nil),       // 14: sidera.plugin.v1.SendResponse
-	(*Notice)(nil),             // 15: sidera.plugin.v1.Notice
-	(*NoticeOf)(nil),           // 16: sidera.plugin.v1.NoticeOf
-	(*NoticeRun)(nil),          // 17: sidera.plugin.v1.NoticeRun
-	(*ResolveRequest)(nil),     // 18: sidera.plugin.v1.ResolveRequest
-	(*ResolveResponse)(nil),    // 19: sidera.plugin.v1.ResolveResponse
-	(*ReleaseRequest)(nil),     // 20: sidera.plugin.v1.ReleaseRequest
-	(*ReleaseResponse)(nil),    // 21: sidera.plugin.v1.ReleaseResponse
-	(*Operation)(nil),          // 22: sidera.plugin.v1.Operation
-	(*ConfigureRequest)(nil),   // 23: sidera.plugin.v1.ConfigureRequest
-	(*ConfigureResponse)(nil),  // 24: sidera.plugin.v1.ConfigureResponse
-	(*CallRequest)(nil),        // 25: sidera.plugin.v1.CallRequest
-	(*CallResponse)(nil),       // 26: sidera.plugin.v1.CallResponse
-	(*Error)(nil),              // 27: sidera.plugin.v1.Error
-	(*ConnectRequest)(nil),     // 28: sidera.plugin.v1.ConnectRequest
-	(*ConnectResponse)(nil),    // 29: sidera.plugin.v1.ConnectResponse
-	(*DisconnectRequest)(nil),  // 30: sidera.plugin.v1.DisconnectRequest
-	(*DisconnectResponse)(nil), // 31: sidera.plugin.v1.DisconnectResponse
-	(*ShutdownRequest)(nil),    // 32: sidera.plugin.v1.ShutdownRequest
-	(*ShutdownResponse)(nil),   // 33: sidera.plugin.v1.ShutdownResponse
-	(*ListRequest)(nil),        // 34: sidera.plugin.v1.ListRequest
-	(*ListResponse)(nil),       // 35: sidera.plugin.v1.ListResponse
-	(*Group)(nil),              // 36: sidera.plugin.v1.Group
-	(*Host)(nil),               // 37: sidera.plugin.v1.Host
-	(*ExecRequest)(nil),        // 38: sidera.plugin.v1.ExecRequest
-	(*ExecResponse)(nil),       // 39: sidera.plugin.v1.ExecResponse
-	(*Record)(nil),             // 40: sidera.plugin.v1.Record
-	(*PutRequest)(nil),         // 41: sidera.plugin.v1.PutRequest
-	(*PutHeader)(nil),          // 42: sidera.plugin.v1.PutHeader
-	(*PutResponse)(nil),        // 43: sidera.plugin.v1.PutResponse
-	(*GetRequest)(nil),         // 44: sidera.plugin.v1.GetRequest
-	(*GetResponse)(nil),        // 45: sidera.plugin.v1.GetResponse
-	(*FeaturesRequest)(nil),    // 46: sidera.plugin.v1.FeaturesRequest
-	(*FeaturesResponse)(nil),   // 47: sidera.plugin.v1.FeaturesResponse
-	(*EmitRequest)(nil),        // 48: sidera.plugin.v1.EmitRequest
-	(*EmitResponse)(nil),       // 49: sidera.plugin.v1.EmitResponse
-	nil,                        // 50: sidera.plugin.v1.Map.FieldsEntry
-	nil,                        // 51: sidera.plugin.v1.SendRequest.SecretsEntry
-	nil,                        // 52: sidera.plugin.v1.ConfigureRequest.SecretsEntry
-	nil,                        // 53: sidera.plugin.v1.CallRequest.SecretsEntry
-	nil,                        // 54: sidera.plugin.v1.CallResponse.SecretsEntry
-	nil,                        // 55: sidera.plugin.v1.ConnectRequest.SecretsEntry
-	nil,                        // 56: sidera.plugin.v1.ListRequest.SecretsEntry
-	nil,                        // 57: sidera.plugin.v1.ExecRequest.EnvEntry
-	nil,                        // 58: sidera.plugin.v1.FeaturesResponse.FeaturesEntry
-	nil,                        // 59: sidera.plugin.v1.EmitRequest.FieldsEntry
+	(RequestType)(0),           // 4: sidera.plugin.v1.RequestType
+	(*Value)(nil),              // 5: sidera.plugin.v1.Value
+	(*List)(nil),               // 6: sidera.plugin.v1.List
+	(*Map)(nil),                // 7: sidera.plugin.v1.Map
+	(*Type)(nil),               // 8: sidera.plugin.v1.Type
+	(*Schema)(nil),             // 9: sidera.plugin.v1.Schema
+	(*Field)(nil),              // 10: sidera.plugin.v1.Field
+	(*GetManifestRequest)(nil), // 11: sidera.plugin.v1.GetManifestRequest
+	(*Manifest)(nil),           // 12: sidera.plugin.v1.Manifest
+	(*Channel)(nil),            // 13: sidera.plugin.v1.Channel
+	(*SendRequest)(nil),        // 14: sidera.plugin.v1.SendRequest
+	(*SendResponse)(nil),       // 15: sidera.plugin.v1.SendResponse
+	(*Notice)(nil),             // 16: sidera.plugin.v1.Notice
+	(*NoticeOf)(nil),           // 17: sidera.plugin.v1.NoticeOf
+	(*NoticeRun)(nil),          // 18: sidera.plugin.v1.NoticeRun
+	(*ResolveRequest)(nil),     // 19: sidera.plugin.v1.ResolveRequest
+	(*ResolveResponse)(nil),    // 20: sidera.plugin.v1.ResolveResponse
+	(*ReleaseRequest)(nil),     // 21: sidera.plugin.v1.ReleaseRequest
+	(*ReleaseResponse)(nil),    // 22: sidera.plugin.v1.ReleaseResponse
+	(*Operation)(nil),          // 23: sidera.plugin.v1.Operation
+	(*ConfigureRequest)(nil),   // 24: sidera.plugin.v1.ConfigureRequest
+	(*ConfigureResponse)(nil),  // 25: sidera.plugin.v1.ConfigureResponse
+	(*CallRequest)(nil),        // 26: sidera.plugin.v1.CallRequest
+	(*CallResponse)(nil),       // 27: sidera.plugin.v1.CallResponse
+	(*Error)(nil),              // 28: sidera.plugin.v1.Error
+	(*ConnectRequest)(nil),     // 29: sidera.plugin.v1.ConnectRequest
+	(*ConnectResponse)(nil),    // 30: sidera.plugin.v1.ConnectResponse
+	(*DisconnectRequest)(nil),  // 31: sidera.plugin.v1.DisconnectRequest
+	(*DisconnectResponse)(nil), // 32: sidera.plugin.v1.DisconnectResponse
+	(*ShutdownRequest)(nil),    // 33: sidera.plugin.v1.ShutdownRequest
+	(*ShutdownResponse)(nil),   // 34: sidera.plugin.v1.ShutdownResponse
+	(*ListRequest)(nil),        // 35: sidera.plugin.v1.ListRequest
+	(*ListResponse)(nil),       // 36: sidera.plugin.v1.ListResponse
+	(*Group)(nil),              // 37: sidera.plugin.v1.Group
+	(*Host)(nil),               // 38: sidera.plugin.v1.Host
+	(*ExecRequest)(nil),        // 39: sidera.plugin.v1.ExecRequest
+	(*ExecResponse)(nil),       // 40: sidera.plugin.v1.ExecResponse
+	(*Record)(nil),             // 41: sidera.plugin.v1.Record
+	(*PutRequest)(nil),         // 42: sidera.plugin.v1.PutRequest
+	(*PutHeader)(nil),          // 43: sidera.plugin.v1.PutHeader
+	(*PutResponse)(nil),        // 44: sidera.plugin.v1.PutResponse
+	(*GetRequest)(nil),         // 45: sidera.plugin.v1.GetRequest
+	(*GetResponse)(nil),        // 46: sidera.plugin.v1.GetResponse
+	(*FeaturesRequest)(nil),    // 47: sidera.plugin.v1.FeaturesRequest
+	(*FeaturesResponse)(nil),   // 48: sidera.plugin.v1.FeaturesResponse
+	(*EmitRequest)(nil),        // 49: sidera.plugin.v1.EmitRequest
+	(*EmitResponse)(nil),       // 50: sidera.plugin.v1.EmitResponse
+	(*ReportRequest)(nil),      // 51: sidera.plugin.v1.ReportRequest
+	(*ReportResponse)(nil),     // 52: sidera.plugin.v1.ReportResponse
+	(*HTTPRequest)(nil),        // 53: sidera.plugin.v1.HTTPRequest
+	(*GRPCRequest)(nil),        // 54: sidera.plugin.v1.GRPCRequest
+	(*TextRequest)(nil),        // 55: sidera.plugin.v1.TextRequest
+	(*Header)(nil),             // 56: sidera.plugin.v1.Header
+	(*Body)(nil),               // 57: sidera.plugin.v1.Body
+	nil,                        // 58: sidera.plugin.v1.Map.FieldsEntry
+	nil,                        // 59: sidera.plugin.v1.SendRequest.SecretsEntry
+	nil,                        // 60: sidera.plugin.v1.ConfigureRequest.SecretsEntry
+	nil,                        // 61: sidera.plugin.v1.CallRequest.SecretsEntry
+	nil,                        // 62: sidera.plugin.v1.CallResponse.SecretsEntry
+	nil,                        // 63: sidera.plugin.v1.ConnectRequest.SecretsEntry
+	nil,                        // 64: sidera.plugin.v1.ListRequest.SecretsEntry
+	nil,                        // 65: sidera.plugin.v1.ExecRequest.EnvEntry
+	nil,                        // 66: sidera.plugin.v1.FeaturesResponse.FeaturesEntry
+	nil,                        // 67: sidera.plugin.v1.EmitRequest.FieldsEntry
 }
 var file_pkg_plugin_v1_plugin_proto_depIdxs = []int32{
-	5,  // 0: sidera.plugin.v1.Value.list:type_name -> sidera.plugin.v1.List
-	6,  // 1: sidera.plugin.v1.Value.map:type_name -> sidera.plugin.v1.Map
-	4,  // 2: sidera.plugin.v1.List.items:type_name -> sidera.plugin.v1.Value
-	50, // 3: sidera.plugin.v1.Map.fields:type_name -> sidera.plugin.v1.Map.FieldsEntry
+	6,  // 0: sidera.plugin.v1.Value.list:type_name -> sidera.plugin.v1.List
+	7,  // 1: sidera.plugin.v1.Value.map:type_name -> sidera.plugin.v1.Map
+	5,  // 2: sidera.plugin.v1.List.items:type_name -> sidera.plugin.v1.Value
+	58, // 3: sidera.plugin.v1.Map.fields:type_name -> sidera.plugin.v1.Map.FieldsEntry
 	0,  // 4: sidera.plugin.v1.Type.kind:type_name -> sidera.plugin.v1.Kind
-	7,  // 5: sidera.plugin.v1.Type.elem:type_name -> sidera.plugin.v1.Type
-	8,  // 6: sidera.plugin.v1.Type.record:type_name -> sidera.plugin.v1.Schema
-	9,  // 7: sidera.plugin.v1.Schema.fields:type_name -> sidera.plugin.v1.Field
-	7,  // 8: sidera.plugin.v1.Field.type:type_name -> sidera.plugin.v1.Type
-	4,  // 9: sidera.plugin.v1.Field.default:type_name -> sidera.plugin.v1.Value
-	22, // 10: sidera.plugin.v1.Manifest.operations:type_name -> sidera.plugin.v1.Operation
-	8,  // 11: sidera.plugin.v1.Manifest.config:type_name -> sidera.plugin.v1.Schema
-	8,  // 12: sidera.plugin.v1.Manifest.fleet:type_name -> sidera.plugin.v1.Schema
-	12, // 13: sidera.plugin.v1.Manifest.channels:type_name -> sidera.plugin.v1.Channel
-	8,  // 14: sidera.plugin.v1.Channel.settings:type_name -> sidera.plugin.v1.Schema
-	6,  // 15: sidera.plugin.v1.SendRequest.settings:type_name -> sidera.plugin.v1.Map
-	51, // 16: sidera.plugin.v1.SendRequest.secrets:type_name -> sidera.plugin.v1.SendRequest.SecretsEntry
-	15, // 17: sidera.plugin.v1.SendRequest.notice:type_name -> sidera.plugin.v1.Notice
-	27, // 18: sidera.plugin.v1.SendResponse.error:type_name -> sidera.plugin.v1.Error
-	16, // 19: sidera.plugin.v1.Notice.voyage:type_name -> sidera.plugin.v1.NoticeOf
-	16, // 20: sidera.plugin.v1.Notice.project:type_name -> sidera.plugin.v1.NoticeOf
-	17, // 21: sidera.plugin.v1.Notice.run:type_name -> sidera.plugin.v1.NoticeRun
+	8,  // 5: sidera.plugin.v1.Type.elem:type_name -> sidera.plugin.v1.Type
+	9,  // 6: sidera.plugin.v1.Type.record:type_name -> sidera.plugin.v1.Schema
+	10, // 7: sidera.plugin.v1.Schema.fields:type_name -> sidera.plugin.v1.Field
+	8,  // 8: sidera.plugin.v1.Field.type:type_name -> sidera.plugin.v1.Type
+	5,  // 9: sidera.plugin.v1.Field.default:type_name -> sidera.plugin.v1.Value
+	23, // 10: sidera.plugin.v1.Manifest.operations:type_name -> sidera.plugin.v1.Operation
+	9,  // 11: sidera.plugin.v1.Manifest.config:type_name -> sidera.plugin.v1.Schema
+	9,  // 12: sidera.plugin.v1.Manifest.fleet:type_name -> sidera.plugin.v1.Schema
+	13, // 13: sidera.plugin.v1.Manifest.channels:type_name -> sidera.plugin.v1.Channel
+	9,  // 14: sidera.plugin.v1.Channel.settings:type_name -> sidera.plugin.v1.Schema
+	7,  // 15: sidera.plugin.v1.SendRequest.settings:type_name -> sidera.plugin.v1.Map
+	59, // 16: sidera.plugin.v1.SendRequest.secrets:type_name -> sidera.plugin.v1.SendRequest.SecretsEntry
+	16, // 17: sidera.plugin.v1.SendRequest.notice:type_name -> sidera.plugin.v1.Notice
+	28, // 18: sidera.plugin.v1.SendResponse.error:type_name -> sidera.plugin.v1.Error
+	17, // 19: sidera.plugin.v1.Notice.voyage:type_name -> sidera.plugin.v1.NoticeOf
+	17, // 20: sidera.plugin.v1.Notice.project:type_name -> sidera.plugin.v1.NoticeOf
+	18, // 21: sidera.plugin.v1.Notice.run:type_name -> sidera.plugin.v1.NoticeRun
 	1,  // 22: sidera.plugin.v1.Operation.kind:type_name -> sidera.plugin.v1.OperationKind
-	8,  // 23: sidera.plugin.v1.Operation.input:type_name -> sidera.plugin.v1.Schema
-	8,  // 24: sidera.plugin.v1.Operation.output:type_name -> sidera.plugin.v1.Schema
+	9,  // 23: sidera.plugin.v1.Operation.input:type_name -> sidera.plugin.v1.Schema
+	9,  // 24: sidera.plugin.v1.Operation.output:type_name -> sidera.plugin.v1.Schema
 	2,  // 25: sidera.plugin.v1.Operation.effect:type_name -> sidera.plugin.v1.Effect
-	6,  // 26: sidera.plugin.v1.ConfigureRequest.config:type_name -> sidera.plugin.v1.Map
-	52, // 27: sidera.plugin.v1.ConfigureRequest.secrets:type_name -> sidera.plugin.v1.ConfigureRequest.SecretsEntry
-	6,  // 28: sidera.plugin.v1.CallRequest.args:type_name -> sidera.plugin.v1.Map
-	53, // 29: sidera.plugin.v1.CallRequest.secrets:type_name -> sidera.plugin.v1.CallRequest.SecretsEntry
-	26, // 30: sidera.plugin.v1.CallRequest.plan:type_name -> sidera.plugin.v1.CallResponse
-	6,  // 31: sidera.plugin.v1.CallResponse.output:type_name -> sidera.plugin.v1.Map
-	54, // 32: sidera.plugin.v1.CallResponse.secrets:type_name -> sidera.plugin.v1.CallResponse.SecretsEntry
-	27, // 33: sidera.plugin.v1.CallResponse.error:type_name -> sidera.plugin.v1.Error
-	6,  // 34: sidera.plugin.v1.ConnectRequest.config:type_name -> sidera.plugin.v1.Map
-	55, // 35: sidera.plugin.v1.ConnectRequest.secrets:type_name -> sidera.plugin.v1.ConnectRequest.SecretsEntry
-	27, // 36: sidera.plugin.v1.ConnectResponse.error:type_name -> sidera.plugin.v1.Error
-	6,  // 37: sidera.plugin.v1.ListRequest.config:type_name -> sidera.plugin.v1.Map
-	56, // 38: sidera.plugin.v1.ListRequest.secrets:type_name -> sidera.plugin.v1.ListRequest.SecretsEntry
-	36, // 39: sidera.plugin.v1.ListResponse.groups:type_name -> sidera.plugin.v1.Group
-	37, // 40: sidera.plugin.v1.ListResponse.hosts:type_name -> sidera.plugin.v1.Host
-	6,  // 41: sidera.plugin.v1.Group.vars:type_name -> sidera.plugin.v1.Map
-	6,  // 42: sidera.plugin.v1.Host.vars:type_name -> sidera.plugin.v1.Map
-	57, // 43: sidera.plugin.v1.ExecRequest.env:type_name -> sidera.plugin.v1.ExecRequest.EnvEntry
-	40, // 44: sidera.plugin.v1.ExecResponse.records:type_name -> sidera.plugin.v1.Record
-	42, // 45: sidera.plugin.v1.PutRequest.header:type_name -> sidera.plugin.v1.PutHeader
-	58, // 46: sidera.plugin.v1.FeaturesResponse.features:type_name -> sidera.plugin.v1.FeaturesResponse.FeaturesEntry
+	7,  // 26: sidera.plugin.v1.ConfigureRequest.config:type_name -> sidera.plugin.v1.Map
+	60, // 27: sidera.plugin.v1.ConfigureRequest.secrets:type_name -> sidera.plugin.v1.ConfigureRequest.SecretsEntry
+	7,  // 28: sidera.plugin.v1.CallRequest.args:type_name -> sidera.plugin.v1.Map
+	61, // 29: sidera.plugin.v1.CallRequest.secrets:type_name -> sidera.plugin.v1.CallRequest.SecretsEntry
+	27, // 30: sidera.plugin.v1.CallRequest.plan:type_name -> sidera.plugin.v1.CallResponse
+	7,  // 31: sidera.plugin.v1.CallResponse.output:type_name -> sidera.plugin.v1.Map
+	62, // 32: sidera.plugin.v1.CallResponse.secrets:type_name -> sidera.plugin.v1.CallResponse.SecretsEntry
+	28, // 33: sidera.plugin.v1.CallResponse.error:type_name -> sidera.plugin.v1.Error
+	7,  // 34: sidera.plugin.v1.ConnectRequest.config:type_name -> sidera.plugin.v1.Map
+	63, // 35: sidera.plugin.v1.ConnectRequest.secrets:type_name -> sidera.plugin.v1.ConnectRequest.SecretsEntry
+	28, // 36: sidera.plugin.v1.ConnectResponse.error:type_name -> sidera.plugin.v1.Error
+	7,  // 37: sidera.plugin.v1.ListRequest.config:type_name -> sidera.plugin.v1.Map
+	64, // 38: sidera.plugin.v1.ListRequest.secrets:type_name -> sidera.plugin.v1.ListRequest.SecretsEntry
+	37, // 39: sidera.plugin.v1.ListResponse.groups:type_name -> sidera.plugin.v1.Group
+	38, // 40: sidera.plugin.v1.ListResponse.hosts:type_name -> sidera.plugin.v1.Host
+	7,  // 41: sidera.plugin.v1.Group.vars:type_name -> sidera.plugin.v1.Map
+	7,  // 42: sidera.plugin.v1.Host.vars:type_name -> sidera.plugin.v1.Map
+	65, // 43: sidera.plugin.v1.ExecRequest.env:type_name -> sidera.plugin.v1.ExecRequest.EnvEntry
+	41, // 44: sidera.plugin.v1.ExecResponse.records:type_name -> sidera.plugin.v1.Record
+	43, // 45: sidera.plugin.v1.PutRequest.header:type_name -> sidera.plugin.v1.PutHeader
+	66, // 46: sidera.plugin.v1.FeaturesResponse.features:type_name -> sidera.plugin.v1.FeaturesResponse.FeaturesEntry
 	3,  // 47: sidera.plugin.v1.EmitRequest.level:type_name -> sidera.plugin.v1.Level
-	59, // 48: sidera.plugin.v1.EmitRequest.fields:type_name -> sidera.plugin.v1.EmitRequest.FieldsEntry
-	4,  // 49: sidera.plugin.v1.Map.FieldsEntry.value:type_name -> sidera.plugin.v1.Value
-	10, // 50: sidera.plugin.v1.Provider.GetManifest:input_type -> sidera.plugin.v1.GetManifestRequest
-	23, // 51: sidera.plugin.v1.Provider.Configure:input_type -> sidera.plugin.v1.ConfigureRequest
-	25, // 52: sidera.plugin.v1.Provider.Check:input_type -> sidera.plugin.v1.CallRequest
-	25, // 53: sidera.plugin.v1.Provider.Apply:input_type -> sidera.plugin.v1.CallRequest
-	28, // 54: sidera.plugin.v1.Provider.Connect:input_type -> sidera.plugin.v1.ConnectRequest
-	30, // 55: sidera.plugin.v1.Provider.Disconnect:input_type -> sidera.plugin.v1.DisconnectRequest
-	32, // 56: sidera.plugin.v1.Provider.Shutdown:input_type -> sidera.plugin.v1.ShutdownRequest
-	34, // 57: sidera.plugin.v1.FleetSource.List:input_type -> sidera.plugin.v1.ListRequest
-	18, // 58: sidera.plugin.v1.SecretSource.Resolve:input_type -> sidera.plugin.v1.ResolveRequest
-	20, // 59: sidera.plugin.v1.SecretSource.Release:input_type -> sidera.plugin.v1.ReleaseRequest
-	13, // 60: sidera.plugin.v1.Notifier.Send:input_type -> sidera.plugin.v1.SendRequest
-	38, // 61: sidera.plugin.v1.Executor.Exec:input_type -> sidera.plugin.v1.ExecRequest
-	41, // 62: sidera.plugin.v1.Executor.Put:input_type -> sidera.plugin.v1.PutRequest
-	44, // 63: sidera.plugin.v1.Executor.Get:input_type -> sidera.plugin.v1.GetRequest
-	46, // 64: sidera.plugin.v1.Executor.Features:input_type -> sidera.plugin.v1.FeaturesRequest
-	48, // 65: sidera.plugin.v1.Events.Emit:input_type -> sidera.plugin.v1.EmitRequest
-	11, // 66: sidera.plugin.v1.Provider.GetManifest:output_type -> sidera.plugin.v1.Manifest
-	24, // 67: sidera.plugin.v1.Provider.Configure:output_type -> sidera.plugin.v1.ConfigureResponse
-	26, // 68: sidera.plugin.v1.Provider.Check:output_type -> sidera.plugin.v1.CallResponse
-	26, // 69: sidera.plugin.v1.Provider.Apply:output_type -> sidera.plugin.v1.CallResponse
-	29, // 70: sidera.plugin.v1.Provider.Connect:output_type -> sidera.plugin.v1.ConnectResponse
-	31, // 71: sidera.plugin.v1.Provider.Disconnect:output_type -> sidera.plugin.v1.DisconnectResponse
-	33, // 72: sidera.plugin.v1.Provider.Shutdown:output_type -> sidera.plugin.v1.ShutdownResponse
-	35, // 73: sidera.plugin.v1.FleetSource.List:output_type -> sidera.plugin.v1.ListResponse
-	19, // 74: sidera.plugin.v1.SecretSource.Resolve:output_type -> sidera.plugin.v1.ResolveResponse
-	21, // 75: sidera.plugin.v1.SecretSource.Release:output_type -> sidera.plugin.v1.ReleaseResponse
-	14, // 76: sidera.plugin.v1.Notifier.Send:output_type -> sidera.plugin.v1.SendResponse
-	39, // 77: sidera.plugin.v1.Executor.Exec:output_type -> sidera.plugin.v1.ExecResponse
-	43, // 78: sidera.plugin.v1.Executor.Put:output_type -> sidera.plugin.v1.PutResponse
-	45, // 79: sidera.plugin.v1.Executor.Get:output_type -> sidera.plugin.v1.GetResponse
-	47, // 80: sidera.plugin.v1.Executor.Features:output_type -> sidera.plugin.v1.FeaturesResponse
-	49, // 81: sidera.plugin.v1.Events.Emit:output_type -> sidera.plugin.v1.EmitResponse
-	66, // [66:82] is the sub-list for method output_type
-	50, // [50:66] is the sub-list for method input_type
-	50, // [50:50] is the sub-list for extension type_name
-	50, // [50:50] is the sub-list for extension extendee
-	0,  // [0:50] is the sub-list for field type_name
+	67, // 48: sidera.plugin.v1.EmitRequest.fields:type_name -> sidera.plugin.v1.EmitRequest.FieldsEntry
+	4,  // 49: sidera.plugin.v1.ReportRequest.type:type_name -> sidera.plugin.v1.RequestType
+	53, // 50: sidera.plugin.v1.ReportRequest.http:type_name -> sidera.plugin.v1.HTTPRequest
+	54, // 51: sidera.plugin.v1.ReportRequest.grpc:type_name -> sidera.plugin.v1.GRPCRequest
+	55, // 52: sidera.plugin.v1.ReportRequest.text:type_name -> sidera.plugin.v1.TextRequest
+	56, // 53: sidera.plugin.v1.HTTPRequest.request_headers:type_name -> sidera.plugin.v1.Header
+	57, // 54: sidera.plugin.v1.HTTPRequest.request:type_name -> sidera.plugin.v1.Body
+	56, // 55: sidera.plugin.v1.HTTPRequest.response_headers:type_name -> sidera.plugin.v1.Header
+	57, // 56: sidera.plugin.v1.HTTPRequest.response:type_name -> sidera.plugin.v1.Body
+	56, // 57: sidera.plugin.v1.GRPCRequest.request_metadata:type_name -> sidera.plugin.v1.Header
+	57, // 58: sidera.plugin.v1.GRPCRequest.requests:type_name -> sidera.plugin.v1.Body
+	57, // 59: sidera.plugin.v1.GRPCRequest.status_details:type_name -> sidera.plugin.v1.Body
+	56, // 60: sidera.plugin.v1.GRPCRequest.response_metadata:type_name -> sidera.plugin.v1.Header
+	57, // 61: sidera.plugin.v1.GRPCRequest.responses:type_name -> sidera.plugin.v1.Body
+	5,  // 62: sidera.plugin.v1.Map.FieldsEntry.value:type_name -> sidera.plugin.v1.Value
+	11, // 63: sidera.plugin.v1.Provider.GetManifest:input_type -> sidera.plugin.v1.GetManifestRequest
+	24, // 64: sidera.plugin.v1.Provider.Configure:input_type -> sidera.plugin.v1.ConfigureRequest
+	26, // 65: sidera.plugin.v1.Provider.Check:input_type -> sidera.plugin.v1.CallRequest
+	26, // 66: sidera.plugin.v1.Provider.Apply:input_type -> sidera.plugin.v1.CallRequest
+	29, // 67: sidera.plugin.v1.Provider.Connect:input_type -> sidera.plugin.v1.ConnectRequest
+	31, // 68: sidera.plugin.v1.Provider.Disconnect:input_type -> sidera.plugin.v1.DisconnectRequest
+	33, // 69: sidera.plugin.v1.Provider.Shutdown:input_type -> sidera.plugin.v1.ShutdownRequest
+	35, // 70: sidera.plugin.v1.FleetSource.List:input_type -> sidera.plugin.v1.ListRequest
+	19, // 71: sidera.plugin.v1.SecretSource.Resolve:input_type -> sidera.plugin.v1.ResolveRequest
+	21, // 72: sidera.plugin.v1.SecretSource.Release:input_type -> sidera.plugin.v1.ReleaseRequest
+	14, // 73: sidera.plugin.v1.Notifier.Send:input_type -> sidera.plugin.v1.SendRequest
+	39, // 74: sidera.plugin.v1.Executor.Exec:input_type -> sidera.plugin.v1.ExecRequest
+	42, // 75: sidera.plugin.v1.Executor.Put:input_type -> sidera.plugin.v1.PutRequest
+	45, // 76: sidera.plugin.v1.Executor.Get:input_type -> sidera.plugin.v1.GetRequest
+	47, // 77: sidera.plugin.v1.Executor.Features:input_type -> sidera.plugin.v1.FeaturesRequest
+	49, // 78: sidera.plugin.v1.Events.Emit:input_type -> sidera.plugin.v1.EmitRequest
+	51, // 79: sidera.plugin.v1.Events.Report:input_type -> sidera.plugin.v1.ReportRequest
+	12, // 80: sidera.plugin.v1.Provider.GetManifest:output_type -> sidera.plugin.v1.Manifest
+	25, // 81: sidera.plugin.v1.Provider.Configure:output_type -> sidera.plugin.v1.ConfigureResponse
+	27, // 82: sidera.plugin.v1.Provider.Check:output_type -> sidera.plugin.v1.CallResponse
+	27, // 83: sidera.plugin.v1.Provider.Apply:output_type -> sidera.plugin.v1.CallResponse
+	30, // 84: sidera.plugin.v1.Provider.Connect:output_type -> sidera.plugin.v1.ConnectResponse
+	32, // 85: sidera.plugin.v1.Provider.Disconnect:output_type -> sidera.plugin.v1.DisconnectResponse
+	34, // 86: sidera.plugin.v1.Provider.Shutdown:output_type -> sidera.plugin.v1.ShutdownResponse
+	36, // 87: sidera.plugin.v1.FleetSource.List:output_type -> sidera.plugin.v1.ListResponse
+	20, // 88: sidera.plugin.v1.SecretSource.Resolve:output_type -> sidera.plugin.v1.ResolveResponse
+	22, // 89: sidera.plugin.v1.SecretSource.Release:output_type -> sidera.plugin.v1.ReleaseResponse
+	15, // 90: sidera.plugin.v1.Notifier.Send:output_type -> sidera.plugin.v1.SendResponse
+	40, // 91: sidera.plugin.v1.Executor.Exec:output_type -> sidera.plugin.v1.ExecResponse
+	44, // 92: sidera.plugin.v1.Executor.Put:output_type -> sidera.plugin.v1.PutResponse
+	46, // 93: sidera.plugin.v1.Executor.Get:output_type -> sidera.plugin.v1.GetResponse
+	48, // 94: sidera.plugin.v1.Executor.Features:output_type -> sidera.plugin.v1.FeaturesResponse
+	50, // 95: sidera.plugin.v1.Events.Emit:output_type -> sidera.plugin.v1.EmitResponse
+	52, // 96: sidera.plugin.v1.Events.Report:output_type -> sidera.plugin.v1.ReportResponse
+	80, // [80:97] is the sub-list for method output_type
+	63, // [63:80] is the sub-list for method input_type
+	63, // [63:63] is the sub-list for extension type_name
+	63, // [63:63] is the sub-list for extension extendee
+	0,  // [0:63] is the sub-list for field type_name
 }
 
 func init() { file_pkg_plugin_v1_plugin_proto_init() }
@@ -3808,13 +4535,18 @@ func file_pkg_plugin_v1_plugin_proto_init() {
 		(*PutRequest_Header)(nil),
 		(*PutRequest_Chunk)(nil),
 	}
+	file_pkg_plugin_v1_plugin_proto_msgTypes[46].OneofWrappers = []any{
+		(*ReportRequest_Http)(nil),
+		(*ReportRequest_Grpc)(nil),
+		(*ReportRequest_Text)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_plugin_v1_plugin_proto_rawDesc), len(file_pkg_plugin_v1_plugin_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   56,
+			NumEnums:      5,
+			NumMessages:   63,
 			NumExtensions: 0,
 			NumServices:   6,
 		},

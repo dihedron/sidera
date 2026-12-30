@@ -173,10 +173,16 @@ func TestBrowser(t *testing.T) {
 	// what ran is asked for when the line is opened, and shown at once if the
 	// operation printed nothing
 	_, at := w.eventsAfter(t, testFile("commands.jsonl"))
-	line := fmt.Sprintf(`.events details[data-commands$="/%d.%d"]`, at.Part, at.Seq+8)
+	line := fmt.Sprintf(`.events details:has([data-load$="commands/%d.%d"])`, at.Part, at.Seq+8)
 	step("what ran", chromedp.Reload(), chromedp.WaitVisible(chromedp.CSS(line)), chromedp.Click(chromedp.CSS(line+` > summary`)), has("write /etc/x"), has("it went away"))
 	shot("command")
-	step("its script", chromedp.Click(chromedp.CSS(line+` .commands summary`)), has(`exec "$@"`))
+	step("its script", chromedp.Click(chromedp.CSS(line+` .did summary`)), has(`exec "$@"`))
+	_, at = w.eventsAfter(t, testFile("requests.jsonl"))
+	line = fmt.Sprintf(`.events details:has([data-load$="requests/%d.%d"])`, at.Part, at.Seq+10)
+	step("what it asked for", chromedp.Reload(), chromedp.WaitVisible(chromedp.CSS(line)), chromedp.Click(chromedp.CSS(line+` > summary`)), has("grpcurl"))
+	shot("request")
+	step("the answer", chromedp.Click(chromedp.CSS(line+` label[for^="response"]`)), has("PermissionDenied: not you"))
+	shot("response")
 	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("main img").length`)); n != 0 || err != nil {
 		t.Errorf("a command became a part of the page: %d, %v", n, err)
 	}

@@ -89,7 +89,7 @@ func TestCommandsPage(t *testing.T) {
 	of := func(line int64) string {
 		return fmt.Sprintf("/runs/%d/commands/%d.%d", run, at.Part, at.Seq+line)
 	}
-	if live := v.live(fmt.Sprint(run)); !strings.Contains(live, `data-commands="`+of(8)+`"`) || strings.Contains(live, of(20)) {
+	if live := v.live(fmt.Sprint(run)); !strings.Contains(live, `data-load="`+of(8)+`"`) || strings.Contains(live, of(20)) {
 		t.Errorf("live:\n%s", live)
 	}
 	for line, want := range map[int64][]string{

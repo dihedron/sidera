@@ -24,6 +24,8 @@ Every event carries `ts`, `seq`, `run_id` and `task_id`. The task ID follows the
 
 What ran on a host is in two events. `script` has the text of a script, once, before the first `exec` with the same `script_sha256`; a text is cut after 256 KiB, and the other fields after 16 KiB. The output `plain` leaves out `script`. `exec` has one execution, with its arguments, the names of its variables, the size of its standard input, its exit code and its output. A file that was written (`put`) or read (`get`), a search for tools (`features`) and a `wait_for` (`wait`) are `exec` events too. The values of the variables and the standard input are never recorded.
 
+`request` is a request that an operation made to a service, with its answer. Its `type` says which fields it has: `http`, `grpc` or `text`. More types will come, so a program that reads the events should accept one that it does not know, and use `title` and `result`. When the same request was repeated and had the same answer, one event with `repeated` says how often.
+
 === The logbook
 
 Every `apply` and `simulate` writes an entry in the logbook, `.sidera/runs/RUN_ID/` (`--dir` names another directory):

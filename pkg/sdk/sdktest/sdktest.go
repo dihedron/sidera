@@ -1,7 +1,8 @@
 // Package sdktest is the conformance harness of the plugin SDK (spec §6): it
 // simulates an operation, then runs it twice with the real engine, against a
 // test container, and fails if the simulation changed something or the
-// second run reports a change.
+// second run reports a change. It fails too if the plugin reports a request with
+// a secret that the call gave it.
 package sdktest
 
 import (
@@ -13,11 +14,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"go.starlark.net/starlark"
 
+	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/plugin"
@@ -72,7 +75,10 @@ func idempotent(ctx context.Context, dir string, p *sdk.Plugin, target Target, c
 // once runs call in a course of its own, in mode, and says whether it
 // reports a change.
 func once(ctx context.Context, dir string, p *sdk.Plugin, target Target, call, mode string) (bool, error) {
-	set, err := plugin.Embed(ctx, p, plugin.Options{Transport: target})
+	// nothing is masked here: what the plugin reports of its requests must not
+	// have a secret that it was given (.specs/sidera-plugin-requests.md §8)
+	seen := &events{}
+	set, err := plugin.Embed(ctx, p, plugin.Options{Transport: target, Events: event.NewBus("20261230T000000Z-sdktest", nil, nil, seen)})
 	if err != nil {
 		return false, err
 	}
@@ -105,8 +111,14 @@ func once(ctx context.Context, dir string, p *sdk.Plugin, target Target, call, m
 	if err != nil {
 		return false, err
 	}
-	v, err := prog.Run(ctx, lang.RunOptions{Mode: mode, Now: time.Now(), Fleet: inv, Resolve: secret.Resolver{Root: dir}.Resolve})
-	return v == starlark.True, err
+	var mu sync.Mutex
+	var given []string
+	protect := func(v string) { mu.Lock(); defer mu.Unlock(); given = append(given, v) }
+	v, err := prog.Run(ctx, lang.RunOptions{Mode: mode, Now: time.Now(), Fleet: inv, Resolve: secret.Resolver{Root: dir}.Resolve, Protect: protect})
+	if err != nil {
+		return false, err
+	}
+	return v == starlark.True, seen.leak(given)
 }
 
 // Shell is a target reached by a command that runs its arguments there, such

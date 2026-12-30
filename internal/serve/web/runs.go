@@ -507,6 +507,7 @@ type happening struct {
 	// Commands says that something ran on the host, which the browser asks for
 	// at this event of this run.
 	Commands bool
+	Requests bool // the same, of requests to services
 	Run      int64
 	Place    store.Place
 }
@@ -515,6 +516,7 @@ type happening struct {
 // what the last script that failed printed.
 type doing struct {
 	started, ran   bool
+	asked          bool // it made a request to a service
 	stdout, stderr string
 }
 
@@ -566,6 +568,7 @@ func show(raw []byte, tasks map[string]*doing) (h happening, ok bool, err error)
 		delete(tasks, e.TaskID)
 		// one whose start was not seen may have run something: the answer says
 		h.Commands = h.Host != "" && e.Attrs["replayed"] != true && (d.ran || !d.started)
+		h.Requests = e.Attrs["replayed"] != true && d.asked
 		switch {
 		case e.Attrs["ok"] == false:
 			h.Class, h.Text = "is-failed", "failed: "+text("error")
@@ -608,6 +611,12 @@ func show(raw []byte, tasks map[string]*doing) (h happening, ok bool, err error)
 		if code := text("exit_code"); code != "" && code != "0" {
 			d.stdout, d.stderr = text("stdout"), text("stderr")
 		}
+		return h, false, nil
+	case engine.Request:
+		if tasks[e.TaskID] == nil {
+			tasks[e.TaskID] = &doing{}
+		}
+		tasks[e.TaskID].asked = true
 		return h, false, nil
 	case engine.Log:
 		if text("level") == "debug" {

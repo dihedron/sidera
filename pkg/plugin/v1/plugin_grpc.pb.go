@@ -976,7 +976,8 @@ var Executor_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	Events_Emit_FullMethodName = "/sidera.plugin.v1.Events/Emit"
+	Events_Emit_FullMethodName   = "/sidera.plugin.v1.Events/Emit"
+	Events_Report_FullMethodName = "/sidera.plugin.v1.Events/Report"
 )
 
 // EventsClient is the client API for Events service.
@@ -986,6 +987,10 @@ const (
 // Events is implemented by the engine.
 type EventsClient interface {
 	Emit(ctx context.Context, in *EmitRequest, opts ...grpc.CallOption) (*EmitResponse, error)
+	// Report tells of a request that the operation made to a service, with its
+	// answer (.specs/sidera-plugin-requests.md). The engine masks it and shows it
+	// to people, so a plugin sends data and no text of its own.
+	Report(ctx context.Context, in *ReportRequest, opts ...grpc.CallOption) (*ReportResponse, error)
 }
 
 type eventsClient struct {
@@ -1006,6 +1011,16 @@ func (c *eventsClient) Emit(ctx context.Context, in *EmitRequest, opts ...grpc.C
 	return out, nil
 }
 
+func (c *eventsClient) Report(ctx context.Context, in *ReportRequest, opts ...grpc.CallOption) (*ReportResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportResponse)
+	err := c.cc.Invoke(ctx, Events_Report_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // EventsServer is the server API for Events service.
 // All implementations must embed UnimplementedEventsServer
 // for forward compatibility.
@@ -1013,6 +1028,10 @@ func (c *eventsClient) Emit(ctx context.Context, in *EmitRequest, opts ...grpc.C
 // Events is implemented by the engine.
 type EventsServer interface {
 	Emit(context.Context, *EmitRequest) (*EmitResponse, error)
+	// Report tells of a request that the operation made to a service, with its
+	// answer (.specs/sidera-plugin-requests.md). The engine masks it and shows it
+	// to people, so a plugin sends data and no text of its own.
+	Report(context.Context, *ReportRequest) (*ReportResponse, error)
 	mustEmbedUnimplementedEventsServer()
 }
 
@@ -1025,6 +1044,9 @@ type UnimplementedEventsServer struct{}
 
 func (UnimplementedEventsServer) Emit(context.Context, *EmitRequest) (*EmitResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Emit not implemented")
+}
+func (UnimplementedEventsServer) Report(context.Context, *ReportRequest) (*ReportResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Report not implemented")
 }
 func (UnimplementedEventsServer) mustEmbedUnimplementedEventsServer() {}
 func (UnimplementedEventsServer) testEmbeddedByValue()                {}
@@ -1065,6 +1087,24 @@ func _Events_Emit_Handler(srv interface{}, ctx context.Context, dec func(interfa
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Events_Report_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EventsServer).Report(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Events_Report_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EventsServer).Report(ctx, req.(*ReportRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Events_ServiceDesc is the grpc.ServiceDesc for Events service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1075,6 +1115,10 @@ var Events_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Emit",
 			Handler:    _Events_Emit_Handler,
+		},
+		{
+			MethodName: "Report",
+			Handler:    _Events_Report_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
