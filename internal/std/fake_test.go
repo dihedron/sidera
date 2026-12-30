@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,9 @@ import (
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
 	"github.com/dihedron/sidera/pkg/sdk/sdktest"
 )
+
+// recordKey is what a record can have for a key, as internal/remote reads it.
+var recordKey = regexp.MustCompile(`^[A-Za-z0-9_.+-]*$`)
 
 // canned answers scriptlets by name with records: what they do to a system is
 // proved in the lab.
@@ -49,6 +53,9 @@ func (c *canned) Exec(_ context.Context, _ *fleet.Host, _ string, r *pluginv1.Ex
 			resp.ExitCode = 1
 			resp.Records = append(resp.Records, &pluginv1.Record{Type: "fail", Key: v, Value: []byte("it failed")})
 		default:
+			if !recordKey.MatchString(k) {
+				return nil, fmt.Errorf("no scriptlet can report %q", k)
+			}
 			resp.Records = append(resp.Records, &pluginv1.Record{Type: "out", Key: k, Value: []byte(strings.NewReplacer("|", " ", ";", "\n").Replace(v))})
 		}
 	}
@@ -159,11 +166,12 @@ func TestShellcheck(t *testing.T) {
 	}
 	preludes := map[string][]string{
 		"group": {"change"}, "user": {"change", "keep_out"}, "file_set": {"keep_out"}, "package": {"change"}, "hostname": {"change"},
+		"disk_filesystem": {"disk"}, "disk_lvm": {"disk"}, "disk_partitions": {"disk"}, "disk_list": {"disk"}, "swap": {"disk"},
 		"service": {"change", "backend"}, "service_do": {"change", "backend"},
 	}
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".sh")
-		if name == "change" || name == "backend" || name == "keep_out" {
+		if name == "change" || name == "backend" || name == "keep_out" || name == "disk" {
 			continue // unused functions, alone
 		}
 		src := "#!/bin/sh\nSR_NONCE=x\n" + read("../remote/sh/srlib.sh")
@@ -174,6 +182,99 @@ func TestShellcheck(t *testing.T) {
 		c.Stdin = strings.NewReader(src + read(f))
 		if out, err := c.CombinedOutput(); err != nil {
 			t.Errorf("%s: %s", name, out)
+		}
+	}
+}
+
+// calls gives the plans what a host would say; fstab and the files of
+// parameters are not there. It returns the answer, and what ran, in order.
+func (b *bench) calls(answers map[string][]string, expr string) (string, *canned) {
+	b.t.Helper()
+	c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{"file_stat": {"type=absent"}}}
+	for k, v := range answers {
+		c.answers[k] = v
+	}
+	got, err := b.course(c, expr)
+	if err != nil {
+		b.t.Errorf("%s: %v", expr, err)
+	}
+	return got, c
+}
+
+func TestMountPlans(t *testing.T) {
+	b := newBench(t)
+	const (
+		linux = "os=Linux uid=0 user=root "
+		at    = "mount=36|35|98:0|/|/srv/m|"
+		tmpfs = "|-|tmpfs|tmpfs|rw"
+		call  = `system.mount(h, path = "/srv/m", src = "tmpfs", fstype = "tmpfs"`
+		fails = `kind(system.mount, h, path = "/srv/m", src = "tmpfs", fstype = "tmpfs"`
+	)
+	for name, x := range map[string]struct {
+		mount      []string // the answers of mount.sh
+		expr, want string
+		last       string // the last action of mount.sh
+		file       string // what fstab gets
+	}{
+		"mounted": {[]string{linux + "kind=empty", "", linux + at + "rw" + tmpfs, ""}, call + `, options = ["size=1m"]).changed`, "[True]", "reload", "tmpfs /srv/m tmpfs size=1m 0 0\n"},
+		"not in one step": {[]string{linux + "kind=empty", "", linux + at + "rw" + tmpfs, "", linux + at + "ro" + tmpfs, ""},
+			call + `, options = ["ro"]).changed`, "[True]", "reload", "tmpfs /srv/m tmpfs ro 0 0\n"},
+		"not at all":     {[]string{linux + "kind=empty", "", linux + at + "rw" + tmpfs, "", linux + at + "rw" + tmpfs, ""}, fails + `, options = ["ro"])`, `["unsupported"]`, "unmount", ""},
+		"gone at once":   {[]string{linux + "kind=empty", "", linux, ""}, fails + `)`, `["error"]`, "unmount", ""},
+		"it stays":       {[]string{linux + "kind=empty", "", linux, "fail=error"}, fails + `)`, `["error"]`, "unmount", ""},
+		"refused":        {[]string{linux + "kind=empty", "fail=error", ""}, fails + `)`, `["error"]`, "unmount", ""},
+		"by hand before": {[]string{linux + "same=1 " + at + "rw" + tmpfs, linux + at + "rw" + tmpfs, "", linux + at + "rw" + tmpfs, ""}, call + `, options = ["size=1m"]).changed`, "[True]", "reload", "tmpfs /srv/m tmpfs size=1m 0 0\n"},
+		"for the start":  {[]string{linux + "same=1 " + at + "rw" + tmpfs, ""}, call + `, options = ["defaults", "nofail"]).changed`, "[True]", "reload", "tmpfs /srv/m tmpfs defaults,nofail 0 0\n"},
+		"another":        {[]string{linux + at + "rw" + tmpfs}, fails + `)`, `["precondition"]`, "look", ""},
+		"full":           {[]string{linux + "kind=full"}, fails + `)`, `["precondition"]`, "look", ""},
+		"a link":         {[]string{linux + "kind=other"}, fails + `)`, `["precondition"]`, "look", ""},
+		"not root":       {[]string{"os=Linux uid=7 user=ann kind=empty"}, fails + `)`, `["permission"]`, "look", ""},
+		"BSD": {[]string{"os=OpenBSD uid=0 kind=empty mount=/dev/sd0a|on|/|type|ffs|(local)", "", "os=OpenBSD uid=0 mount=tmpfs|on|/srv/m|type|tmpfs|(local,|nodev)", ""},
+			call + `, options = ["nodev"]).changed`, "[True]", "reload", "tmpfs /srv/m tmpfs rw,nodev 0 0\n"},
+		"BSD, a blank": {[]string{"os=FreeBSD uid=0"}, `kind(system.mount, h, path = "/srv/a b", src = "x", fstype = "ufs")`, `["unsupported"]`, "look", ""},
+		"configured":   {[]string{linux + "kind=empty", ""}, call + `, state = "configured").changed`, "[True]", "reload", "tmpfs /srv/m tmpfs defaults 0 0\n"},
+		"unmounted":    {[]string{linux + at + "rw" + tmpfs, ""}, `system.mount(h, path = "/srv/m", state = "unmounted").changed`, "[True]", "unmount", ""},
+		"absent":       {[]string{linux + "kind=empty"}, `system.mount(h, path = "/srv/m", state = "absent").changed`, "[False]", "look", ""},
+	} {
+		got, c := b.calls(map[string][]string{"mount": x.mount}, x.expr)
+		if got != x.want || c.args["mount"][0] != x.last || c.stdin["file_write"] != x.file {
+			t.Errorf("%s: %s, last %q, fstab %q", name, got, c.args["mount"], c.stdin["file_write"])
+		}
+	}
+	_, c := b.calls(map[string][]string{"mount": {linux + "kind=empty"}, "file_write": {"fail=concurrent_modification"}}, `kind(system.mount, h, path = "/srv/m", src = "x", fstype = "ext4", state = "configured", options = ["nofail"])`)
+	if want := []string{"verify", "/srv/m", "x /srv/m ext4 nofail 0 0", "1"}; !slices.Equal(c.args["mount"], want) {
+		t.Errorf("%q", c.args["mount"])
+	}
+}
+
+func TestSysctlPlans(t *testing.T) {
+	b := newBench(t)
+	const (
+		root  = "path=/etc/sysctl.d/90-sidera.conf uid=0 user=root "
+		call  = `system.sysctl(h, values = {"vm.a": "4 5"}`
+		fails = `kind(system.sysctl, h, values = {"vm.a": "4 5"}`
+	)
+	for name, x := range map[string]struct {
+		sysctl     []string
+		expr, want string
+		args       string // the last of sysctl.sh
+		file       string
+	}{
+		"set":              {[]string{root + "now=vm/a;set;1|1", ""}, call + `).out.path`, `["/etc/sysctl.d/90-sidera.conf"]`, "set 90-sidera.conf vm/a 4 5", "vm.a = 4 5\n"},
+		"set already":      {[]string{root + "now=vm/a;set;4\t5"}, call + `).changed`, "[True]", "look 90-sidera.conf vm/a", "vm.a = 4 5\n"},
+		"no directory":     {[]string{root + "directory=missing now=vm/a;fixed;4|5", ""}, call + `).changed`, "[True]", "directory 90-sidera.conf", "vm.a = 4 5\n"},
+		"the file only":    {[]string{root}, call + `, live = False, file = "10-x.conf").changed`, "[True]", "look 10-x.conf", "vm.a = 4 5\n"},
+		"not there":        {[]string{root + "now=vm/a;absent;", "fail=precondition"}, fails + `)`, `["precondition"]`, "set 90-sidera.conf vm/a 4 5", ""},
+		"a container":      {[]string{root + "now=vm/a;fixed;1"}, fails + `)`, `["unsupported"]`, "look 90-sidera.conf vm/a", ""},
+		"cannot be read":   {[]string{root + "now=vm/a;hidden;"}, fails + `)`, `["unsupported"]`, "look 90-sidera.conf vm/a", ""},
+		"not root":         {[]string{"path=/etc/sysctl.conf uid=7 user=ann now=vm/a;fixed;1"}, fails + `)`, `["permission"]`, "look 90-sidera.conf vm/a", ""},
+		"a later file":     {[]string{root + "file=/etc/sysctl.d/99-x.conf;vm.a=1 now=vm/a;set;4|5 other=x now=vm/b;set;1"}, fails + `)`, `["precondition"]`, "look 90-sidera.conf vm/a", ""},
+		"absent, no file":  {[]string{root}, `system.sysctl(h, absent = ["vm.a"]).changed`, "[False]", "look 90-sidera.conf", ""},
+		"no such argument": {nil, `kind(system.sysctl, h, values = {"../x": "1"})`, `["invalid_argument"]`, "", ""},
+	} {
+		got, c := b.calls(map[string][]string{"sysctl": x.sysctl}, x.expr)
+		if got != x.want || strings.Join(c.args["sysctl"], " ") != x.args || c.stdin["file_write"] != x.file {
+			t.Errorf("%s: %s, last %q, file %q", name, got, c.args["sysctl"], c.stdin["file_write"])
 		}
 	}
 }

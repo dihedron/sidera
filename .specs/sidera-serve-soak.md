@@ -96,7 +96,25 @@ A failure of the product is written up with its seed and fixed in a pull request
 
 Sign-in through LDAP, OpenID Connect or SAML (B-46), an upgrade from one release to the next under load, more than three workers, and the BSDs.
 
-## 9. Result
+## 9. Results
+
+### 9.1 The second run, with programs and schedules
+
+Run on 2026-12-29 from 22:00, for 8 hours, on `main` before 0.24.0 (`8339833`); seed 1798578038.
+
+| | |
+| --- | --- |
+| Runs | 3,785 ended and were checked: 3,573 succeeded, 212 failed for a reason that the course or the fault explains |
+| Asked for by programs | 1,134, of which 332 were asked for twice with the same key and ran once |
+| Started by a schedule | 950 times; 12 times were left out, as the run before was not over |
+| Cut short and gone on | 162 runs, one of them in five parts; 154 of those waited for a person, as they should |
+| Faults | 109, of all 16 kinds |
+| Requests that failed | 96 |
+| Breaks of section 5 | **none**, with the checks 9 and 10, and with the connections of each process judged by check 8 |
+
+Not in it: courses that wait for a person with `approve()`, which the driver does not have yet.
+
+### 9.2 The first run
 
 This run was before the programs and schedules of section 3 and the checks 9 and 10 came.
 

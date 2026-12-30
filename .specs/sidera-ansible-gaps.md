@@ -1,6 +1,6 @@
 # What Ansible has and sidera lacks
 
-Status: **approved** on 2026-12-29, with the points of section 8. Backlog B-68 (operations) and B-69 (modules).
+Status: **implemented**; approved on 2026-12-29, with the points of section 8. Backlog B-68 (operations) and B-69 (modules).
 
 ## 1. Purpose
 
@@ -87,6 +87,13 @@ system.sysctl(h, values = {"net.ipv4.ip_forward": "1", "vm.swappiness": "10"}, _
 - If a file that is read later sets the parameter to another value, it fails with `precondition` and names the file: the value would be lost at the next start.
 - In a container the kernel may refuse. That is `unsupported`. `live = False` writes the file only.
 
+What building it settled:
+
+- The kernel gets the values before the file does, so that the file never has one that it refuses. They are set in two rounds, as `net.ipv4.ip_forward` changes others, and then compared: a kernel that makes another value of one is an error, or each run would find it changed.
+- `file` is a name and not a path. systemd does not read `/etc/sysctl.conf` unless a link in `sysctl.d` leads there, so what it says counts on other systems only.
+- A pattern such as `net.ipv4.conf.*.rp_filter` in another file is no conflict: a name wins over a pattern.
+- A small system with systemd may have no `/etc/sysctl.d`: it is made.
+
 ### 3.4 `system.mount`
 
 ```python
@@ -108,6 +115,16 @@ system.mount(h, path = "/srv/data", src = "UUID=0b1c...", fstype = "ext4", optio
 - `password=` in the options is refused, as every account can read `/etc/fstab`: use a file with the credentials.
 - It makes no file system: that erases a disk, and needs an operation that says so.
 
+What building it settled:
+
+- `ro`, `nodev`, `nosuid`, `noexec` and `noatime` are compared with what is mounted too, so that a remount by hand is put right. Other options are known from the line only.
+- After it mounts, it looks: an option that the file system did not take is set by mounting again, which BusyBox needs for a bind mount that is read only, or else is an error. If the line cannot be written, what was mounted is unmounted.
+- Options that only `fstab` knows (`noauto`, `nofail`, `_netdev`, `x-...`) change the line without mounting again.
+- `configured` with `nofail` or `noauto` only warns if `findmnt` finds the line wrong, as the host starts with it. `findmnt` sees that line alone: errors in others are not ours.
+- Also `/dev`, `/proc`, `/sys` and `/run` cannot be unmounted or removed. Two lines with the same path are refused. The path must have no symbolic link in it, as the tables of the kernel name the real one, and as root no directory above it may be open to other accounts.
+- systemd reads `/etc/fstab` again after a change (`daemon-reload`), or it could unmount what it does not know.
+- The BSDs do not say which device a label or a DUID stands for, so there the line decides whether the right one is mounted. Their `fstab` takes no blanks in names, and needs `rw` or `ro` in the options: `rw` is added.
+
 ## 4. The modules
 
 They have functions, and no courses, as `platform` does. They follow the rules of the library: tests without a host, scripts in files, a manual, everything documented for the editor, and a lab before a release. All of them need root.
@@ -115,10 +132,10 @@ They have functions, and no courses, as `platform` does. They follow the rules o
 ### 4.1 `debian`
 
 ```python
-load("@library//debian/debian.star", "debian")
+load("@library//debian/debian.star", "hold", "repository")
 
-debian.repository(h, name = "postgresql", uris = ["https://apt.postgresql.org/pub/repos/apt"], suites = ["noble-pgdg"], components = ["main"], key = "keys/postgresql.asc")
-debian.hold(h, ["postgresql-16"])
+repository(h, name = "postgresql", uris = ["https://apt.postgresql.org/pub/repos/apt"], suites = ["noble-pgdg"], components = ["main"], key = "keys/postgresql.asc")
+hold(h, ["postgresql-16"])
 ```
 
 | Function | What it does |
@@ -131,6 +148,15 @@ debian.hold(h, ["postgresql-16"])
 
 - `key` is a file of the project, which is reviewed like the course. There is no key from a URL. `trusted=yes`, which turns signatures off, cannot be set.
 - A user and password go to `/etc/apt/auth.conf.d`, readable by root only, never into the URL.
+
+What building it settled, for both modules:
+
+- The functions are loaded by their names, as from the other modules: the editor does not show the documentation of a function within a `struct`.
+- Keys are text, not binary, so that a review can read them.
+- `apt` goes on with the old lists when a repository fails. The module drops them after a change, so that the next run tries again.
+- Two files that name one repository with different keys stop `apt` altogether. The module takes its own out again, and names the conflict.
+- `unhold` goes through `dpkg`, as `apt-mark` does not know a package whose repository is gone.
+- `dnf` does not check the signature of a local file unless it is told to: `rpm` tells it. `lock` refuses a package that is not installed, as it would lock whatever the repositories have.
 
 ### 4.2 `redhat`
 
@@ -146,8 +172,8 @@ debian.hold(h, ["postgresql-16"])
 ### 4.3 `jobs`
 
 ```python
-jobs.job(h, name = "backup", argv = ["/usr/local/bin/backup", "--all"], at = "30 2 * * *", user = "backup")
-jobs.no_job(h, "backup")
+job(h, name = "backup", argv = ["/usr/local/bin/backup", "--all"], at = "30 2 * * *", user = "backup")
+no_job(h, "backup")
 ```
 
 - With systemd it writes a service and a timer, `sidera-job-NAME`. Elsewhere it writes a marked line in the crontab of the user. `backend` chooses one of them.
@@ -156,12 +182,13 @@ jobs.no_job(h, "backup")
 - `zone`, `catch_up` (after the host was off) and `jitter` are for systemd only, and `unsupported` with cron.
 - The output goes to the journal, or with cron to its mail.
 - To run a course at set times, use a schedule of `sidera serve` instead. A job runs on the host, also when no server reaches it.
+- What building it settled: a job is removed where it was when it moves between systemd and cron or to another user, or it would run twice. A host with cron where no cron daemon runs is refused. The timer has `AccuracySec=1s`, as systemd may otherwise be a minute late.
 
 ### 4.4 `firewall`
 
 ```python
-firewall.opened(h, port = 5432, source = "10.0.0.0/24")        # in the firewall that is there
-firewall.rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}])   # one of its own
+opened(h, port = 5432, source = "10.0.0.0/24")        # in the firewall that is there
+rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}])   # one of its own
 ```
 
 - `opened` and `closed` change one rule of `firewalld` or `ufw`, now and for the next start, whichever runs. If neither does, they fail, as they would otherwise seem to protect something.
@@ -170,6 +197,13 @@ firewall.rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}]
 - **It does not lock sidera out.** The module asks the host for the address and the port of its own SSH connection, and refuses rules that would not accept a new one like it, also in a simulation. With a jump host that is the address of the jump host.
 - It covers what comes in for the host itself. Ports that Docker publishes are forwarded and pass by it; the manual says so.
 - Debian, Ubuntu and Enterprise Linux at first.
+
+What building it settled:
+
+- `no_rules` removes the table, as there was no way back.
+- `closed` refuses to remove a rule that lets sidera's own connection in.
+- The table has a service of its own, `sidera-firewall`, tied to `nftables.service`: that one removes all tables when it starts.
+- `replace` does not help beside a table of nftables that somebody else made: only `firewalld` and `ufw` can be turned off.
 
 ## 5. Threat model
 
@@ -196,7 +230,7 @@ firewall.rules(h, accept = [{"port": 22, "source": "10.0.0.0/8"}, {"port": 443}]
 ## 7. Steps
 
 1. `file.tree` and `user.authorized_keys`, in one release of sidera (done).
-2. `system.sysctl` and `system.mount`, in the next. The CIS modules of the library then use the first of them.
+2. `system.sysctl` and `system.mount`, in the next (done). The CIS modules of the library then use the first of them.
 3. `debian` and `redhat`, in one release of the library. They need nothing of 1 and 2.
 4. `jobs`, then `firewall`.
 

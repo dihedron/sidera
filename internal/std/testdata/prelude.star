@@ -1,5 +1,6 @@
 load("@op//cmd", "cmd")
 load("@op//conn", "conn")
+load("@op//disk", "disk")
 load("@op//facts", "facts")
 load("@op//file", "file")
 load("@op//http", "http")

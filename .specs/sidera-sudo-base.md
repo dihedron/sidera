@@ -1,6 +1,6 @@
 # Modules `sudo` and `base`
 
-Status: **draft** of 2026-12-29, for approval: section 7 has the decisions. Backlog B-73. Modules of [sidera-module-library](https://github.com/dihedron/sidera-module-library), by the rule of [sidera-ansible-gaps.md](sidera-ansible-gaps.md) §2.
+Status: approved on 2026-12-30, with the four decisions of section 7. Backlog B-73. Modules of [sidera-module-library](https://github.com/dihedron/sidera-module-library), by the rule of [sidera-ansible-gaps.md](sidera-ansible-gaps.md) §2.
 
 ## 1. Purpose
 
@@ -52,9 +52,18 @@ time_servers(h, ["ntp1.example.com", "ntp2.example.com"])
 | --- | --- | --- |
 | Debian, Ubuntu | a line in `/etc/locale.gen`, `locale-gen` | `/etc/default/locale` |
 | Enterprise Linux | the package `glibc-langpack-XX` | `/etc/locale.conf` |
-| Alpine | refused: musl has only parts of it | |
+| Alpine | refused, see below | |
+
+On Alpine, UTF-8 works without a locale. The package `musl-locales` translates the names of days and months, the form of a date and the messages of the C library, for 16 locales. The order of text, the decimal separator and the currency stay those of `C`, and a locale that the package lacks is taken for English without an error (tried on Alpine 3.23). So `locale` refuses it there and says what is missing, rather than report a success that is half of one.
 
 **`time_servers`** configures what the host has: `chrony`, or `systemd-timesyncd`. If it has neither, it installs `chrony`. If both run, it is refused, as they would work against each other. It writes a file of its own (`conf.d` or `sources.d`), and turns the servers of the distribution off, unless `keep = True`. It then waits until one server has answered, and fails with the names of those that did not. In a container it is refused: the clock belongs to its host.
+
+The servers of the distribution are off because the list is meant as the whole list. `chrony` picks among all that it has: a host could follow a public server beside those given, hosts could follow different ones, and on a closed network they would go on asking the internet. Two things come with it, and the manual says both:
+
+- There is no fallback: if all the given servers fail, the clock runs free.
+- Where the distribution names its servers in `chrony.conf` itself, that file changes, so an upgrade of the package may ask about it, or leave its new version beside it.
+
+`systemd-timesyncd` asks its built-in servers only if it has no others, so nothing has to be turned off there.
 
 ## 4. Not here
 
@@ -73,7 +82,7 @@ Hostname (`system.hostname`), kernel parameters (`system.sysctl`), users and key
 
 Mocked operations for each family; then on virtual machines with Debian 13, Ubuntu 24.04 and 26.04, AlmaLinux 9 and 10 and Alpine: applied twice, changed, removed, restarted. For `sudo`, each refusal has a case of its own, and a user tries what the rule allows and what it does not.
 
-## 7. To decide
+## 7. Decided
 
 1. Two modules, `sudo` and `base`, rather than one.
 2. `*` in a command is refused unless the course asks for it.

@@ -127,7 +127,8 @@ Changed on 2026-12-29 (`sidera-ansible-gaps.md` §2): `debian`, `redhat`, `firew
 | `service` | `service` | one detected init system |
 | `facts` | `gather`, `getent` | none |
 | `conn` | `ping` | none |
-| `system` | `reboot`, `hostname` | none |
+| `system` | `reboot`, `hostname`, `sysctl`, `mount` | none; `findmnt`, if it is there, judges a line of `fstab` |
+| `disk` | `list`, `partitions`, `volume_group`, `volume`, `filesystem` | `blkid`, `wipefs`, `lsblk` and `flock` of util-linux; `sfdisk`, `lvm`, `mkfs.ext4`, `resize2fs`, `mkfs.xfs`, `xfs_growfs`, `mkswap` for what needs them |
 | `http` | `request` (controller-side) | none |
 
 The `wait_for` builtin (spec section 3) gains the `port`, `path` and `regex` conditions.

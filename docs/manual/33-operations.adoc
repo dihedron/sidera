@@ -158,6 +158,86 @@ Two lines with the same key are about the same key: other options, such as `from
 
 If sidera signs in as that user, keep the key that it signs in with in the list. A key that is taken out counts from the next connection.
 
+=== Kernel parameters and mounts
+
+`system.sysctl` sets parameters of the kernel, now and for the next start:
+
+[source,python]
+----
+system.sysctl(h, values = {"net.ipv4.ip_forward": "1", "vm.swappiness": "10"},
+              absent = ["vm.dirty_ratio"], _become = True)
+----
+
+* The values for the next start are in `/etc/sysctl.d/90-sidera.conf`, or in another `file` there. The other lines of the file stay. The BSDs have `/etc/sysctl.conf` only.
+* If a file that is read later sets a parameter to another value, the operation fails and names the file, as the value would be lost at the next start.
+* A container cannot change most parameters, since the kernel belongs to its host. `live = False` writes the file only.
+
+`system.mount` mounts a file system now and at each start:
+
+[source,python]
+----
+file.directory(h, path = "/srv/data", _become = True)
+system.mount(h, path = "/srv/data", src = "UUID=0b1c8a52-6f0e-4d53-9a53-0d4f7c1e2a11",
+             fstype = "ext4", options = ["noatime", "nofail"], _become = True)
+----
+
+[cols="1,3"]
+|===
+| `state` | What it ensures
+
+| `mounted` | A line in `/etc/fstab`, and mounted now. The default
+| `configured` | The line only
+| `unmounted` | Not mounted now. The line stays, so that the next start mounts it again
+| `absent` | Neither
+|===
+
+* A file system is mounted before its line is written. A line that does not work can keep a host from starting, so give the option `nofail` for all that the system can do without.
+* When the options change, it is mounted again with them, while it is in use. For another `src`, unmount the old one first.
+* The directory must be empty when something is mounted there for the first time, unless `cover` is set: a mount hides what is in it.
+* A password in the options is refused, as every account can read `/etc/fstab`. For CIFS, name a file with `credentials=`.
+* It makes no file system: `disk.filesystem` does.
+* For swap, pass `path = "none"` and `fstype = "swap"`.
+
+=== Disks, volumes and file systems
+
+The operations of `disk` prepare a new disk of a Linux host:
+
+[source,python]
+----
+disk.volume_group(h, name = "data", devices = ["/dev/disk/by-id/virtio-data"], _become = True)
+volume = disk.volume(h, group = "data", name = "pg", size = "80%", _become = True)
+fs = disk.filesystem(h, device = volume.out.device, fstype = "xfs", _become = True)
+file.directory(h, path = "/srv/pg", _become = True)
+system.mount(h, path = "/srv/pg", src = "UUID=" + fs.out.uuid, fstype = "xfs",
+             options = ["nofail"], _become = True)
+----
+
+*None of them erases data*, and none can be told to. They write to a device only if it is empty, or make larger what is there:
+
+* A device is empty if nothing uses it, no tool finds anything on it, and its first 4 MiB and its last 1 MiB are zeros. A database on a raw device has nothing that a tool finds, but it is not zeros.
+* This is looked at for the plan, so that a simulation fails where the run would, and once more right before the change.
+* If a device is not empty, the error says what is there. To use a disk again, clear it by hand: the error has the commands. Read the name of the disk twice.
+* Nothing is removed or made smaller.
+
+`disk.list` tells what a host has, and which of it is empty.
+
+A name such as `/dev/sdb` can be another disk after a restart, and gives a warning. The names in `/dev/disk/by-id` stay. The diff shows the size, the model and the serial number of the disk that was found: compare them in a simulation before the first run.
+
+When a virtual machine gets a larger disk, the same course makes everything on it larger: the volume group, a volume whose size is a share of the group, and the file system, while it is in use. An xfs grows only while it is mounted, so mount it before the course calls `disk.filesystem` again; at the next run it is.
+
+A disk that is only for data needs no partitions. Where some are wanted, `disk.partitions` makes them on an empty disk, or adds some behind those that are there:
+
+[source,python]
+----
+p = disk.partitions(h, device = "/dev/disk/by-id/virtio-data", parts = [
+    {"name": "logs", "size": "10GiB"},
+    {"name": "data", "size": "rest", "type": "lvm"},
+], _become = True)
+disk.volume_group(h, name = "data", devices = [p.out.devices["data"]], _become = True)
+----
+
+The tools must be on the host: `util-linux`, `lvm2` for volumes, `fdisk` or `sfdisk` for partitions, `e2fsprogs` for ext4 and `xfsprogs` for xfs. On Alpine, BusyBox does not do: install `blkid`, `wipefs`, `lsblk`, `sfdisk`, `flock` and `e2fsprogs-extra`, and enable the service `lvm`, or no volume is there after a restart.
+
 === The modes and the owner of a tree
 
 `file.attrs` with `recurse = True` sets a directory and everything in it:
