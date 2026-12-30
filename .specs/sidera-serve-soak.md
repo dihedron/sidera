@@ -77,6 +77,8 @@ After every fault, and all of it again at the end:
 
 11. **Everybody is told**: a webhook of the driver, which refuses or ignores three messages out of ten, gets a message for each run that ended and that nobody cancelled, or for the one that speaks of those held back. Each minute the driver lets the hour pass in which a place hears of an event only once, so that there are many. None is given up, or due for more than 5 minutes; each has the right signature. One that comes twice, as a worker was killed after it sent it, is counted.
 
+12. **What ran is shown**: a run that succeeded in one part has an event for each command on each host, the script, and the request that its course made. For one run in ten the viewer opens the tabs of a command and of a request.
+
 A break of 1, 2, 4, 5, 7, 10 or 11, or of a run that is there twice or not at all, stops the run at once, and leaves everything standing. The others are counted and reported.
 
 ## 6. Schedule

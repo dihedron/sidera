@@ -171,6 +171,7 @@ push_project() {
 	export GIT_SSH_COMMAND="ssh -i $PWD/$STATE/pki/ssh -o IdentitiesOnly=yes -o UserKnownHostsFile=$PWD/$STATE/known_hosts"
 	git clone -q "ssh://git@$NET.40/home/git/ops.git" "$w/ops" 2>/dev/null
 	cp project/* "$w/ops/"
+	cp "$STATE/pki/ca.crt" "$w/ops/ca.pem"
 	if [[ -n "${REVISION:-}" ]]; then sed -i "s/^REVISION = .*/REVISION = $REVISION/" "$w/ops/main.star"; fi
 	git -C "$w/ops" add -A
 	git -C "$w/ops" diff --cached --quiet || {

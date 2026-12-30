@@ -1,6 +1,7 @@
 """The courses of the soak of the server (.specs/sidera-serve-soak.md, 3)."""
 
 load("@op//cmd", "cmd")
+load("@op//http", "http")
 
 REQUIRES = requires(sidera = "[0.18.0,)")
 TOOLS = tools(optional = ["sleep"])
@@ -18,8 +19,15 @@ def pair(ctx):
     n = ctx.params.first
     return hostset([hosts[n % len(hosts)], hosts[(n + 1) % len(hosts)]])
 
+def ask():
+    """Asks the server itself for something, which the page of the run then shows.
+
+    No answer is no failure: the faults hit the server too."""
+    attempt(http.get, url = "https://10.242.0.20/healthz", ca = "ca.pem", _timeout = "10s")
+
 def ledger(ctx):
     """Appends the number of each step to a file: the proof of what was done, and by whom."""
+    ask()
     p = ctx.params
     parallel(pair(ctx), lambda h: [append(h, p, i) for i in range(p.steps)])
 
@@ -28,6 +36,7 @@ def append(h, p, i):
 
 def state(ctx):
     """Ensures a file for each step, so that no person is needed after a crash."""
+    ask()
     p = ctx.params
     parallel(pair(ctx), lambda h: [ensure(h, p, i) for i in range(p.steps)])
 
