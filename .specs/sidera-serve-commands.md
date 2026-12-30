@@ -9,7 +9,7 @@ The page of a run shows what a command printed, in the tabs `stdout` and `stderr
 Not here:
 
 - What happens inside a program that a script starts. The page shows the script and its arguments, not a trace of the system calls or of each line (`set -x` would print secrets).
-- Operations that run on the controller, such as those of the plugins `lxd` and `openstack`. They call an API and run no command on a host, so they have no such tab.
+- Operations that run on the controller, such as those of the plugins `lxd` and `openstack`. They call an API and run no command on a host: their requests are a specification of their own, [sidera-plugin-requests.md](sidera-plugin-requests.md).
 - The same view in a terminal (`sidera logbook show`). The data will be in the events file, and a flag can come later.
 
 ## 2. What there is today
