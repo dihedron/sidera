@@ -471,7 +471,7 @@ func TestMarks(t *testing.T) {
 		}
 	}
 	for mark, want := range map[string]string{
-		"reads":      "cmd.query conn.ping facts.gather facts.getent facts.tools file.find file.read file.stat http.get local.read",
+		"reads":      "cmd.query conn.ping disk.list facts.gather facts.getent facts.tools file.find file.read file.stat http.get local.read",
 		"acts":       "cmd.raw cmd.run cmd.sh file.tempdir http.request service.reload service.restart system.reboot",
 		"claimed":    "cmd.ensure cmd.query",
 		"controller": "file.fetch",

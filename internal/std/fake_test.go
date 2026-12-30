@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,9 @@ import (
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
 	"github.com/dihedron/sidera/pkg/sdk/sdktest"
 )
+
+// recordKey is what a record can have for a key, as internal/remote reads it.
+var recordKey = regexp.MustCompile(`^[A-Za-z0-9_.+-]*$`)
 
 // canned answers scriptlets by name with records: what they do to a system is
 // proved in the lab.
@@ -49,6 +53,9 @@ func (c *canned) Exec(_ context.Context, _ *fleet.Host, _ string, r *pluginv1.Ex
 			resp.ExitCode = 1
 			resp.Records = append(resp.Records, &pluginv1.Record{Type: "fail", Key: v, Value: []byte("it failed")})
 		default:
+			if !recordKey.MatchString(k) {
+				return nil, fmt.Errorf("no scriptlet can report %q", k)
+			}
 			resp.Records = append(resp.Records, &pluginv1.Record{Type: "out", Key: k, Value: []byte(strings.NewReplacer("|", " ", ";", "\n").Replace(v))})
 		}
 	}
@@ -159,11 +166,12 @@ func TestShellcheck(t *testing.T) {
 	}
 	preludes := map[string][]string{
 		"group": {"change"}, "user": {"change", "keep_out"}, "file_set": {"keep_out"}, "package": {"change"}, "hostname": {"change"},
+		"disk_filesystem": {"disk"}, "disk_lvm": {"disk"}, "disk_partitions": {"disk"}, "disk_list": {"disk"}, "swap": {"disk"},
 		"service": {"change", "backend"}, "service_do": {"change", "backend"},
 	}
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".sh")
-		if name == "change" || name == "backend" || name == "keep_out" {
+		if name == "change" || name == "backend" || name == "keep_out" || name == "disk" {
 			continue // unused functions, alone
 		}
 		src := "#!/bin/sh\nSR_NONCE=x\n" + read("../remote/sh/srlib.sh")

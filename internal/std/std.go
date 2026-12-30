@@ -76,6 +76,7 @@ func Plugin(e Env) *sdk.Plugin {
 			{Name: "facts", Operations: factsOps()},
 			{Name: "conn", Operations: connOps()},
 			{Name: "system", Operations: systemOps()},
+			{Name: "disk", Operations: diskOps()},
 			{Name: "http", Operations: httpOps(e)},
 			{Name: "local", Operations: localOps(e)},
 		},

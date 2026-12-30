@@ -11,7 +11,7 @@ import (
 )
 
 type mountIn struct {
-	Path    sdk.Path `sidera:"path,required" doc:"the directory where it is mounted"`
+	Path    sdk.Path `sidera:"path,required" doc:"the directory where it is mounted; \"none\" for swap"`
 	Src     string   `sidera:"src" doc:"what is mounted, as fstab has it: \"UUID=...\", a device, \"server:/path\"; needed for mounted and configured"`
 	FSType  string   `sidera:"fstype" doc:"the kind of file system, such as \"ext4\"; needed for mounted and configured"`
 	Options []string `sidera:"options" doc:"options, such as [\"noatime\", \"nofail\"] (default: those of the system)"`
@@ -118,7 +118,7 @@ func checkMount(in mountIn) (string, error) {
 	case !fstypePattern.MatchString(in.FSType):
 		return "", invalid("fstype %q: it is no kind of file system", in.FSType)
 	case in.FSType == "swap":
-		return "", invalid("swap is not mounted at a path")
+		return "", invalid("swap is not mounted at a path: pass path = \"none\"")
 	}
 	for _, o := range in.Options {
 		name, _, _ := strings.Cut(strings.ToLower(o), "=")
@@ -249,6 +249,9 @@ func (m *mounted) again(options []string, linux bool) string {
 // written, and unmounted before it is removed, so that fstab has no line that
 // does not work. With "configured" only findmnt can judge it.
 func systemMount(ctx sdk.Ctx, h sdk.Host, in mountIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
+	if in.FSType == "swap" && in.Path == "none" {
+		return systemSwap(ctx, h, in)
+	}
 	at, err := checkMount(in)
 	if err != nil {
 		return p, nil, err
@@ -388,5 +391,98 @@ func systemMount(ctx sdk.Ctx, h sdk.Host, in mountIn) (p sdk.Plan[pathOut], _ fu
 			}
 		}
 		return err
+	}, nil
+}
+
+// editSwap is editFstab for a line of swap, which has no path: src tells it.
+func editSwap(s string, src string, want *fstabEntry) string {
+	var b strings.Builder
+	found := false
+	for raw := range strings.Lines(s) {
+		e := parseFstab(raw)
+		switch {
+		case e == nil || e.fstype != "swap" || e.src != src:
+			b.WriteString(raw)
+		case want == nil || found:
+		case e.options == want.options:
+			found = true
+			b.WriteString(raw)
+		default:
+			found = true
+			now := *want
+			now.rest = e.rest
+			b.WriteString(now.String() + "\n")
+		}
+	}
+	if want != nil && !found {
+		if b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") {
+			b.WriteByte('\n')
+		}
+		b.WriteString(want.String() + "\n")
+	}
+	return b.String()
+}
+
+// systemSwap is system.mount for swap: used now and at each start, or not. As with a
+// file system, a line is written only after it has worked.
+func systemSwap(ctx sdk.Ctx, h sdk.Host, in mountIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
+	check := in
+	check.Path, check.FSType, check.State = "/none", "ext4", "configured"
+	if _, err := checkMount(check); err != nil {
+		return p, nil, err
+	}
+	p.Out.Path = "none"
+	run := func(action string, args ...string) (*sdk.Output, error) {
+		return do(ctx, h, sdk.Script{Name: "swap", Text: text("disk", "swap"), Args: append([]string{action, in.Src}, args...)})
+	}
+	o, err := run("look")
+	if err != nil {
+		return p, nil, err
+	}
+	keep := in.State == "mounted" || in.State == "configured"
+	options := strings.Join(in.Options, ",")
+	if options == "" {
+		options = "sw"
+	}
+	kept, write, err := edit(ctx, h, fstab, true, "", "", "", nil, func(s string) (string, error) {
+		switch {
+		case keep:
+			return editSwap(s, in.Src, &fstabEntry{src: in.Src, path: "none", fstype: "swap", options: options}), nil
+		case in.State == "absent":
+			return editSwap(s, in.Src, nil), nil
+		}
+		return s, nil
+	})
+	if err != nil {
+		return p, nil, err
+	}
+	action := ""
+	switch on := o.Get("on") == "1"; {
+	case in.State == "mounted" && !on:
+		action = "on"
+		p.Diff = fmt.Sprintf("%s: used as swap\n", in.Src)
+	case !keep && on:
+		action = "off"
+		p.Diff = fmt.Sprintf("%s: no longer used as swap\n", in.Src)
+	}
+	p.Diff += kept.Diff
+	p.Changed = kept.Changed || action != ""
+	if p.Changed && o.Get("uid") != "0" {
+		return p, nil, sdk.Errorf("permission", "swap needs root, and this is %s: pass _become = True", o.Get("user"))
+	}
+	return p, func(*pathOut) error {
+		if action != "" {
+			if _, err := run(action, strings.Join(live(in.Options), ",")); err != nil {
+				return err
+			}
+		}
+		if kept.Changed {
+			if err := write(nil); err != nil {
+				return err
+			}
+			_, err := run("reload")
+			return err
+		}
+		return nil
 	}, nil
 }

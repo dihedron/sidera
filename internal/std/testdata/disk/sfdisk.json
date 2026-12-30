@@ -1,0 +1,15 @@
+{
+   "partitiontable": {
+      "label": "gpt",
+      "id": "3F0B0F6E-52C5-4F0A-9B55-1D7F0C3D0B11",
+      "device": "/dev/sdb",
+      "unit": "sectors",
+      "firstlba": 2048,
+      "lastlba": 12582878,
+      "sectorsize": 512,
+      "partitions": [
+         {"node": "/dev/sdb1", "start": 2048, "size": 2097152, "type": "0FC63DAF-8483-4772-8E79-3D69D8477DE4", "uuid": "A", "name": "logs"},
+         {"node": "/dev/sdb3", "start": 2099200, "size": 2097152, "type": "E6D6D379-F507-44C2-A23C-238F2A3DF928", "uuid": "B", "name": "data"}
+      ]
+   }
+}

@@ -1,0 +1,19 @@
+{
+   "blockdevices": [
+      {"name":"vda", "path":"/dev/vda", "pkname":null, "type":"disk", "size":10737418240, "ro":false, "model":null, "serial":null, "fstype":null, "uuid":null, "label":null, "mountpoint":null,
+         "children": [
+            {"name":"vda1", "path":"/dev/vda1", "pkname":"vda", "type":"part", "size":"10600000000", "ro":false, "model":null, "serial":null, "fstype":"ext4", "uuid":"7d5c", "label":"root fs", "mountpoint":"/"}
+         ]
+      },
+      {"name":"sdb", "path":"/dev/sdb", "pkname":null, "type":"disk", "size":6442450944, "ro":false, "model":"QEMU HARDDISK   ", "serial":"data", "fstype":"LVM2_member", "uuid":"x", "label":null, "mountpoint":null,
+         "children": [
+            {"name":"data-pg", "path":"/dev/mapper/data-pg", "pkname":"sdb", "type":"lvm", "size":1073741824, "ro":false, "model":null, "serial":null, "fstype":null, "uuid":null, "label":null, "mountpoint":null}
+         ]
+      },
+      {"name":"sdc", "pkname":null, "type":"disk", "size":1073741824, "ro":true, "model":null, "serial":null, "fstype":"LVM2_member", "uuid":null, "label":null, "mountpoint":null,
+         "children": [
+            {"name":"data-pg", "path":"/dev/mapper/data-pg", "pkname":"sdc", "type":"lvm", "size":1073741824, "ro":false, "model":null, "serial":null, "fstype":null, "uuid":null, "label":null, "mountpoint":null}
+         ]
+      }
+   ]
+}
