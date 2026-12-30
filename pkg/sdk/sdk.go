@@ -46,7 +46,11 @@ type Plugin struct {
 	// Fleet lists hosts, if the plugin is a fleet source.
 	Fleet FleetLister
 	// Secrets resolves secret references, if the plugin is a secret source.
-	Secrets    SecretSource
+	Secrets SecretSource
+	// Channels are the kinds of channels that the plugin sends notices of
+	// "sidera serve" through, if there are any. Such a plugin has no required
+	// setting of its own: a server gives settings to channels only.
+	Channels   []Channel
 	Namespaces []Namespace
 }
 

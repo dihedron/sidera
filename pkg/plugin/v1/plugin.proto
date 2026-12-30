@@ -1,7 +1,7 @@
 // The plugin protocol of spec §9, version 1. The engine starts a plugin with
 // HashiCorp go-plugin (gRPC mode) and calls Provider and, for plugins that
 // list hosts, FleetSource, and, for plugins that resolve secrets,
-// SecretSource. Plugins call back Executor and Events, which
+// SecretSource, and, for plugins that send notices, Notifier. Plugins call back Executor and Events, which
 // the engine serves on the go-plugin broker under ConfigureRequest.callback_id.
 //
 // Regenerate with "make proto".
@@ -45,6 +45,15 @@ service SecretSource {
   // Release lets go of the leases of a run, once, at its end; a lease
   // released before is accepted.
   rpc Release(ReleaseRequest) returns (ReleaseResponse);
+}
+
+// Notifier is implemented by plugins whose manifest lists channels
+// (.specs/sidera-serve-notices.md). The workers of "sidera serve" call it, and
+// no run does.
+service Notifier {
+  // Send sends one notice, once: the server repeats it if it fails. It keeps
+  // nothing between two calls, and may get the same notice twice.
+  rpc Send(SendRequest) returns (SendResponse);
 }
 
 // Executor is implemented by the engine, which owns every SSH connection.
@@ -153,6 +162,60 @@ message Manifest {
   repeated string secret_backends = 7;
   // the versions of sidera the plugin works with, such as "[0.13.0,)"; required
   string sidera = 8;
+  // the kinds of channels for notices; set if the plugin implements Notifier
+  repeated Channel channels = 9;
+}
+
+// ---- Notices ----
+
+// Channel is a kind of channel for the notices of "sidera serve".
+message Channel {
+  string kind = 1; // such as "teams"
+  string doc = 2;
+  Schema settings = 3; // of one channel of the kind
+}
+
+message SendRequest {
+  string kind = 1;  // one of the manifest's channels
+  Map settings = 2; // of the channel
+  map<string, bytes> secrets = 3;
+  Notice notice = 4;
+}
+
+message SendResponse {
+  Error error = 1; // set: it was not sent
+}
+
+// Notice says what happened. Names are as people wrote them: whoever sends
+// them escapes what has a meaning where they go.
+message Notice {
+  string id = 1;    // the same when it is sent again
+  string event = 2; // failed, stopped, waiting, recovered, left out, commit, drift, succeeded or test
+  string at = 3;    // when, as RFC 3339 has it
+  int32 held = 4;   // how many like it were not sent since the last one
+  string subject = 5;
+  string text = 6; // all of it, ready to use, with the address of the page
+  string url = 7;  // the page
+  string to = 8;   // the address, for e-mail, which is built in; else empty
+  NoticeOf voyage = 9;
+  NoticeOf project = 10;
+  string schedule = 11;
+  NoticeRun run = 12; // not set if there is none
+}
+
+// NoticeOf is what a notice is about.
+message NoticeOf {
+  int64 id = 1;
+  string name = 2;
+}
+
+message NoticeRun {
+  int64 id = 1;
+  string mode = 2; // apply or simulate
+  string state = 3;
+  string asked_by = 4;
+  string started = 5; // as RFC 3339 has it; empty: it has not
+  string ended = 6;
 }
 
 // ---- Secret sources ----
