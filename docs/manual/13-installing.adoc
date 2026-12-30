@@ -26,7 +26,7 @@ The archive also holds `completions/`, for the shells you use (see below). On ma
 
 === On Windows
 
-Unzip `sidera_VERSION_Windows_x86_64.zip` and put `sidera.exe` in a directory on your `PATH`. sidera runs on Windows as a controller: the hosts it drives are the ones that need `sshd` and a POSIX shell.
+Unzip `sidera_VERSION_Windows_x86_64.zip` and put `sidera.exe` in a directory on your `PATH`. sidera runs on Windows as a controller: the hosts it drives are the ones that need `sshd` and a POSIX shell. The properties of the file show its version. The file is not signed, so Windows may warn about an unknown publisher.
 
 === Shell completion
 
