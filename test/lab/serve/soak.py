@@ -205,7 +205,7 @@ class Soak:
         self.reruns = {}  # name of a run -> target -> steps that were done again
         self.busy = set()  # the machines that a fault has
         self.samples = {}
-        self.ledgers = self.clashes = 0
+        self.ledgers = self.clashes = self.opened = 0
         self.follows = {"ended": 0, "again": 0}
         self.told = {}
         self.came = {}  # of the schedules, known at the end
@@ -622,6 +622,8 @@ class Soak:
             return  # later
         for text in checks.events([(r["part"], 0, r[k]) for r in rows for k in ("low", "high")]):
             self.broken("events", f"run {run['id']}: {text}")
+        if whole and applied and run["voyage"] != "broken" and run["part"] == 1:
+            self.tabs(run, steps)
         if whole == (run["voyage"] == "broken" and applied) and not run.get("cancelled"):
             hit = any(w["kind"] == "target" and w["machine"] in self.hosts(run) and w["start"] <= run["at"] + 60 for w in self.faults)
             # refused says that the request was wrong, and the driver makes none that are
@@ -629,6 +631,28 @@ class Soak:
                 self.broken("result", f"run {run['id']} of {run['voyage']} {run['state']}: {run['message'][-300:]}")
         run["checked"] = True
         self.ledgers += 1
+
+    def tabs(self, run, steps):
+        """What the page of a run shows of its commands and requests; now and
+        then somebody opens the tabs of one of them."""
+        with contextlib.suppress(Away):
+            kinds = {r["type"]: r["n"] for r in query(f"SELECT event->>'type' AS type, count(*) AS n FROM events WHERE run = {run['id']} GROUP BY 1")}
+            for text in checks.shown(kinds, steps, len(self.hosts(run))):
+                self.broken("shown", f"run {run['id']}: {text}")
+            if self.dice.random() > 0.1:
+                return
+            for op, tab, want in (("cmd.%", "commands", "/srv/soak"), ("http.get", "requests", "curl"), ("http.get", "responses", "")):
+                rows = query(f"SELECT part, seq FROM events WHERE run = {run['id']} AND event->>'type' = 'op.end' AND event->'attrs'->>'op' LIKE '{op}' ORDER BY seq LIMIT 1")
+                if not rows:
+                    self.broken("shown", f"run {run['id']}: no end of an operation {op}")
+                    continue
+                status, url, body = self.viewer.ask(f"/runs/{run['id']}/{tab}/{rows[0]['part']}.{rows[0]['seq']}")
+                if status == 200 and "/login" not in url:
+                    self.opened += 1
+                    if want not in body:
+                        self.broken("shown", f"run {run['id']}: no {want!r} in its {tab}")
+                elif status and status < 500 and status != 200:
+                    self.broken("shown", f"run {run['id']}: its {tab} answer {status}")
 
     def leased(self, run):
         """Whether a run failed since another had its targets, as it must."""
@@ -929,7 +953,7 @@ class Soak:
                 "seed": self.seed, "minutes": round((time.time() - self.start) / 60, 1), "of": self.minutes, "runs": states, "checked": self.ledgers,
                 "resumed_by_a_person": sum(r.get("resumed", 0) for r in self.runs.values()), "taken_over_or_resumed": sum(p > 1 for p in parts), "most_parts": max(parts, default=0),
                 "steps_done_again_on_purpose": sum(len(v) for r in self.reruns.values() for v in r.values()),
-                "faults": hit, "requests_failed": len(self.failures), "refused": self.denied, "leased_by_another": self.clashes, "followed": self.follows, "over_the_api": len(self.asked), "asked_twice": sum(len(g) > 1 for g in self.asked.values()), "schedules": self.came, "told": self.told, "breaks": self.breaks,
+                "faults": hit, "requests_failed": len(self.failures), "refused": self.denied, "leased_by_another": self.clashes, "followed": self.follows, "over_the_api": len(self.asked), "asked_twice": sum(len(g) > 1 for g in self.asked.values()), "tabs_opened": self.opened, "schedules": self.came, "told": self.told, "breaks": self.breaks,
                 "last": {k: v[-1][1] for k, v in self.samples.items() if time.time() - v[-1][0] < 150},
             }
         with open(f"{self.dir}/{name}.new", "w") as f:

@@ -41,6 +41,12 @@ class Checks(unittest.TestCase):
         self.assertEqual(checks.events([(1, 1, 10), (1, 2, 20), (2, 1, 21)]), [])
         self.bad(checks.events([(1, 1, 10), (1, 2, 25), (2, 1, 21)]), "part 1 goes on")
 
+    def test_shown(self):
+        self.assertEqual(checks.shown({"exec": 61, "script": 1, "request": 1}, 30, 2), [])
+        self.bad(checks.shown({"exec": 59, "script": 1, "request": 1}, 30, 2), "59 commands are shown, of 60")
+        self.bad(checks.shown({"exec": 60, "request": 1}, 30, 2), "no event 'script'")
+        self.bad(checks.shown({"exec": 60, "script": 1}, 30, 2), "no event 'request'")
+
     def test_audit(self):
         self.assertEqual(checks.audit({"ok": 3, "denied": 1}, [1, 2, 3], [1, 2], 1, 1, 0), [])
         self.bad(checks.audit({"ok": 2}, [1, 2], [1, 3], 1, 0, 0), "gone: [3]")

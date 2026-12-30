@@ -54,6 +54,17 @@ def events(rows):
     return out
 
 
+def shown(kinds, steps, hosts):
+    """kinds: how many events of each kind has a run that succeeded, in one part.
+    Every step ran a command on every host, its script is there once at least,
+    and so is the request that the course made."""
+    out = []
+    if kinds.get("exec", 0) < steps * hosts:
+        out.append(f"{kinds.get('exec', 0)} commands are shown, of {steps * hosts}")
+    out += [f"no event {k!r}" for k in ("script", "request") if not kinds.get(k)]
+    return out
+
+
 def audit(entries, runs, accepted, unsure, denied, unsure_denied):
     """entries: how many (result) of requests for runs the audit log has.
     runs: the IDs in the database. accepted: those that the driver was given.
