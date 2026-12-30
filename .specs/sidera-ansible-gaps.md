@@ -1,6 +1,6 @@
 # What Ansible has and sidera lacks
 
-Status: **approved** on 2026-12-29, with the points of section 8. Backlog B-68 (operations) and B-69 (modules).
+Status: **implemented**; approved on 2026-12-29, with the points of section 8. Backlog B-68 (operations) and B-69 (modules).
 
 ## 1. Purpose
 
