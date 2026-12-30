@@ -1,6 +1,6 @@
 # Notices of `sidera serve`
 
-Status: **draft** of 2026-12-30, for approval: section 11 has the decisions. Backlog B-65. An addition to [sidera-serve.md](sidera-serve.md), after [sidera-serve-schedules.md](sidera-serve-schedules.md) and [sidera-approve.md](sidera-approve.md).
+Status: approved on 2026-12-30, with the decisions of section 11. Backlog B-65. An addition to [sidera-serve.md](sidera-serve.md), after [sidera-serve-schedules.md](sidera-serve-schedules.md) and [sidera-approve.md](sidera-approve.md).
 
 ## 1. Purpose
 
