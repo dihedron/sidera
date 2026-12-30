@@ -37,19 +37,40 @@ func TestStd(t *testing.T) {
 	for family := range families {
 		t.Run(family, func(t *testing.T) {
 			t.Parallel()
-			image := "sidera-lab-init-" + family
-			docker(t, "build", "-q", "-t", image, "-f", "testdata/init-"+family+".Dockerfile", "testdata")
-			id := docker(t, "run", "-d", "--label", "sidera-lab", "--cgroupns=private", "--cap-add", "SYS_ADMIN",
-				"--security-opt", "apparmor=unconfined", "--tmpfs", "/run", "--tmpfs", "/run/lock", image)
-			defer func() { _ = exec.Command("docker", "rm", "-f", id).Run() }()
-			in := func(script string) string { return docker(t, "exec", id, "sh", "-c", script) }
-			if family != "alpine" {
-				in("umount /etc/hostname") // docker's; hostnamed replaces the file
-				in("for i in $(seq 60); do case $(systemctl is-system-running) in running|degraded) exit 0;; esac; sleep 0.5; done; exit 1")
-			}
-			f.suite(t, family, sdktest.Shell{Argv: []string{"docker", "exec", "-i", id}}, in)
+			target, in := booted(t, family)
+			f.suite(t, family, target, in)
 		})
 	}
+}
+
+// TestMounts is what system.mount and system.sysctl do in containers like those
+// of TestStd. The kernel is that of this machine, so no parameter changes.
+func TestMounts(t *testing.T) {
+	f := &fixture{root: t.TempDir(), std: std.Plugin(std.Env{Version: "1.0.0", Root: t.TempDir(), RunDir: t.TempDir()})}
+	for family := range families {
+		t.Run(family, func(t *testing.T) {
+			t.Parallel()
+			target, in := booted(t, family)
+			mounts(t, f, family, target, in)
+			parameters(t, f, target, in)
+		})
+	}
+}
+
+// booted starts a container with an init system.
+func booted(t *testing.T, family string) (sdktest.Target, func(string) string) {
+	t.Helper()
+	image := "sidera-lab-init-" + family
+	docker(t, "build", "-q", "-t", image, "-f", "testdata/init-"+family+".Dockerfile", "testdata")
+	id := docker(t, "run", "-d", "--label", "sidera-lab", "--cgroupns=private", "--cap-add", "SYS_ADMIN",
+		"--security-opt", "apparmor=unconfined", "--tmpfs", "/run", "--tmpfs", "/run/lock", image)
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", id).Run() })
+	in := func(script string) string { return docker(t, "exec", id, "sh", "-c", script) }
+	if family != "alpine" {
+		in("umount /etc/hostname") // docker's; hostnamed replaces the file
+		in("for i in $(seq 60); do case $(systemctl is-system-running) in running|degraded) exit 0;; esac; sleep 0.5; done; exit 1")
+	}
+	return sdktest.Shell{Argv: []string{"docker", "exec", "-i", id}}, in
 }
 
 // TestAbsentRace removes a directory of an account that keeps putting links to a
@@ -485,6 +506,140 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 	}
 	if family == "alpine" {
 		unchanged(t, f, target, in)
+	}
+}
+
+// mounts goes through the states of a mount, and what is refused. The kind of
+// file system is one that needs no disk.
+func mounts(t *testing.T, f *fixture, family string, target sdktest.Target, in func(string) string) {
+	t.Helper()
+	kind, src := "tmpfs", "tmpfs"
+	if family == "openbsd" { // it has no tmpfs in its kernel
+		kind, src = "mfs", "swap"
+	}
+	linux := !strings.HasSuffix(family, "bsd")
+	in("mkdir -p /w; [ -e /etc/fstab ] || : >/etc/fstab; cp /etc/fstab /w/fstab; mkdir -p /srv/m /srv/full /srv/real; touch /srv/full/x; ln -s /srv/real /srv/link; chown nobody /srv/real")
+	call := func(at, more string) string {
+		return `system.mount(h, path = "/srv/` + at + `", src = "` + src + `", fstype = "` + kind + `"` + more + `)`
+	}
+	size := `"size=1m"`
+	if kind == "mfs" {
+		size = `"-s=4m"`
+	}
+	is := func(step, script string) {
+		t.Helper()
+		if got := in("{ " + script + "; } >/dev/null && echo ok; true"); got != "ok" {
+			t.Errorf("%s: not so: %s", step, in("mount | grep /srv; cat /etc/fstab"))
+		}
+	}
+	const on = "mount | grep 'on /srv/m '"
+	for _, step := range []struct{ what, call, check string }{
+		{"mounted", call("m", `, options = ["nosuid", `+size+`]`), on + " | grep nosuid && grep ' /srv/m ' /etc/fstab"},
+		{"other options", call("m", `, options = ["nosuid", "noexec", `+size+`]`), on + " | grep nosuid | grep noexec"},
+		{"one less", call("m", `, options = ["noexec", `+size+`]`), on + " | grep noexec && ! " + on + " | grep nosuid"},
+		{"for the start only", call("m", `, options = ["noexec", "noauto", `+size+`]`), on + " | grep noexec && grep noauto /etc/fstab"},
+		{"unmounted", `system.mount(h, path = "/srv/m", state = "unmounted")`, "! " + on + " && grep ' /srv/m ' /etc/fstab"},
+		{"mounted again", call("m", `, options = ["noexec", "noauto", `+size+`]`), on},
+		{"absent", `system.mount(h, path = "/srv/m", state = "absent")`, "! " + on + " && [ \"$(cat /etc/fstab)\" = \"$(cat /w/fstab)\" ]"},
+		{"configured", call("m", `, options = ["noauto", `+size+`], state = "configured"`), "! " + on + " && grep ' /srv/m ' /etc/fstab"},
+		{"absent, not mounted", `system.mount(h, path = "/srv/m", state = "absent")`, "[ \"$(cat /etc/fstab)\" = \"$(cat /w/fstab)\" ]"},
+		{"covered", call("full", `, cover = True, options = [`+size+`]`), "[ ! -e /srv/full/x ]"},
+		{"uncovered", `system.mount(h, path = "/srv/full", state = "absent")`, "[ -e /srv/full/x ] && [ \"$(cat /etc/fstab)\" = \"$(cat /w/fstab)\" ]"},
+	} {
+		sdktest.Idempotent(t, f.std, target, step.call)
+		is(step.what, step.check)
+	}
+	// what somebody else changed is put right, although the line is as it must be
+	if linux {
+		sdktest.Idempotent(t, f.std, target, call("m", `, options = ["nosuid"]`))
+		in("mount -o remount,suid -t tmpfs tmpfs /srv/m")
+		sdktest.Idempotent(t, f.std, target, call("m", `, options = ["nosuid"]`))
+		is("put right", on+" | grep nosuid")
+		in("umount /srv/m; mkdir /srv/m/.x; rmdir /srv/m/.x; cp /w/fstab /etc/fstab")
+		bind := `system.mount(h, path = "/srv/m", src = "/srv/full", fstype = "none", options = ["bind", "ro"])`
+		sdktest.Idempotent(t, f.std, target, bind)
+		is("bound", "[ -e /srv/m/x ] && ! touch /srv/m/y 2>/dev/null")
+	} else {
+		sdktest.Idempotent(t, f.std, target, call("m", `, options = [`+size+`]`))
+	}
+	before := in("cat /etc/fstab; mount")
+	for expr, want := range map[string]string{
+		`system.mount(h, path = "/srv/m", src = "/dev/other", fstype = "ext4")`: "unmount it first",
+		call("full", ""):  "is not empty",
+		call("link", ""):  "through a symbolic link",
+		call("nodir", ""): "file.directory makes it",
+		`system.mount(h, path = "/srv/nodir2", src = "x", fstype = "ext4", state = "configured")`: "file.directory makes it",
+		`system.mount(h, path = "/srv/real", src = "/dev/nothing", fstype = "ext4")`:              "cannot mount /dev/nothing",
+	} {
+		if _, err := evaluate(t, f.std, target, f.root, expr); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", expr, err)
+		}
+	}
+	if linux && in("findmnt --help 2>/dev/null | grep -c verify || true") == "1" {
+		verify := `system.mount(h, path = "/srv/real", src = "UUID=0b1c8a52-6f0e-4d53-9a53-0d4f7c1e2a11", fstype = "ext4", state = "configured"`
+		if _, err := evaluate(t, f.std, target, f.root, verify+`)`); err == nil || !strings.Contains(err.Error(), "does not work now") {
+			t.Errorf("a line that does not work: %v", err)
+		}
+	}
+	if after := in("cat /etc/fstab; mount"); after != before {
+		t.Errorf("a refusal changed something:\n%s\n---\n%s", before, after)
+	}
+	in("umount /srv/m; cp /w/fstab /etc/fstab; rm -rf /srv/m /srv/full /srv/real /srv/link /w")
+}
+
+// parameters sets one of the kernel, unless this is a container, where the file
+// is all that changes.
+func parameters(t *testing.T, f *fixture, target sdktest.Target, in func(string) string) {
+	t.Helper()
+	name, other := "vm.swappiness", "net/ipv4/ip_default_ttl"
+	if in("uname -s") != "Linux" {
+		name, other = "kern.maxfiles", "kern.maxproc"
+	}
+	file := in("[ -d /etc/sysctl.d ] || [ -d /run/systemd/system ] && echo /etc/sysctl.d/90-sidera.conf || echo /etc/sysctl.conf")
+	now := func() string { return in("sysctl -n " + name + " 2>/dev/null || cat /proc/sys/vm/swappiness") }
+	before := now()
+	want := "1" + before // it is a number, and may grow
+	if name == "vm.swappiness" {
+		want = map[bool]string{true: "18", false: "17"}[before == "17"]
+	}
+	live := ""
+	if in("[ -e /proc/sys/vm ] && ! (: >>/proc/sys/vm/swappiness) 2>/dev/null && echo ro || true") == "ro" {
+		_, err := evaluate(t, f.std, target, f.root, `system.sysctl(h, values = {"`+name+`": "`+want+`"})`)
+		if err == nil || !strings.Contains(err.Error(), "cannot be changed here") || in("ls "+file+" 2>/dev/null || true") != "" {
+			t.Errorf("in a container: %v", err)
+		}
+		live = ", live = False"
+	}
+	sdktest.Idempotent(t, f.std, target, `system.sysctl(h, values = {"`+name+`": "`+want+`"}`+live+`)`)
+	if got := in("grep '^" + name + " = " + want + "$' " + file + " || true"); got == "" {
+		t.Errorf("not in the file: %s", in("cat "+file))
+	}
+	if live == "" {
+		if got := now(); got != want {
+			t.Errorf("%s is %s", name, got)
+		}
+		for expr, what := range map[string]string{
+			`{"` + name + `": "many"}`: "", `{"vm.no_such_thing": "1"}`: "has no parameter vm.no_such_thing",
+		} {
+			if _, err := evaluate(t, f.std, target, f.root, `system.sysctl(h, values = `+expr+`)`); err == nil || !strings.Contains(err.Error(), what) {
+				t.Errorf("%s: %v", expr, err)
+			}
+		}
+		if got := in("grep -c -e many -e no_such " + file + " || true"); got != "0" {
+			t.Errorf("a refused value is in the file: %s", in("cat "+file))
+		}
+	}
+	if strings.Contains(file, "sysctl.d") {
+		in("echo '" + name + "=3' >/etc/sysctl.d/99-other.conf")
+		_, err := evaluate(t, f.std, target, f.root, `system.sysctl(h, values = {"`+name+`": "`+want+`"}`+live+`)`)
+		if err == nil || !strings.Contains(err.Error(), "99-other.conf is read after "+file) {
+			t.Errorf("a later file: %v", err)
+		}
+		in("rm /etc/sysctl.d/99-other.conf")
+	}
+	sdktest.Idempotent(t, f.std, target, `system.sysctl(h, absent = ["`+name+`"], values = {"`+other+`": "`+in("sysctl -n "+strings.ReplaceAll(other, "/", ".")+" 2>/dev/null || cat /proc/sys/"+other)+`"})`)
+	if got := in("grep -c '" + name + "' " + file + " || true"); got != "0" {
+		t.Errorf("still in the file: %s", in("cat "+file))
 	}
 }
 
