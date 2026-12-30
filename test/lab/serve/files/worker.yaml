@@ -4,3 +4,8 @@ state:
   key: file:/etc/sidera/worker/state.key
   web_user: sidera_web
 runs: 4
+public_url: https://10.242.0.20
+channels:
+  - name: hook
+    kind: webhook
+    settings: { url: "https://10.242.0.1:8444/", secret: file:/etc/sidera/worker/hook, ca: /etc/sidera/hook-ca.crt }

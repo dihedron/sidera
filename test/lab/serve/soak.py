@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 
 import checks
+import hook
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = "sidera-serve-lab"
@@ -35,8 +36,10 @@ PGS = {"pg1": "10.242.0.11", "pg2": "10.242.0.12", "pg3": "10.242.0.13"}
 WEBS = ["web1", "web2"]
 WORKERS = ["wk1", "wk2", "wk3"]
 TARGETS = {f"t{i}": f"10.242.0.{50 + i}" for i in range(1, 17)}
-HARD = {"ledger", "ensured", "events", "audit", "secrets", "once", "schedule"}
+HARD = {"ledger", "ensured", "events", "audit", "secrets", "once", "schedule", "told"}
 STEPS = {"ledger": (30, 1), "state": (30, 1), "long": (6, 20), "broken": (1, 1)}
+# Where the notices go: this machine, on the network of the lab.
+HOOK = ("10.242.0.1", 8444)
 # The voyage "state" at each minute, applied and simulated, with the rights of
 # the program "clock". People and programs leave its two targets alone.
 CLOCKS, CLOCK_FIRST = {"minutely": "apply", "look": "simulate"}, 14
@@ -199,6 +202,7 @@ class Soak:
         self.samples = {}
         self.ledgers = self.clashes = 0
         self.follows = {"ended": 0, "again": 0}
+        self.told = {}
         self.came = {}  # of the schedules, known at the end
         self.clocks, self.turned = {}, {}  # the schedules, and when they were turned on and off
         self.asked = {}  # name of a run that a program asked for -> the numbers that it was given
@@ -272,17 +276,20 @@ class Soak:
         self.approve(self.admin)
         self.voyages = {v["name"]: v["id"] for v in query("SELECT id, name FROM voyages")}
         self.wind()
+        self.tell()
         # what a run before this one left is not counted
         self.before = {
             "run": query("SELECT coalesce(max(id), 0) AS n FROM runs")[0]["n"],
             "audit": query("SELECT coalesce(max(id), 0) AS n FROM audit")[0]["n"],
+            "told": checks.missing(*self.telling()),
         }
+        self.earlier = {n[0] for n in self.telling()[1] if n[4] == "sent"}
         read = lambda f: open(f"{HERE}/{f}").read().strip()
         self.values = {f"the password of {n}": p for n, p in people.items()}
         self.values |= {f"the token of {p.name}": p.token for p in self.programs}
         self.values |= {"the first password": first, "the password of the database": read("secrets/sidera.password"),
                         "the password of the web role": read("secrets/sidera_web.password"), "the key of the state": read(".state/pki/state.key"),
-                        "the SSH key": read(".state/pki/ssh").split("\n")[2]}
+                        "the SSH key": read(".state/pki/ssh").split("\n")[2], "the secret of the webhook": read(".state/pki/hook.secret")}
 
     def wind(self):
         """Makes the schedules, if this lab has none yet."""
@@ -296,6 +303,33 @@ class Soak:
             self.must(self.admin.ask(f"/voyages/{self.voyages['state']}/schedules", {
                 "name": name, "spec": "* * * * *", "zone": "Europe/Rome", "mode": mode, "program": number, "late": 60, "params": f"name=clock-{name}\nfirst={CLOCK_FIRST}"}))
         self.clocks = {c["name"]: c["id"] for c in query("SELECT id, name FROM schedules")}
+
+    def tell(self):
+        """Listens for the notices, and makes the rule for them, if this lab has
+        none yet."""
+        secret = open(f"{HERE}/.state/pki/hook.secret").read()
+        self.hook = hook.Hook(HOOK, f"{HERE}/.state/pki/hook.crt", f"{HERE}/.state/pki/hook.key", secret, random.Random(self.seed))
+        if not query("SELECT id FROM rules"):
+            data = [("on", "account"), ("event", "failed"), ("event", "succeeded"), ("channel", "hook"), ("addresses", "")]
+            self.must(self.admin.ask("/rules", data))
+
+    def telling(self):
+        """How runs ended, the messages about them, and what was not told yet."""
+        over = query(f"""SELECT voyage_id AS v, CASE state WHEN 'succeeded' THEN 'succeeded' ELSE 'failed' END AS e, count(*) AS n
+            FROM runs WHERE state IN {OVER} AND NOT cancel GROUP BY 1, 2""")
+        notices = query("SELECT key, voyage_id AS v, event AS e, held, state, extract(epoch FROM next_at) AS next FROM notices WHERE run IS NOT NULL")
+        held = query("SELECT voyage_id AS v, event AS e, held AS n FROM told")
+        return ({(r["v"], r["e"]): r["n"] for r in over}, [(n["key"], n["v"], n["e"], n["held"], n["state"], n["next"]) for n in notices],
+                {(r["v"], r["e"]): r["n"] for r in held})
+
+    def judge_told(self):
+        """The runs have ended. What is due may come for as long as a try that failed waits."""
+        ended, notices, held = self.telling()
+        with self.hook.lock:
+            got, wrong = dict(self.hook.got), list(self.hook.wrong)
+            self.told = {"messages": len(notices), "due": sum(n[4] == "due" for n in notices), "refused": self.hook.refused, "came_twice": sum(n > 1 for n in got.values())}
+        for text in [*wrong, *checks.told(ended, notices, held, self.before["told"], {*got, *self.earlier}, time.time())]:
+            self.broken("told", text)
 
     def turn(self, action):
         """Turns the schedules on or off, however long the pages take to answer."""
@@ -884,7 +918,7 @@ class Soak:
                 "seed": self.seed, "minutes": round((time.time() - self.start) / 60, 1), "of": self.minutes, "runs": states, "checked": self.ledgers,
                 "resumed_by_a_person": sum(r.get("resumed", 0) for r in self.runs.values()), "taken_over_or_resumed": sum(p > 1 for p in parts), "most_parts": max(parts, default=0),
                 "steps_done_again_on_purpose": sum(len(v) for r in self.reruns.values() for v in r.values()),
-                "faults": hit, "requests_failed": len(self.failures), "refused": self.denied, "leased_by_another": self.clashes, "followed": self.follows, "over_the_api": len(self.asked), "asked_twice": sum(len(g) > 1 for g in self.asked.values()), "schedules": self.came, "breaks": self.breaks,
+                "faults": hit, "requests_failed": len(self.failures), "refused": self.denied, "leased_by_another": self.clashes, "followed": self.follows, "over_the_api": len(self.asked), "asked_twice": sum(len(g) > 1 for g in self.asked.values()), "schedules": self.came, "told": self.told, "breaks": self.breaks,
                 "last": {k: v[-1][1] for k, v in self.samples.items() if time.time() - v[-1][0] < 150},
             }
         with open(f"{self.dir}/{name}.new", "w") as f:
@@ -927,6 +961,7 @@ class Soak:
         for _ in range(20):
             try:
                 self.judge_audit()
+                self.judge_told()
                 break
             except Away:
                 time.sleep(5)

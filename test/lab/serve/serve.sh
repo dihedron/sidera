@@ -67,13 +67,20 @@ keys() {
 	[[ -f $d/state.key ]] || openssl rand -base64 32 >"$d/state.key"
 	[[ -f $d/ca.key ]] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj "/CN=soak CA" -addext keyUsage=critical,keyCertSign,cRLSign -keyout "$d/ca.key" -out "$d/ca.crt" 2>/dev/null
 	[[ -f $d/serve.pem ]] || certificate
+	[[ -f $d/hook.secret ]] || openssl rand -base64 32 >"$d/hook.secret"
+	[[ -f $d/hook.crt ]] || issue hook "$NET.1"
+}
+# issue NAME ADDRESS: a certificate for an address
+issue() {
+	local d=$STATE/pki
+	openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$1" -keyout "$d/$1.key" -out "$d/$1.csr" 2>/dev/null
+	openssl x509 -req -in "$d/$1.csr" -CA "$d/ca.crt" -CAkey "$d/ca.key" -CAcreateserial -days 20 \
+		-extfile <(printf "subjectAltName=IP:%s\nauthorityKeyIdentifier=keyid\nkeyUsage=critical,digitalSignature\n" "$2") -out "$d/$1.crt" 2>/dev/null
 }
 # certificate makes a new one for the load balancer
 certificate() {
 	local d=$STATE/pki
-	openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=serve" -keyout "$d/serve.key" -out "$d/serve.csr" 2>/dev/null
-	openssl x509 -req -in "$d/serve.csr" -CA "$d/ca.crt" -CAkey "$d/ca.key" -CAcreateserial -days 20 \
-		-extfile <(printf "subjectAltName=IP:%s\nauthorityKeyIdentifier=keyid\nkeyUsage=critical,digitalSignature\n" "$NET.20") -out "$d/serve.crt" 2>/dev/null
+	issue serve "$NET.20"
 	cat "$d/serve.crt" "$d/serve.key" >"$d/serve.pem"
 }
 
@@ -122,9 +129,11 @@ up() {
 	for m in wk1 wk2 wk3; do
 		inside "$m" 'install -d /etc/sidera; install -d -m 700 -o sidera-worker /etc/sidera/worker; install -d -m 700 -o sidera-worker -g sidera-worker /var/lib/sidera/.ssh'
 		put "$m" secrets/patroni-pg/ca.crt /etc/sidera/pg-ca.crt root 644
+		put "$m" "$d/ca.crt" /etc/sidera/hook-ca.crt root 644
 		put "$m" files/worker.yaml /etc/sidera/worker.yaml root 644
 		put "$m" secrets/sidera.password /etc/sidera/worker/password sidera-worker 600
 		put "$m" "$d/state.key" /etc/sidera/worker/state.key sidera-worker 600
+		put "$m" "$d/hook.secret" /etc/sidera/worker/hook sidera-worker 600
 		put "$m" "$d/ssh" /var/lib/sidera/.ssh/id_ed25519 sidera-worker 600
 		put "$m" "$STATE/known_hosts" /var/lib/sidera/.ssh/known_hosts sidera-worker 600
 		inside "$m" 'systemctl enable -q sidera-worker; systemctl restart sidera-worker'

@@ -110,6 +110,35 @@ def came(entries, runs, start, end, limit=600):
     return out
 
 
+def told(ended, notices, held, before, got, now, late=300):
+    """Whether people were told of every run that ended, once.
+
+    ended: (voyage, event) -> how many runs ended so. notices: (ID, voyage,
+    event, how many it speaks of besides, state, time of the next try) of all
+    messages about them. held: (voyage, event) -> how many wait for the next
+    message to speak of them. before: what missing() gave when the soak began.
+    got: the IDs that the receiver took."""
+    out = [f"{n} runs more ended than were told of: {key}" for key, n in sorted(missing(ended, notices, held).items()) if n != before.get(key, 0)]
+    for i, voyage, event, _, state, next_at in notices:
+        if state == "given up":
+            out.append(f"the message {i} was given up")
+        elif state == "sent" and i not in got:
+            out.append(f"the message {i} was never taken, and is there as sent")
+        elif state == "due" and now - next_at > late:
+            out.append(f"the message {i} is due since {now - next_at:.0f} s")
+    return out
+
+
+def missing(ended, notices, held):
+    """(voyage, event) -> how many runs more ended than were told of."""
+    out = dict(ended)
+    for _, voyage, event, more, _, _ in notices:
+        out[voyage, event] = out.get((voyage, event), 0) - 1 - more
+    for key, n in held.items():
+        out[key] = out.get(key, 0) - n
+    return out
+
+
 def taking(message, began, others, slack=10):
     """Whether a run that began at a time failed as another one was taking the
     lease of a host in that moment. others: (began, last sign of life) of the
