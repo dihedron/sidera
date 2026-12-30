@@ -20,6 +20,9 @@
 | `Fleet`
 | its fleet source, an `sdk.FleetList` (<<Listing the fleet>>); nil when it is not one
 
+| `Channels`
+| its kinds of channels for the notices of `sidera serve` (<<Sending notices>>); empty when it has none
+
 | `Namespaces`
 | its operations, by namespace: each `sdk.Namespace` has a `Name`, its `Operations` and, for API operations, a `Connect`
 |===

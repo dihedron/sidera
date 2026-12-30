@@ -1,6 +1,6 @@
 # Notices of `sidera serve`
 
-Status: approved on 2026-12-30, with the decisions of section 11. Backlog B-65. An addition to [sidera-serve.md](sidera-serve.md), after [sidera-serve-schedules.md](sidera-serve-schedules.md) and [sidera-approve.md](sidera-approve.md).
+Status: approved on 2026-12-30, with the decisions of section 11, and built the same day. What building it changed is in section 12. Backlog B-65. An addition to [sidera-serve.md](sidera-serve.md), after [sidera-serve-schedules.md](sidera-serve-schedules.md) and [sidera-approve.md](sidera-approve.md).
 
 ## 1. Purpose
 
@@ -167,7 +167,7 @@ The times are in the time zone of the schedule, or else in UTC.
 
 **E-mail** is plain text, with `Auto-Submitted: auto-generated`, so that nobody's absence note answers it.
 
-**Slack** gets the same lines as text. The characters that have a meaning there (`&`, `<`, `>`) are escaped, so a voyage named `<!channel>` calls nobody.
+**Slack** gets the same lines as text, the facts in a block of code. The characters that have a meaning there (`&`, `<`, `>`) are escaped, so a voyage named `<!channel>` calls nobody.
 
 **A plugin** gets the names as they are, and has to escape them as its system wants; `sdktest` tries that.
 
@@ -176,8 +176,9 @@ The times are in the time zone of the schedule, or else in UTC.
 ```json
 {"version": 1, "event": "failed", "at": "2027-01-04T01:41:07Z", "held": 0,
  "voyage": {"id": 12, "name": "nightly-backup"},
- "run": {"id": 1482, "mode": "apply", "state": "failed", "asked_by": "backups", "schedule": "every night"},
- "project": {"id": 3, "name": "backups"},
+ "project": {"id": 3, "name": "backups"}, "schedule": "every night",
+ "run": {"id": 1482, "mode": "apply", "state": "failed", "asked_by": "backups",
+         "started": "2027-01-04T01:30:00Z", "ended": "2027-01-04T01:41:07Z"},
  "url": "https://sidera.example.org/runs/1482"}
 ```
 
@@ -254,3 +255,14 @@ It needs no new dependency: `net/smtp`, `net/mail`, `mime` and `net/http` of the
 5. Messages have names, times and a link, and leave out errors, questions, parameters and hosts. This holds for plugins as well.
 6. Only administrators make rules, as with voyages and schedules.
 7. One message an hour for each voyage, event and place, but for those that wait for a person.
+
+## 12. What building it settled
+
+- `schedule` is a field of the notice and not of its run: a time that was left out has no run.
+- The built-in kinds have one more kind of error, `certificate`, with a sentence of its own.
+- The secret of a webhook is 24 to 64 bytes in base64, with or without `whsec_` before it, as Standard Webhooks wants. Its address starts with `https://`.
+- Each address of a rule gets a mail of its own, so that one that is refused does not hold up the others.
+- `sdktest` checks that a server that does not answer leads to `timeout`. It cannot see whether the plugin itself or the server ended the call: the server kills a plugin that goes on.
+- A rule above a voyage is shown to whoever sees the voyage, with its addresses. If they may not see the project, it is called "its project", without its name.
+- openapi-ui does not know `webhooks:` of OpenAPI 3.1. The message is a schema, `Notice`, and the description of the API says when it is sent. A test receives a real message and holds it against the schema.
+- The example plugin of the manual, `docs/example/notifier`, sends to ntfy.

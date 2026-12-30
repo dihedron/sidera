@@ -322,6 +322,8 @@ func TestExitCodesNamed(t *testing.T) {
 func TestErrorKindsNamed(t *testing.T) {
 	text := read(t, "manual/28-troubleshooting.adoc")
 	src := sources(t, "../internal", ".go", ".sh") + sources(t, "../pkg/sdk", ".go")
+	// the errors of notices are in no course: the pages have a sentence for each
+	src = strings.Replace(src, sources(t, "../internal/serve/notice", ".go"), "", 1)
 	kinds := map[string]bool{}
 	for _, re := range []string{
 		`\bKind\(\) string \{ return "([a-z_]+)" \}`,
@@ -671,7 +673,7 @@ func TestStdModulesNamed(t *testing.T) {
 // plugins is the code of Part IV, with the example plugin it includes.
 func plugins(t *testing.T) string {
 	t.Helper()
-	return code(chapters(t, "manual/4*.adoc")) + chapters(t, "example/plugin/*.go", "example/plugin/*.sh")
+	return code(chapters(t, "manual/4*.adoc")) + chapters(t, "example/plugin/*.go", "example/plugin/*.sh", "example/notifier/*.go")
 }
 
 // named fails the test for each name that text does not have as a word.

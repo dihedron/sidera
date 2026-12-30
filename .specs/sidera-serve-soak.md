@@ -75,7 +75,9 @@ After every fault, and all of it again at the end:
 
 10. **A time comes once**: the audit log has at most one entry for each minute of a schedule, which started a run or says why not; as many runs as entries that started one; and no gap of more than 10 minutes.
 
-A break of 1, 2, 4, 5, 7 or 10, or of a run that is there twice or not at all, stops the run at once, and leaves everything standing. The others are counted and reported.
+11. **Everybody is told**: a webhook of the driver, which refuses or ignores three messages out of ten, gets a message for each run that ended and that nobody cancelled, or for the one that speaks of those held back. None is given up, or due for more than 5 minutes; each has the right signature. One that comes twice, as a worker was killed after it sent it, is counted.
+
+A break of 1, 2, 4, 5, 7, 10 or 11, or of a run that is there twice or not at all, stops the run at once, and leaves everything standing. The others are counted and reported.
 
 ## 6. Schedule
 

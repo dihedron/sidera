@@ -116,6 +116,18 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 | `local.certificate` takes a public key and no signing request; the names come from the course
 | No revocation: a certificate is good until it ends
 
+| The notices of `sidera serve` tell more than their readers may know, or carry text of a host
+| They have names, times and a link: no error, question, parameter or host; names cannot hold control characters, and are escaped (`internal/serve/notice`)
+| The names, and that something failed. An administrator chooses the place
+
+| `sidera serve` is made to call or mail anybody
+| Addresses of servers are in the file of the workers, never in the pages; mail goes only to the domains of its channel; no redirect is followed, and an answer is not shown
+| Whoever writes that file
+
+| Somebody forges a notice to a webhook
+| Each is signed with its time (HMAC-SHA-256, as in Standard Webhooks)
+| Slack has no signature: its address is the secret
+
 | A course looks harmless in `course show`, and is not
 | The effects are read from the names that the course can reach, called or not; a namespace used as a value counts whole
 | A script under `cmd.query` or `cmd.ensure` does what its author wrote; the report marks it with `*`

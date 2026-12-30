@@ -6,6 +6,9 @@ sidera's words follow a star journey: courses, a fleet, a logbook. Where a word 
 apply::
 Running a course, which changes the hosts: `sidera course apply` (run, as a verb).
 
+channel::
+A way out for the notices of `sidera serve`, such as a mail server or a room of a chat system; the configuration of the workers has them.
+
 course::
 A program: an entry module and the function it names, `main` unless given after a colon (play).
 
@@ -30,11 +33,14 @@ The run records of a project, under `.sidera/runs`, one entry per run (run recor
 module::
 A Starlark file that a course loads: from the project (`//`), the standard library (`@std//`) or Git (`@git//`).
 
+notice::
+A message of `sidera serve` to people, such as that a run failed; rules say which event goes to which channel.
+
 operation::
 A unit of change or of reading, such as `file.content`, offered by a plugin. It reads, ensures or acts.
 
 plugin::
-A program that adds operations or a fleet source; `std`, built into sidera, is one.
+A program that adds operations, a fleet source, a source of secrets or channels for notices; `std`, built into sidera, is one.
 
 preflight::
 Checking a course without running it: `sidera course preflight` (lint).

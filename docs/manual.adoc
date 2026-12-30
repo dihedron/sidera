@@ -105,6 +105,8 @@ include::manual/46-endpoints-and-settings.adoc[]
 
 include::manual/47-fleet-sources.adoc[]
 
+include::manual/47b-notices.adoc[]
+
 include::manual/48-testing-plugins.adoc[]
 
 include::manual/49-releasing.adoc[]
