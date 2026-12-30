@@ -88,11 +88,11 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.24.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.25.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
-- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours, twice, with a replicated PostgreSQL, a load balancer and three workers, the second time with programs and schedules, under 109 faults: every run ended, or waited for a person, no recorded step was done twice, and no scheduled time was run twice ([what was seen](.specs/sidera-serve-soak.md)). It has not been tried for longer, or with many people at once, and runs that wait for an approval were not part of it. The pages send no notifications (B-65 of the [backlog](.specs/sidera-backlog.md)). The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
+- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours, twice, with a replicated PostgreSQL, a load balancer and three workers, the second time with programs and schedules, under 109 faults: every run ended, or waited for a person, no recorded step was done twice, and no scheduled time was run twice ([what was seen](.specs/sidera-serve-soak.md)). It has not been tried for longer, or with many people at once, and runs that wait for an approval were not part of it. Notices go to e-mail, Slack and what is like it, webhooks and the channels of plugins; the plugins for Microsoft Teams and Telegram are not released yet (B-65 of the [backlog](.specs/sidera-backlog.md)), and the eight hours were run without notices. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
 - `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
@@ -149,6 +149,19 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.25.0
+
+- **`sidera serve` tells people** when a run fails, stops or waits for an answer, when a voyage works again, and when a scheduled time was left out ([spec](.specs/sidera-serve-notices.md)). It sends e-mail, posts to Slack, Mattermost or Rocket.Chat, and calls webhooks, signed as [Standard Webhooks](https://www.standardwebhooks.com) says. An administrator makes the rules on the page of a voyage or a project; the page Notices shows what was sent and what was not. What could not be sent is tried again for a day.
+- A message has names, times and a link, never an error, a question, a parameter or a host. A place hears of the same event of a voyage once an hour, except when a run waits for a person.
+- **Plugins can bring channels**: a small Go program with one function adds another way out ([example](docs/example/notifier/main.go)).
+- **An icon and the details of the version** in the Windows binary, as the properties of the file show them.
+
+Before upgrading:
+
+- Upgrade the web processes and the workers of `sidera serve` together: this version changes the tables of the server, and 0.24.0 does not start on them afterwards.
+- A run goes on only with the version that began it: let runs of 0.24 end first.
+- Channels and their secrets are in the configuration of the workers, which read it when they start. Without channels nothing is sent, as before.
 
 ### 0.24.0
 

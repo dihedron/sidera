@@ -126,6 +126,11 @@ jobs:
       - name: Test
         run: go test -count=1 ./...
 
+      # what the properties of the file show, as Windows reads it
+      - name: Icon and details of the binary
+        shell: pwsh
+        run: packaging/winres-check.ps1
+
   secrets:
     name: Secret scans
     if: github.event_name != 'pull_request'
