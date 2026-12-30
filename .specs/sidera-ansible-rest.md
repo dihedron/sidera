@@ -1,6 +1,6 @@
 # What is left of the comparison with Ansible
 
-Status: approved on 2026-12-30, with the points of section 9. Backlog B-70. It goes on from [sidera-ansible-gaps.md](sidera-ansible-gaps.md), whose section 2 says why these are modules of the library and not plugins.
+Status: approved on 2026-12-30, with the points of section 9. Built in the library's 0.17.0, where the module `python` of section 3 has the name `python-pip`; `python-uv` stands beside it ([sidera-python-uv.md](sidera-python-uv.md)). In a simulation, `git` gives the new commit in the log of the run and not in its result, as a query takes no secrets. Backlog B-70. It goes on from [sidera-ansible-gaps.md](sidera-ansible-gaps.md), whose section 2 says why these are modules of the library and not plugins.
 
 ## 1. Purpose
 
