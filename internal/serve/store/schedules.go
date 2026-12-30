@@ -276,6 +276,10 @@ type Came struct {
 // schedule.
 var errLeftOut = errors.New("left out")
 
+// errBusy is errLeftOut because the run before is not over. Nobody is told of
+// it: they are of that run, if it needs somebody.
+var errBusy = fmt.Errorf("%w: the run before", errLeftOut)
+
 // Come asks for the run of one schedule whose time has come, or gives nil. All
 // of it is one transaction: with several workers a time comes once, and one
 // that a worker dies with comes again.
@@ -319,6 +323,11 @@ func (w *Worker) Come(ctx context.Context, account string) (*Came, error) {
 			case !errors.Is(err, errLeftOut):
 				result = "failed"
 			}
+			if !errors.Is(err, errBusy) {
+				if err := c.tellLeftOut(ctx, tx, account); err != nil {
+					return err
+				}
+			}
 		}
 		if err := one(tx.Exec(ctx, `UPDATE schedules SET next_at = $3, last_at = $4, last_run = $5, last_note = $6 WHERE account = $1 AND id = $2`, account, c.ID, next, at, last, came.Why)); err != nil {
 			return err
@@ -353,7 +362,7 @@ func (c *Schedule) start(ctx context.Context, tx pgx.Tx, account string) (run in
 	var state string
 	err = tx.QueryRow(ctx, `SELECT id, state FROM runs WHERE account = $1 AND schedule_id = $2 AND state IN ('queued', 'running', 'waiting', 'interrupted') ORDER BY id DESC LIMIT 1`, account, c.ID).Scan(&busy, &state)
 	if err == nil {
-		return 0, fmt.Errorf("%w: the run before, %d, is %s", errLeftOut, busy, state)
+		return 0, fmt.Errorf("%w, %d, is %s", errBusy, busy, state)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err

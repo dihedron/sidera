@@ -164,13 +164,17 @@ func (w *Worker) Found(ctx context.Context, account string, p *Project, r *Revis
 		if r == nil || approved != r.Base {
 			return nil // the next look finds what has changed
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO revisions (account, project_id, commit, author, subject, made_at, base, changes, whole, problems) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-			ON CONFLICT (account, project_id, commit) DO UPDATE SET base = excluded.base, changes = excluded.changes, whole = excluded.whole, problems = excluded.problems`,
-			account, p.ID, r.Commit, clean(r.Author), clean(r.Subject), r.MadeAt, r.Base, clean(r.Changes), r.Whole, clean(r.Problems)); err != nil {
+		var first bool
+		if err := tx.QueryRow(ctx, `INSERT INTO revisions (account, project_id, commit, author, subject, made_at, base, changes, whole, problems) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+			ON CONFLICT (account, project_id, commit) DO UPDATE SET base = excluded.base, changes = excluded.changes, whole = excluded.whole, problems = excluded.problems RETURNING xmax = 0`,
+			account, p.ID, r.Commit, clean(r.Author), clean(r.Subject), r.MadeAt, r.Base, clean(r.Changes), r.Whole, clean(r.Problems)).Scan(&first); err != nil {
 			return err
 		}
 		if approval {
-			return nil
+			if !first {
+				return nil
+			}
+			return (&about{project: p.ID, projectName: p.Name}).tell(ctx, tx, account, EventCommit)
 		}
 		by := Actor{Name: "no approval needed", Source: "worker"}
 		if err := approve(ctx, tx, account, by, p.ID, r.Commit, r.Base); err != nil {

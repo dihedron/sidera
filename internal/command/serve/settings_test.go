@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
+	"github.com/dihedron/sidera/internal/exitcode"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/serve/store"
 )
@@ -95,6 +96,9 @@ func TestLoad(t *testing.T) {
 	if set, err := load(t.Context(), conf(t, map[string]string{"public_url": "", "syslog": "syslog: none"}), "worker"); err != nil || set.web || set.syslog != "" {
 		t.Errorf("worker: %+v, %v", set, err)
 	}
+	if _, err := load(t.Context(), conf(t, map[string]string{"public_url": "", "channels": "channels: [{name: a, kind: log}]"}), "worker"); err == nil || !strings.Contains(err.Error(), "links to the pages") {
+		t.Errorf("a worker that does not know the address of the pages: %v", err)
+	}
 	for want, change := range map[string]map[string]string{
 		"field lisen not found":        {"x": "lisen: 1"},
 		"one YAML document":            {"x": "---\n{}"},
@@ -113,6 +117,12 @@ func TestLoad(t *testing.T) {
 		`events "soon"`:                {"events": "events: soon"},
 		"plugins[0]: invalid":          {"plugins": "plugins: [{name: A}]"},
 		"plugins[0]: sha256":           {"plugins": "plugins: [{name: a, version: 1.0.0, sha256: x}]"},
+		`channels[0]: the name " x"`:   {"channels": "channels: [{name: ' x', kind: log}]"},
+		"channels[0]: want a kind":     {"channels": "channels: [{name: a}]"},
+		"a channel a already":          {"channels": "channels: [{name: a, kind: log}, {name: a, kind: smtp}]"},
+		`kind "teams": sidera has`:     {"channels": "channels: [{name: a, kind: teams}]"},
+		`kind "smtp" is sidera's own`:  {"channels": "channels: [{name: a, kind: smtp, plugin: lxd 0.7.0}]"},
+		`plugin "teams 0.1.0": want`:   {"channels": "channels: [{name: a, kind: teams, plugin: teams 0.1.0}]"},
 	} {
 		_, err := load(t.Context(), conf(t, change), "")
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -125,6 +135,46 @@ func TestLoad(t *testing.T) {
 	for _, x := range []map[string]string{{"listen": "listen: 0.0.0.0:7433", "proxy": "proxy: true"}, {"listen": "listen: 0.0.0.0:7433", "tls": "tls: {certificate: a, key: b}"}, {"events": "events: 0s"}} {
 		if _, err := load(t.Context(), conf(t, x), ""); err != nil {
 			t.Errorf("%v: %v", x, err)
+		}
+	}
+}
+
+// The channels are opened when a worker starts, which then fails with one that
+// could not send.
+func TestChannels(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the defaults of production mode are paths of Unix")
+	}
+	t.Setenv("XDG_DATA_HOME", t.TempDir()) // without plugins
+	t.Setenv("SERVE_KEY", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	t.Setenv("SERVE_PW", "pw")
+	t.Setenv("SERVE_CHAT", "https://chat.example.org/hooks/x")
+	open := func(channels string) ([]store.Channel, error) {
+		set, err := load(t.Context(), conf(t, map[string]string{"channels": "channels: " + channels}), "worker")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if set.publicURL != "https://sidera.example.org" {
+			t.Errorf("public_url: %q", set.publicURL)
+		}
+		c, err := set.notices(t.Context(), slog.New(slog.DiscardHandler))
+		if err != nil {
+			return nil, err
+		}
+		defer c.Close()
+		return c.Known(), nil
+	}
+	known, err := open(`[{name: chat, kind: slack, settings: {url: "env:SERVE_CHAT"}}, {name: log, kind: log}]`)
+	if err != nil || len(known) != 2 || known[0].Name != "chat" || known[0].Kind != "slack" {
+		t.Errorf("%+v, %v", known, err)
+	}
+	for channels, want := range map[string]string{
+		`[{name: chat, kind: slack}]`:                                         "channels[0]",
+		`[{name: chat, kind: slack, settings: {url: "https://x"}}]`:           "url",
+		`[{name: log, kind: log}, {name: a, kind: teams, plugin: lxd 0.7.0}]`: "lxd",
+	} {
+		if _, err := open(channels); err == nil || !strings.Contains(err.Error(), want) || exitcode.Of(err) != exitcode.Usage {
+			t.Errorf("%s: %v, want %s", channels, err, want)
 		}
 	}
 }
