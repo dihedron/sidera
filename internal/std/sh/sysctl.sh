@@ -28,7 +28,7 @@ put() {
 	if [ "$os" = Linux ]; then
 		printf '%s\n' "$2" >"/proc/sys/$1"
 	else
-		sysctl "$(named "$1")=$2" >/dev/null
+		sysctl -w "$(named "$1")=$2" >/dev/null # NetBSD needs the -w
 	fi
 }
 
