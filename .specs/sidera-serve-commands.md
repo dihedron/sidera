@@ -1,6 +1,6 @@
 # The commands that ran on a host
 
-Status: proposed on 2026-12-30; waits for approval of the points of section 8. Backlog B-75. An addition to [sidera-serve.md](sidera-serve.md) and to the events of [sidera-core-engine.md](sidera-core-engine.md) §11.
+Status: approved on 2026-12-30, with the points of section 8. Backlog B-75. An addition to [sidera-serve.md](sidera-serve.md) and to the events of [sidera-core-engine.md](sidera-core-engine.md) §11.
 
 ## 1. Purpose
 
@@ -82,7 +82,7 @@ In a simulation the tab shows the scripts that looked, which did run. It does no
 
 The manual, the README, the JSON Schema of the events and the table of §11 of the core specification change with it.
 
-## 8. To decide
+## 8. Decided
 
 1. The tab shows everything that ran on the host, also the scripts of sidera's own operations, folded; not only the commands of `cmd`.
 2. Values of variables and the standard input are never recorded, only names and size.

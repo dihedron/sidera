@@ -1,6 +1,6 @@
 # The requests that an operation made
 
-Status: proposed on 2026-12-30; waits for approval of the points of section 10. Backlog B-76. It follows [sidera-serve-commands.md](sidera-serve-commands.md) (B-75), which shows the commands that ran on a host, and adds to the plugin protocol of [sidera-core-engine.md](sidera-core-engine.md) §9.
+Status: approved on 2026-12-30, with the points of section 10. Backlog B-76. It follows [sidera-serve-commands.md](sidera-serve-commands.md) (B-75), which shows the commands that ran on a host, and adds to the plugin protocol of [sidera-core-engine.md](sidera-core-engine.md) §9.
 
 ## 1. Purpose
 
@@ -175,7 +175,7 @@ If a report cannot be recorded, the operation fails, as with commands: there is 
 
 No plugin that we have uses gRPC. It is tested with a small plugin of the test suite.
 
-## 10. To decide
+## 10. Decided
 
 1. A type that grows: `text`, `http`, `grpc` now; an older sidera shows a newer type as text.
 2. The plugin sends data, and sidera masks it and writes the `curl` and `grpcurl` lines.
