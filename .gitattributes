@@ -5,3 +5,5 @@ internal/std/docs/*.md text eol=lf
 # Made by openapi-ui; a test compares them byte for byte.
 internal/serve/api/openapi.yaml text eol=lf
 internal/serve/api/ui/* text eol=lf linguist-generated
+# What tests expect, compared byte for byte.
+internal/serve/web/testdata/* text eol=lf
