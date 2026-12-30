@@ -30,6 +30,7 @@ import (
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
 	"github.com/dihedron/sidera/internal/lang"
+	"github.com/dihedron/sidera/internal/redact"
 	"github.com/dihedron/sidera/internal/secret"
 	"github.com/dihedron/sidera/internal/std"
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
@@ -56,6 +57,10 @@ type Options struct {
 	RunDir    string      // the run record's directory, for what operations fetch
 	Events    lang.Events // may be nil
 	Transport Transport   // nil: hosts cannot be reached
+	// Redactor has the secrets of the run, as that of Events. The requests that
+	// a plugin reports need it before they are encoded, as the events mask only
+	// a secret that is there as it is.
+	Redactor *redact.Redactor
 	// Config holds the settings of the plugins; nil: none.
 	Config *config.Config
 	// Secret resolves a secret of the settings and registers the value with
@@ -342,7 +347,7 @@ var _ lang.Provider = (*Plugin)(nil)
 // newCallbacks makes what a plugin may call back. Without a transport, as in
 // preflight, every use of a host fails.
 func newCallbacks(name string, o Options) *callbacks {
-	c := &callbacks{plugin: name, transport: o.Transport, events: o.Events, grants: map[string]*grant{}}
+	c := &callbacks{plugin: name, transport: o.Transport, events: o.Events, red: o.Redactor, grants: map[string]*grant{}}
 	if c.transport == nil {
 		c.transport = noTransport{}
 	}

@@ -23,6 +23,8 @@ Each plugin has its own `callbacks` (`internal/plugin/callback.go`), the server 
 
 Every `Exec` goes through the pool and becomes an `exec` event with the script's name, its hash, the hash of `srlib`, its arguments, the names of its variables, the size of its standard input, the exit code and the output, all redacted. The first one with a hash is preceded by a `script` event with the text (`callbacks.tell`), which goes out before the script runs. Records of type `log` and `warn` become events too. A scriptlet left with `at_end` waits in a list that runs at the end of the run, last first, where a failure is a warning.
 
+`Report` (`internal/plugin/report.go`) takes a request that the operation made to a service, with its answer, and makes a `request` event of it. `mask.go` takes out the secrets first. It works on decoded values, as a known secret with a quote or a line break looks different once it is JSON. `RequestType` grows, and a number is never used again; `title` and `result` are required so that an engine can show a type that it does not know. A new type needs its message in the `oneof`, a case in `callbacks.request`, a wrapper in the SDK (`pkg/sdk/request.go`) and its way to be shown (`internal/serve/web/requests.go`).
+
 === Endpoints
 
 An endpoint (`lang.Endpoint` in `internal/lang/operation.go`) is opened on its first use: its `connect` arguments, with secrets resolved, go to the plugin's `Connect` once, under a lock, so that tasks that reach it at once open it once. A failure fails the operations waiting on it with `endpoint_unreachable`, and the next one tries again. `Disconnect` closes it when the run ends.

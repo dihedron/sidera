@@ -153,6 +153,7 @@ The courses, modules and fleets you write are yours, under the license you choos
 ### 0.26.0 (not released yet)
 
 - **The commands that ran on a host** ([spec](.specs/sidera-serve-commands.md)), on the page of a run: the + of an operation opens a third tab, `command`, beside `stdout` and `stderr`, with every script that ran for it, its arguments, and the files that it wrote and read. The logbook and the API have the same, in the events `script` and `exec`. Whoever may see a run can read its scripts.
+- **The requests to services, with their answers** ([spec](.specs/sidera-plugin-requests.md)), in two more tabs, `request` and `response`: HTTP as a `curl` command, gRPC as one of `grpcurl`, with the secrets masked. `http.get` and `http.request` have them, and so do plugins that use the new recorders of the SDK.
 
 ### 0.25.0
 

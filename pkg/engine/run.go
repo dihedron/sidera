@@ -303,7 +303,7 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 	}
 	defer func() { _ = l.Close() }()
 	plugins, err = plugin.Open(ctx, plugin.Options{
-		Root: root, RunDir: filepath.Join(r.spec.Dir, r.id), RunID: r.id, Events: bus, Transport: hosts, Config: cfg, Secret: secrets.Settings,
+		Root: root, RunDir: filepath.Join(r.spec.Dir, r.id), RunID: r.id, Events: bus, Transport: hosts, Redactor: red, Config: cfg, Secret: secrets.Settings,
 		Check: project.Check(l, r.spec.File), Warn: func(msg string) { _ = bus.Emit("", event.Warn, map[string]any{"msg": msg}) },
 	})
 	if err != nil {

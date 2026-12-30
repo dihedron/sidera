@@ -18,6 +18,8 @@ func TestPackage(t *testing.T) {
 }
 ----
 
+It also fails if the plugin reports a request (<<Showing what was asked for>>) with a secret that the call gave it.
+
 `CALL` is any expression: an API operation makes its endpoint in it, as in `+cloud.server(cloud.connect(url = "..."), name = "t1")+`.
 
 === Secret sources

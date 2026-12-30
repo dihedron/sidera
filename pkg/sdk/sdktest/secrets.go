@@ -3,6 +3,7 @@ package sdktest
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -121,4 +122,23 @@ func (e *events) text() string {
 	defer e.mu.Unlock()
 	b, _ := json.Marshal(e.got)
 	return string(b)
+}
+
+// leak is an error if a request that the plugin reported has one of the secrets.
+func (e *events) leak(secrets []string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, x := range e.got {
+		if x.Type != event.Request {
+			continue
+		}
+		text := fmt.Sprint(x.Attrs)
+		for _, s := range secrets {
+			quoted, _ := json.Marshal(s) // as it is inside the JSON of a body
+			if s != "" && (strings.Contains(text, s) || strings.Contains(text, strings.Trim(string(quoted), `"`))) {
+				return fmt.Errorf("the plugin reports the request %q with a secret that it was given: add the name of its field to SecretFields", x.Attrs["title"])
+			}
+		}
+	}
+	return nil
 }

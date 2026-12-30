@@ -70,6 +70,10 @@ service Executor {
 // Events is implemented by the engine.
 service Events {
   rpc Emit(EmitRequest) returns (EmitResponse);
+  // Report tells of a request that the operation made to a service, with its
+  // answer (.specs/sidera-plugin-requests.md). The engine masks it and shows it
+  // to people, so a plugin sends data and no text of its own.
+  rpc Report(ReportRequest) returns (ReportResponse);
 }
 
 // ---- Values ----
@@ -472,3 +476,73 @@ message EmitRequest {
 }
 
 message EmitResponse {}
+
+// RequestType is the kind of a request. It grows: a number is never used again.
+enum RequestType {
+  REQUEST_TYPE_UNSPECIFIED = 0; // refused
+  REQUEST_TYPE_TEXT = 1;        // any other kind
+  REQUEST_TYPE_HTTP = 2;
+  REQUEST_TYPE_GRPC = 3;
+}
+
+message ReportRequest {
+  string handle = 1;
+  // An engine that does not know the type shows the title and the result.
+  RequestType type = 2;
+  string title = 3;  // one line, such as "create server web1"; required
+  string result = 4; // one line, such as "202 Accepted"
+  int64 duration_ms = 5;
+  string error = 6; // no answer came: refused, timed out
+  // Names of fields and headers to mask, besides those that say what they are.
+  repeated string secret_fields = 7;
+  bool sign_in = 8; // its bodies are not recorded
+  oneof details {   // of the type
+    HTTPRequest http = 10;
+    GRPCRequest grpc = 11;
+    TextRequest text = 12;
+  }
+}
+
+message ReportResponse {}
+
+message HTTPRequest {
+  string method = 1;
+  string url = 2;
+  repeated Header request_headers = 3;
+  Body request = 4;
+  int32 status = 5; // 0: no answer
+  repeated Header response_headers = 6;
+  Body response = 7;
+}
+
+message GRPCRequest {
+  string target = 1; // host:port
+  string method = 2; // package.Service/Method
+  bool client_stream = 3;
+  bool server_stream = 4;
+  repeated Header request_metadata = 5;
+  repeated Body requests = 6; // the first ones, as JSON
+  int64 request_count = 7;    // of all
+  int32 code = 8;             // the status of gRPC
+  string message = 9;
+  repeated Body status_details = 10;
+  repeated Header response_metadata = 11; // headers and trailers
+  repeated Body responses = 12;
+  int64 response_count = 13;
+}
+
+message TextRequest {
+  string request = 1;
+  string response = 2;
+}
+
+message Header {
+  string name = 1;
+  string value = 2;
+}
+
+message Body {
+  string content_type = 1;
+  bytes content = 2; // may be cut
+  int64 size = 3;    // of the whole
+}

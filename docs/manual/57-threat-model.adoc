@@ -44,6 +44,10 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 | Secrets are values that cannot be printed or compared; every value read or made is registered with the redactor (`internal/redact`) before use, and every event goes through it on the bus (`internal/event`); snapshots are written at the run's end with every value registered; fleet variables named like secrets are masked
 | A value transformed by a plugin or a script is not recognised; values under 4 bytes are not masked; a password written as a plain string is not a secret
 
+| What a service answers holds a secret, such as the password of a new server, and the page of the run shows it
+| Headers appear by a list of the harmless ones, bodies only as JSON or a form with the values under sensitive names masked, and none of a request to sign in (`internal/plugin/mask.go`)
+| A secret under a harmless name, until the plugin declares the field
+
 | Someone stands between the controller and a host
 | Strict host keys, a host CA, or the keys of a fleet source read through another channel; no SHA-1 signatures or key exchanges; jump hosts only forward the encrypted session, and the agent is never forwarded (`internal/remote/auth.go`)
 | `--accept-new-hostkeys` trusts a host's first answer

@@ -43,7 +43,7 @@ A plugin that crashes fails the call it was serving with the kind `plugin`; late
 
 | `Events`
 | the engine
-| `Emit`: a progress, log or warning event in the run's stream
+| `Emit`: a progress, log or warning event in the run's stream; `Report`: a request to a service, with its answer (<<Showing what was asked for>>)
 |===
 
 The SDK serves `Provider`, `FleetSource`, `SecretSource` and `Notifier` and calls `Executor` and `Events` for you: a plugin in Go never touches gRPC. The protocol is `pkg/plugin/v1/plugin.proto`, so a plugin can be written in another language; it then has to do what the SDK does, which the rest of this part describes.

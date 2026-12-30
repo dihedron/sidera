@@ -134,7 +134,7 @@ func open(ctx context.Context, in requestIn) (*http.Response, error) {
 		}
 		secrets["Authorization"] = in.Pass
 	}
-	client := &http.Client{CheckRedirect: checkRedirect(secrets)}
+	transport := http.DefaultTransport
 	if in.CA != "" && in.CAPEM != "" {
 		return nil, invalid("ca and ca_pem: give one of them")
 	}
@@ -153,8 +153,12 @@ func open(ctx context.Context, in requestIn) (*http.Response, error) {
 		}
 		t := http.DefaultTransport.(*http.Transport).Clone()
 		t.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
-		client.Transport = t
+		transport = t
 	}
+	// a body that is a secret is one as a whole, whatever its fields are called
+	client := &http.Client{CheckRedirect: checkRedirect(secrets), Transport: sdk.HTTPRecorder{
+		Next: transport, SignIn: func(*http.Request) bool { return in.SBody != nil },
+	}}
 	resp, err := client.Do(r) //nolint:bodyclose // the caller does
 	if err != nil {
 		return nil, sdk.Errorf("http", "%v", err)

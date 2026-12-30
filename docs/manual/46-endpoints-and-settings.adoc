@@ -46,6 +46,39 @@ def main(ctx):
 
 `Endpoint` satisfies the interface `sdk.Connector`, the type of `Namespace.Connect`.
 
+=== Showing what was asked for
+
+Whoever looks at a run of `sidera serve` can see each request that an operation made, with its answer. A plugin whose client goes through one of the two recorders of the SDK needs to do nothing more:
+
+[source,go]
+----
+// HTTP: around the transport of the client
+client := &http.Client{Transport: sdk.HTTPRecorder{
+    Next:         transport,
+    SecretFields: []string{"adminPass"},
+    SignIn:       func(r *http.Request) bool { return r.URL.Path == "/v3/auth/tokens" },
+}}
+
+// gRPC: among the options of the connection
+options = append(options, sdk.GRPCRecorder{}.DialOptions()...)
+conn, err := grpc.NewClient(target, options...)
+----
+
+`HTTPRecorder` is an `http.RoundTripper`: its `RoundTrip` passes on every byte and error as it came. A client is made once for an endpoint and serves many calls. The recorder finds the call in the context of each request, so give it the `ctx` of the operation, or one made from it. A request without one, such as those of `connect`, is not recorded.
+
+For anything else there is `ctx.Report(sdk.Text{Title: "run uname in web1", Result: "exit code 0", Request: "uname -a", Response: out})`, which also takes the time, `Took`, and `Err`, why no answer came.
+
+Sidera masks what it gets, and writes the `curl` or `grpcurl` line itself:
+
+* Of the headers and the metadata, only those known to be harmless keep their value, such as `Content-Type` and `Location`.
+* A body is shown if it is JSON or a form, of at most 1 MiB. The values of fields whose names speak of a password, a token, a secret, a key, a signature or something private are masked, and those in `SecretFields`, in any spelling: `adminPass`, `admin_pass` and `Admin-Pass` are one name.
+* Of a message of gRPC, the fields that the `.proto` marks with `debug_redact` are masked, and those of type `bytes` appear by size.
+* Where `SignIn` says so, there are no bodies at all.
+
+What a service answers may hold secrets that sidera has never seen. Look through the answers of yours, and name every field with one in `SecretFields`: a secret under a harmless name is shown.
+
+An operation fails with `not_recorded` if a request cannot be recorded. The requests of an operation that was cancelled, or ran out of time, are recorded only up to the last one that had ended.
+
 === Settings
 
 A plugin's settings are what applies to every run of a project, such as a proxy, a CA bundle or a timeout. A plugin declares them with `Plugin.Config`, an `sdk.Settings[In]`: a function that receives them, in the struct `In`, once, before any operation.

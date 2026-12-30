@@ -39,13 +39,15 @@ const (
 	// by its hash.
 	Script Type = "script"
 	Exec   Type = "exec"
-	Log    Type = "log"
-	Warn   Type = "warn"
-	RunEnd Type = "run.end"
+	// Request is a request that an operation made to a service, with its answer.
+	Request Type = "request"
+	Log     Type = "log"
+	Warn    Type = "warn"
+	RunEnd  Type = "run.end"
 )
 
 // Types lists every event type, in the order of the schema.
-var Types = []Type{RunStart, FleetBuilt, HostConnect, TaskStart, TaskEnd, OpStart, OpEnd, Script, Exec, Log, Warn, RunEnd}
+var Types = []Type{RunStart, FleetBuilt, HostConnect, TaskStart, TaskEnd, OpStart, OpEnd, Script, Exec, Request, Log, Warn, RunEnd}
 
 // Event is one entry of the stream. Attrs hold the type-specific fields:
 // strings, booleans, numbers, and lists and maps of them.
@@ -117,7 +119,7 @@ func (b *Bus) Emit(taskID string, t Type, attrs map[string]any) error {
 	if len(attrs) > 0 {
 		e.Attrs = clean(b.red, attrs)
 		switch t {
-		case OpStart, OpEnd, Exec, Log, Warn:
+		case OpStart, OpEnd, Exec, Request, Log, Warn:
 			clip(e.Attrs, MaxText)
 		case Script:
 			clip(e.Attrs, MaxScript)

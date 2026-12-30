@@ -1,6 +1,6 @@
 # The requests that an operation made
 
-Status: approved on 2026-12-30, with the points of section 10. Backlog B-76. It follows [sidera-serve-commands.md](sidera-serve-commands.md) (B-75), which shows the commands that ran on a host, and adds to the plugin protocol of [sidera-core-engine.md](sidera-core-engine.md) §9.
+Status: approved on 2026-12-30, with the points of section 10, and built in sidera and its SDK the same day; the plugins follow. Backlog B-76. It follows [sidera-serve-commands.md](sidera-serve-commands.md) (B-75), which shows the commands that ran on a host, and adds to the plugin protocol of [sidera-core-engine.md](sidera-core-engine.md) §9.
 
 ## 1. Purpose
 
@@ -90,9 +90,9 @@ message Body {
 
 A plugin does not fill these messages by hand:
 
-- `sdk.RecordHTTP(ctx, transport)` wraps an `http.RoundTripper`. Request and answer are copied as they are read, up to the limits of section 5, and the report is sent when the body of the answer is closed. A stream is not held up.
-- `sdk.RecordGRPC(ctx)` gives the client options with interceptors for single calls and for streams. Messages become JSON with `protojson`. Fields that their `.proto` marks with `debug_redact` are masked, and fields of type `bytes` appear by size.
-- `ctx.Report(...)` is for the type `text`, and for a plugin that builds the rest itself.
+- `sdk.HTTPRecorder{Next: transport}` is an `http.RoundTripper`. It finds the operation in the context of the request, as a client is made once for an endpoint and serves many calls. Request and answer are copied as they are read, up to the limits of section 5, and the report is sent when the body of the answer is closed. A stream is not held up.
+- `sdk.GRPCRecorder{}.DialOptions()` gives the client options with interceptors for single calls and for streams. Messages become JSON with `protojson`. Fields that their `.proto` marks with `debug_redact` are masked, and fields of type `bytes` appear by size.
+- `ctx.Report(sdk.Text{...})` is for the type `text`.
 
 `openstack` sends all its requests through one transport already. The LXD client takes one through `TransportWrapper`. A command that `lxd` runs in an instance goes over websockets, so the plugin reports it as `text`, with the command and its output.
 
@@ -161,7 +161,7 @@ Sidera masks; a plugin can only add to it. In this order:
 | A very large answer, or thousands of requests | Section 5 | |
 | Recording changes what the plugin does | The wrapper passes on every byte and error as it came | Some memory: 1 MiB for each body at most |
 
-If a report cannot be recorded, the operation fails, as with commands: there is no run without its record. The error says that the request itself was made.
+If a report cannot be recorded, the operation fails, as with commands: there is no run without its record. The error says that the request itself was made. An operation that is cancelled, or runs out of time, loses the report of the request that was under way: its handle has ended.
 
 ## 9. Tests
 

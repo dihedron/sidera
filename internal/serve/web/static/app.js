@@ -38,12 +38,13 @@
   localTimes();
   new MutationObserver(localTimes).observe(document.body, { childList: true, subtree: true });
 
-  // what an operation ran on its host is asked for each time that its line is
-  // opened; a toggle event does not bubble, but it can be captured
+  // what an operation did is asked for each time that its line is opened; a
+  // toggle event does not bubble, but it can be captured
   document.addEventListener('toggle', function (evt) {
-    var line = evt.target;
-    if (line.open && line.dataset.commands) {
-      window.htmx.ajax('GET', line.dataset.commands, { target: line.querySelector('.commands'), swap: 'innerHTML' });
+    if (evt.target.open) {
+      evt.target.querySelectorAll('[data-load]').forEach(function (part) {
+        window.htmx.ajax('GET', part.dataset.load, { target: part, swap: 'innerHTML' });
+      });
     }
   }, true);
 

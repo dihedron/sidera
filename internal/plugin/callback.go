@@ -21,6 +21,7 @@ import (
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
 	"github.com/dihedron/sidera/internal/lang"
+	"github.com/dihedron/sidera/internal/redact"
 	"github.com/dihedron/sidera/internal/remote"
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
 )
@@ -60,6 +61,7 @@ type grant struct {
 	scope lang.Scope
 	ctx   context.Context // ends with the call
 	busy  sync.WaitGroup  // requests being served
+	asked asked           // what the call has reported
 }
 
 // callbacks serves Executor and Events to one plugin. Each plugin has its
@@ -70,6 +72,7 @@ type callbacks struct {
 	plugin    string
 	transport Transport
 	events    lang.Events
+	red       *redact.Redactor // for what is about to be encoded; nil: no secrets
 
 	mu     sync.Mutex
 	grants map[string]*grant
@@ -138,6 +141,7 @@ func (c *callbacks) grant(ctx context.Context, s lang.Scope) (handle string, rev
 		c.mu.Unlock()
 		cancel()
 		g.busy.Wait()
+		c.settle(g)
 	}
 }
 
