@@ -17,6 +17,10 @@ The manifests go into the registry of `internal/lang` (`lang.NewRegistry`), whic
 
 Arguments and results travel as a generic `Value`, a tagged union of the schema's kinds, never as a protobuf per operation: the engine converts them (`internal/lang/wire.go`) and checks them against the schemas, so a plugin can add an operation without a new engine. Secrets travel apart, in a map keyed by the path of their field, so no `Value` ever holds one. Nesting and message sizes are bounded (`sdk.MaxMessage`, 64 MiB), and a plugin's answer that does not fit its schema is a broken contract, `plugin_contract`, not a crash.
 
+=== Certificates
+
+`Set.Sign` (`internal/plugin/plugin.go`) asks the plugin that serves a backend for an SSH certificate; `pkg/engine` gives it to the pool of connections. `Set.CheckSigner` refuses a rule of `ssh.certificates` that no plugin can follow, before the course is loaded. The registry keeps these backends apart from those of secrets, as one plugin may serve a name for both.
+
 === Handles
 
 Each plugin has its own `callbacks` (`internal/plugin/callback.go`), the server of `Executor` and `Events` that it reaches. Before each `Check` or `Apply`, the engine makes a grant: a random handle (`rand.Text`) for that call, bound to its host, its operation and the user it runs as. Every request of the plugin names a handle; one that is unknown, or past its call, is refused with `PermissionDenied`, and a handle of an operation without a host cannot reach one. When the call ends, the grant is revoked: its requests still running are cancelled, and the engine waits for them before the host is free for the next operation. So a plugin reaches only the host of the call it is serving, only during that call, and only as the user the course chose.

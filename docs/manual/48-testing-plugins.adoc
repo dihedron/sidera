@@ -36,6 +36,20 @@ func TestSource(t *testing.T) {
 }
 ----
 
+=== Certificate sources
+
+`sdktest.CertificateSource(t, PLUGIN, ROOT, CASES)` checks a source of SSH certificates (<<Signing SSH certificates>>) in the same way. Each `sdktest.CertificateCase` has a `Signer`, such as `vault:ssh/sign/deploy`, a `User`, a `TTL` (15 minutes if it is 0), and a `WantErr` if it must fail. The check makes a key for each case, has it signed, and refuses what a run would refuse. It returns the certificates, for a test that looks at more, such as the extensions.
+
+[source,go]
+----
+func TestSigner(t *testing.T) {
+    sdktest.CertificateSource(t, plugin(), "testdata/project", []sdktest.CertificateCase{
+        {Signer: "vault:ssh/sign/deploy", User: "deploy"},
+        {Signer: "vault:ssh/sign/deploy", User: "root", WantErr: "permission"},
+    })
+}
+----
+
 === Channels for notices
 
 `sdktest.Channel(t, PLUGIN, KIND, SETTINGS, SENT)` checks a kind of channel (<<Sending notices>>) through the engine. The author's test makes a server that stands for the real one. `SETTINGS` is YAML, as under `settings` in the configuration of a server, with the secrets as references to `env:` or `file:`. The check sends every kind of notice, one of them twice, and some whose names are made to break the format of a message; `sdktest.Notices()` are those. Each has to be sent, and `SENT` is called after it, to look at what the server got.

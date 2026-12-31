@@ -1,0 +1,6 @@
+ssh:
+  certificates:
+    - signer: vault:ssh/sign/deploy
+      hosts: group:linux and not host:old
+      ttl: 5m
+    - signer: vault:ssh/sign/rest

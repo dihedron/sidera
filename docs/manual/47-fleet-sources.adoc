@@ -112,3 +112,22 @@ A source that also has a method `Close(ctx context.Context) error` has it called
 sidera calls `Resolve` once per reference and run, and registers the value with its redactor before it uses it. The SDK refuses a backend that `Backends` does not name, with `invalid_argument`, before `Resolve` sees it.
 
 The plugin's own credentials, such as a token, come in its settings (<<Endpoints and settings>>), from `env:` or `file:` secrets only.
+
+== Signing SSH certificates
+
+A plugin for a store with a certificate authority for SSH can sign the certificates that sidera signs in to hosts with (<<SSH certificates>> in Part II). It sets `Plugin.Certificates` to an `sdk.CertificateSource`:
+
+[source,go]
+----
+type CertificateSource interface {
+    Backends() []string
+    Sign(ctx context.Context, r CertificateRequest) (certificate string, err error)
+}
+----
+
+* `Backends` names the backends, by the same rules as for secrets. A plugin may serve one name for both, with one value in both fields.
+* `Sign` gets an `sdk.CertificateRequest`: the `Backend`, the `Location` after the colon, the `PublicKey` as a line of `authorized_keys`, the `Principal`, which is the login user, the `TTL`, the `KeyID` that `sshd` will log, and the `RunID`. It returns the certificate as the line of a `FILE-cert.pub`. The errors have the kinds of a secret source.
+
+The plugin never gets the private key. The engine checks each certificate, and refuses one that is for another key, for more users or for longer than it asked. The store may give less time, and another key ID.
+
+sidera asks once for each rule of `ssh.certificates` and login user, and again when the certificate is about to end. `Close`, if the source has it, is called at the end as for a secret source; if the plugin has both, on the one in `Secrets` only.

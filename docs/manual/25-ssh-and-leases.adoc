@@ -41,6 +41,43 @@ sidera reads it when it connects, so a course can make the key with `local.ssh_k
 
 A password, if the host takes no key, is `+password = secret(...)+` in the fleet, never an option of the command line. `ssh.connect_timeout` (default `15s`) bounds each connection.
 
+=== SSH certificates
+
+A key that opens every host, in a file, can be copied, and it works until somebody removes it from all of them. With SSH certificates there is no such key. A store that has a certificate authority, such as OpenBao or Vault, signs a key that sidera makes for the run, and the certificate is good for some minutes. The hosts trust the authority, not a key.
+
+[source,yaml]
+----
+ssh:
+  certificates:
+    - signer: vault:ssh/sign/deploy    # the backend of a plugin, and its path
+      hosts: group:linux               # as --limit takes it; all, if left out
+      ttl: 15m
+----
+
+For a host that several rules match, the first one counts. sidera then signs in with the certificate and with nothing else: no key file, no key of the agent. If the store does not sign, the host is `unreachable`. There is no way back to an old key by itself, so keep a key offline for emergencies.
+
+* A host whose fleet names an `ssh_key` or a `password` keeps that. So a new host can be reached with its password until it trusts the authority.
+* A host that no rule matches is reached with the keys above. Mind the names of groups: a rule for a group that no host is in matches nothing.
+* Jump hosts follow the same rules. The certificate for one needs the extension `permit-port-forwarding`, which the role of the store gives; without it, `sshd` refuses to forward.
+
+What happens in a run:
+
+. sidera makes an Ed25519 key for each rule. It stays in memory, and ends with the run.
+. At the first connection it has the public key signed, for the login user only, for `ttl` at most, with the key ID `sidera RUN_ID`. In `sidera serve` the voyage follows. Hosts with the same rule and login user share the certificate.
+. It checks the answer: a certificate for this user and no other, for this key, good now, and for no longer than `ttl`. Anything else is refused.
+. Before a new connection it asks for another certificate if less than a minute is left. A connection that is open stays open when its certificate ends, as `sshd` checks it at the login only.
+
+`sshd` logs the key ID with each login, so the log of a host names the run. A role of the store may set an ID of its own in its place, such as the name of who asked, which is better proof: sidera takes both.
+
+On the hosts, `sshd` needs the public key of the authority, in a file that `TrustedUserCAKeys` names:
+
+[source]
+----
+TrustedUserCAKeys /etc/ssh/sidera_ca.pub
+----
+
+The rule takes effect only with a plugin whose manifest offers to sign for the backend. Without one, the run is refused before it reaches a host.
+
 === Host keys
 
 sidera checks the key of every host before it logs in. It reads the `known_hosts` files of `ssh.known_hosts`, else `~/.ssh/known_hosts` and `/etc/ssh/ssh_known_hosts`, and accepts a host certificate signed by a `@cert-authority` line. A key that differs from the one recorded is never accepted.

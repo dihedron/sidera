@@ -182,12 +182,19 @@ func TestRegistrySecretBackends(t *testing.T) {
 	m := func(name string, backends ...string) Provider {
 		return fake{&pluginv1.Manifest{Name: name, SecretBackends: backends}}
 	}
-	r, err := NewRegistry(m("std"), m("vault-plugin", "vault"), m("sops-plugin", "sops", "age"))
+	signs := func(name string, backends ...string) Provider {
+		return fake{&pluginv1.Manifest{Name: name, SecretBackends: backends[1:], CertificateBackends: backends[:1]}}
+	}
+	// one plugin may do both, and another one may sign for a backend of secrets
+	r, err := NewRegistry(m("std"), m("vault-plugin", "vault"), signs("sops-plugin", "vault", "sops", "age"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := r.SecretBackends(); len(got) != 3 || got["vault"] != "vault-plugin" || got["age"] != "sops-plugin" {
 		t.Fatalf("backends %v", got)
+	}
+	if got := r.CertificateBackends(); len(got) != 1 || got["vault"] != "sops-plugin" {
+		t.Fatalf("signers %v", got)
 	}
 	for _, c := range []struct {
 		ps   []Provider
@@ -197,6 +204,8 @@ func TestRegistrySecretBackends(t *testing.T) {
 		{[]Provider{m("a", "env")}, `plugin a: secret backend "env" is built in`},
 		{[]Provider{m("a", "Vault")}, `plugin a: invalid secret backend "Vault"`},
 		{[]Provider{m("a", "x", "x")}, "secret backend x is provided by two plugins, a and a"},
+		{[]Provider{signs("a", "vault"), signs("b", "vault")}, "certificate backend vault is provided by two plugins, a and b"},
+		{[]Provider{signs("a", "identity")}, `plugin a: secret backend "identity" is built in`},
 	} {
 		_, err := NewRegistry(c.ps...)
 		wantErr(t, err, c.want)

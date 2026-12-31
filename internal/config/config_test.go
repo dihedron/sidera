@@ -255,3 +255,31 @@ func FuzzLoad(f *testing.F) {
 		_, _, _ = c.Plugin("cloud", cloud())
 	})
 }
+
+func TestCertificates(t *testing.T) {
+	c, err := load(t, testFile("certificates.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := c.SSH.Certificates
+	if len(rules) != 2 || rules[0].Signer.String() != "vault:ssh/sign/deploy" || rules[0].Hosts.String() != "group:linux and not host:old" || rules[0].TTL != 5*time.Minute ||
+		rules[1].Hosts != nil || rules[1].TTL != 15*time.Minute {
+		t.Errorf("%+v", rules)
+	}
+	for rule, want := range map[string]string{
+		"{hosts: all}":                         "signer",
+		"{signer: vault}":                      "ssh.certificates[0]: signer: want the backend of a plugin",
+		"{signer: 'file:ca'}":                  "signer: want the backend of a plugin",
+		"{signer: 'identity:x'}":               "signer: want the backend of a plugin",
+		"{signer: 'vault:x', hosts: 'group:'}": "ssh.certificates[0]: hosts: ",
+		"{signer: 'vault:x', hosts: ' '}":      "hosts: ",
+		"{signer: 'vault:x', ttl: 1m}":         "ttl: 1m0s is out of range (2m to 24h)",
+		"{signer: 'vault:x', ttl: 25h}":        "out of range",
+		"{signer: 'vault:x', ttl: soon}":       "ttl",
+		"{signer: 'vault:x', user: root}":      "unknown setting",
+	} {
+		if _, err := load(t, "ssh:\n  certificates: ["+rule+"]\n"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", rule, err, want)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -110,3 +111,63 @@ type badBackends struct {
 }
 
 func (b *badBackends) Backends() []string { return b.names }
+
+// toySigner signs for "toy", and answers with what it was asked for.
+type toySigner struct{ closed bool }
+
+func (*toySigner) Backends() []string { return []string{"toy"} }
+
+func (*toySigner) Sign(_ context.Context, r sdk.CertificateRequest) (string, error) {
+	switch r.Location {
+	case "deny":
+		return "", sdk.Errorf("permission", "not you")
+	case "panic":
+		panic("lost")
+	}
+	return fmt.Sprintf("%s %s for %s, %s, %q of %s", r.Location, r.PublicKey, r.Principal, r.TTL, r.KeyID, r.RunID), nil
+}
+
+func (s *toySigner) Close(context.Context) error { s.closed = true; return nil }
+
+func TestCertificateSource(t *testing.T) {
+	src := &toySigner{}
+	p := &sdk.Plugin{Name: "toyplugin", Version: "0.1.0", Sidera: "[0.1.0,)", Certificates: src}
+	set, err := Embed(t.Context(), p, Options{RunID: "run-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer set.Close()
+	ask := func(backend, location string) (string, error) {
+		return set.Sign(t.Context(), &pluginv1.SignRequest{Backend: backend, Location: location, PublicKey: "KEY", Principal: "u", TtlSeconds: 90, KeyId: "sidera run-1"})
+	}
+	if got, err := ask("toy", "ssh/sign/x"); err != nil || got != `ssh/sign/x KEY for u, 1m30s, "sidera run-1" of run-1` {
+		t.Errorf("%q, %v", got, err)
+	}
+	for at, want := range map[[2]string]string{
+		{"toy", "deny"}:  "plugin toyplugin: permission: not you",
+		{"toy", "panic"}: "panic: lost",
+		{"vault", "x"}:   `no plugin in sidera.lock signs SSH certificates for "vault"; install one that does, such as sidera-vault-plugin`,
+	} {
+		if _, err := ask(at[0], at[1]); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v, want %q", at, err, want)
+		}
+	}
+	// the SDK refuses a backend the plugin does not serve
+	_, err = pluginv1.NewCertificateSourceClient(set.named("toyplugin").conn).Sign(t.Context(), &pluginv1.SignRequest{Backend: "nope"})
+	if err := sdk.FromStatus(err); err == nil || !strings.Contains(err.Error(), "signs no certificates") {
+		t.Errorf("backend nope: %v", err)
+	}
+	set.Close()
+	if !src.closed {
+		t.Error("Close was not called at shutdown")
+	}
+	// a plugin of secrets only, such as an older one
+	old, err := Embed(t.Context(), &sdk.Plugin{Name: "toyplugin", Version: "0.1.0", Sidera: "[0.1.0,)", Secrets: &toySource{}}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	if err := old.CheckSigner("toy"); err == nil || !strings.Contains(err.Error(), "signs no SSH certificates") {
+		t.Errorf("%v", err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/dihedron/sidera/internal/config"
@@ -23,6 +24,7 @@ import (
 	"github.com/dihedron/sidera/internal/secret"
 	"github.com/dihedron/sidera/internal/state"
 	"github.com/dihedron/sidera/pkg/metadata"
+	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
 )
 
 // Mode is what a run does.
@@ -285,7 +287,14 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 	}
 	secrets := &secret.Run{Builtin: secret.Resolver{Root: root, Token: token}, Protect: red.Add}
 	reveal := secrets.Resolve
+	var plugins *plugin.Set // set before the first connection
+	rules := make([]remote.CertificateRule, len(cfg.SSH.Certificates))
+	for i, c := range cfg.SSH.Certificates {
+		rules[i] = remote.CertificateRule(c)
+	}
 	hosts, err := remote.New(remote.Options{
+		Certificates: rules, KeyID: strings.TrimSpace("sidera " + r.id + " " + r.o.Purpose),
+		Sign:  func(ctx context.Context, q *pluginv1.SignRequest) (string, error) { return plugins.Sign(ctx, q) },
 		RunID: r.id, User: cfg.SSH.User, Identities: cfg.SSH.Identities, KnownHosts: cfg.SSH.KnownHosts,
 		ConnectTimeout: cfg.SSH.ConnectTimeout, PostQuantum: cfg.SSH.PostQuantum, AcceptNew: r.spec.AcceptNewHostKeys, NoLease: r.spec.NoLease || r.spec.Mode == Simulate, NoRecord: r.spec.Mode == Simulate,
 		Agent: r.spec.SSHAgent, Secret: reveal, Events: bus,
@@ -298,7 +307,6 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 	if err != nil {
 		return Usage, nil, err
 	}
-	var plugins *plugin.Set
 	l, err := lang.NewLoader(lang.LoaderOptions{Root: root, Ops: project.Ops(&plugins), MaxSteps: r.o.MaxSteps, Git: git, Print: func(label, msg string) {
 		_ = bus.Emit("", event.Log, map[string]any{"level": "info", "msg": msg, "module": label})
 	}})
@@ -314,6 +322,11 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 		return Usage, nil, err
 	}
 	defer plugins.Close()
+	for i, c := range cfg.SSH.Certificates {
+		if err := plugins.CheckSigner(c.Signer.Backend); err != nil {
+			return Usage, nil, fmt.Errorf("ssh.certificates[%d]: %w", i, err)
+		}
+	}
 	secrets.Source = func(ctx context.Context, r secret.Ref) ([]byte, string, error) {
 		start := time.Now()
 		v, lease, err := plugins.ResolveSecret(ctx, r)

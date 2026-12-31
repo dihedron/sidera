@@ -162,7 +162,7 @@ func noToken(context.Context, string) ([]byte, error) {
 // waited for, as a worker that was lost may take a while to let go.
 func (s *spec) start(ctx context.Context, events func(context.Context, engine.Event) error) (*engine.Result, error) {
 	j := s.Job
-	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key, Token: noToken}
+	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key, Token: noToken, Purpose: "voyage " + j.Voyage}
 	p, err := engine.Open(j.Directory, o)
 	if err != nil {
 		return nil, err

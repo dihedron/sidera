@@ -513,3 +513,16 @@ func TestNamedRun(t *testing.T) {
 		t.Errorf("a key without a database: %v", err)
 	}
 }
+
+// A rule for SSH certificates that no plugin can follow is refused before the
+// course begins: nothing is tried with other keys in its place.
+func TestNoSigner(t *testing.T) {
+	p := open(t)
+	if err := os.WriteFile(filepath.Join(p.Root(), "sidera.yaml"), []byte("ssh: {certificates: [{signer: 'vault:ssh/sign/x', hosts: 'group:web'}]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := p.Run(t.Context(), Run{File: filepath.Join(p.Root(), "main.star"), Entry: "main"})
+	if kindOf(err) != Usage || !strings.Contains(err.Error(), `ssh.certificates[0]: no plugin in sidera.lock signs SSH certificates for "vault"`) {
+		t.Errorf("%v", err)
+	}
+}

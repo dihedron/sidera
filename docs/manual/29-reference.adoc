@@ -61,6 +61,26 @@ Every setting of `sidera.yaml`, with its type and its default. A duration is wri
 | `prefer`
 | `require` refuses a host whose SSH server has no post-quantum key exchange.
 
+| `ssh.certificates`
+| list of records
+|
+| The hosts to sign in to with an SSH certificate, and who signs it (<<SSH certificates>>). The first rule that matches a host counts.
+
+| `ssh.certificates.signer`
+| string
+| required
+| The backend of a plugin and its path, such as `vault:ssh/sign/deploy`.
+
+| `ssh.certificates.hosts`
+| selection
+| all hosts
+| Which hosts, as `--limit` takes them, such as `group:linux`.
+
+| `ssh.certificates.ttl`
+| duration
+| `15m`
+| How long a certificate may be good for, from `2m` to `24h`. The store may give less.
+
 | `identity`
 | record
 |

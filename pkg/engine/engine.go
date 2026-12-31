@@ -46,6 +46,10 @@ type Options struct {
 	// Token gives the token of a secret("identity:AUDIENCE"), which says who
 	// runs, in place of the agent that identity.spiffe of sidera.yaml names.
 	Token func(ctx context.Context, audience string) ([]byte, error)
+	// Purpose is what a run is for, such as a voyage. It follows the ID of the
+	// run in the SSH certificates that sidera asks for, and so in the log of a
+	// host.
+	Purpose string
 }
 
 // Project is a directory with courses, and with sidera.yaml and sidera.lock.

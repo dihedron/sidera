@@ -1,8 +1,9 @@
 // The plugin protocol of spec §9, version 1. The engine starts a plugin with
 // HashiCorp go-plugin (gRPC mode) and calls Provider and, for plugins that
-// list hosts, FleetSource, and, for plugins that resolve secrets,
-// SecretSource, and, for plugins that send notices, Notifier. Plugins call back Executor and Events, which
-// the engine serves on the go-plugin broker under ConfigureRequest.callback_id.
+// list hosts, FleetSource, for plugins that resolve secrets, SecretSource, for
+// plugins that sign SSH certificates, CertificateSource, and, for plugins that
+// send notices, Notifier. Plugins call back Executor and Events, which the
+// engine serves on the go-plugin broker under ConfigureRequest.callback_id.
 //
 // Regenerate with "make proto".
 
@@ -632,6 +633,122 @@ var SecretSource_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Release",
 			Handler:    _SecretSource_Release_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "pkg/plugin/v1/plugin.proto",
+}
+
+const (
+	CertificateSource_Sign_FullMethodName = "/sidera.plugin.v1.CertificateSource/Sign"
+)
+
+// CertificateSourceClient is the client API for CertificateSource service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// CertificateSource is implemented by plugins whose manifest lists
+// certificate_backends (.specs/sidera-identity.md §2). The engine alone calls
+// it, for the certificates that it signs in to hosts with. It keeps the private
+// key.
+type CertificateSourceClient interface {
+	// Sign has a public key signed by the authority of a store. The engine checks
+	// the certificate, and refuses one that is for more than it asked.
+	Sign(ctx context.Context, in *SignRequest, opts ...grpc.CallOption) (*SignResponse, error)
+}
+
+type certificateSourceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewCertificateSourceClient(cc grpc.ClientConnInterface) CertificateSourceClient {
+	return &certificateSourceClient{cc}
+}
+
+func (c *certificateSourceClient) Sign(ctx context.Context, in *SignRequest, opts ...grpc.CallOption) (*SignResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignResponse)
+	err := c.cc.Invoke(ctx, CertificateSource_Sign_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CertificateSourceServer is the server API for CertificateSource service.
+// All implementations must embed UnimplementedCertificateSourceServer
+// for forward compatibility.
+//
+// CertificateSource is implemented by plugins whose manifest lists
+// certificate_backends (.specs/sidera-identity.md §2). The engine alone calls
+// it, for the certificates that it signs in to hosts with. It keeps the private
+// key.
+type CertificateSourceServer interface {
+	// Sign has a public key signed by the authority of a store. The engine checks
+	// the certificate, and refuses one that is for more than it asked.
+	Sign(context.Context, *SignRequest) (*SignResponse, error)
+	mustEmbedUnimplementedCertificateSourceServer()
+}
+
+// UnimplementedCertificateSourceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedCertificateSourceServer struct{}
+
+func (UnimplementedCertificateSourceServer) Sign(context.Context, *SignRequest) (*SignResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Sign not implemented")
+}
+func (UnimplementedCertificateSourceServer) mustEmbedUnimplementedCertificateSourceServer() {}
+func (UnimplementedCertificateSourceServer) testEmbeddedByValue()                           {}
+
+// UnsafeCertificateSourceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to CertificateSourceServer will
+// result in compilation errors.
+type UnsafeCertificateSourceServer interface {
+	mustEmbedUnimplementedCertificateSourceServer()
+}
+
+func RegisterCertificateSourceServer(s grpc.ServiceRegistrar, srv CertificateSourceServer) {
+	// If the following call panics, it indicates UnimplementedCertificateSourceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&CertificateSource_ServiceDesc, srv)
+}
+
+func _CertificateSource_Sign_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CertificateSourceServer).Sign(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CertificateSource_Sign_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CertificateSourceServer).Sign(ctx, req.(*SignRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// CertificateSource_ServiceDesc is the grpc.ServiceDesc for CertificateSource service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var CertificateSource_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "sidera.plugin.v1.CertificateSource",
+	HandlerType: (*CertificateSourceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "Sign",
+			Handler:    _CertificateSource_Sign_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

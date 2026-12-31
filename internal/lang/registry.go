@@ -113,22 +113,29 @@ func spell(t *Type) string {
 type Registry struct {
 	namespaces map[string]map[string]*Operation
 	backends   map[string]string // secret backend -> plugin
+	signers    map[string]string // backend that signs SSH certificates -> plugin
 }
 
 // NewRegistry reads and checks the manifests of the plugins. A namespace
 // comes from one plugin only.
 func NewRegistry(providers ...Provider) (*Registry, error) {
-	r := &Registry{namespaces: map[string]map[string]*Operation{}, backends: map[string]string{}}
+	r := &Registry{namespaces: map[string]map[string]*Operation{}, backends: map[string]string{}, signers: map[string]string{}}
 	for _, p := range providers {
 		m := p.Manifest()
-		for _, b := range m.GetSecretBackends() {
-			if err := secret.CheckBackend(b); err != nil {
-				return nil, fmt.Errorf("plugin %s: %w", m.GetName(), err)
+		for _, s := range []struct {
+			what  string
+			names []string
+			to    map[string]string
+		}{{"secret", m.GetSecretBackends(), r.backends}, {"certificate", m.GetCertificateBackends(), r.signers}} {
+			for _, b := range s.names {
+				if err := secret.CheckBackend(b); err != nil {
+					return nil, fmt.Errorf("plugin %s: %w", m.GetName(), err)
+				}
+				if other, ok := s.to[b]; ok {
+					return nil, fmt.Errorf("%s backend %s is provided by two plugins, %s and %s", s.what, b, other, m.GetName())
+				}
+				s.to[b] = m.GetName()
 			}
-			if other, ok := r.backends[b]; ok {
-				return nil, fmt.Errorf("secret backend %s is provided by two plugins, %s and %s", b, other, m.GetName())
-			}
-			r.backends[b] = m.GetName()
 		}
 		ops, err := operationsOf(m)
 		if err != nil {
@@ -151,6 +158,10 @@ func NewRegistry(providers ...Provider) (*Registry, error) {
 
 // SecretBackends maps each backend of secrets the plugins serve to its plugin.
 func (r *Registry) SecretBackends() map[string]string { return maps.Clone(r.backends) }
+
+// CertificateBackends maps each backend that signs SSH certificates to its
+// plugin.
+func (r *Registry) CertificateBackends() map[string]string { return maps.Clone(r.signers) }
 
 // operationsOf reads a manifest, which is untrusted.
 func operationsOf(m *pluginv1.Manifest) (map[string]map[string]*Operation, error) {
