@@ -387,6 +387,12 @@ p.is-failed, .facts .is-failed pre { color: var(--bad-ink); }
 .did ol { margin: 0.5rem 0 0; padding-left: 1.5rem; }
 .events .did li { display: list-item; padding: 0 0 0.5rem; border: 0; }
 .did pre, .did p { margin: 0.125rem 0; }
+/* The colours of a script, from shell.go */
+.tok-comment { color: var(--text-2); font-style: italic; }
+.tok-string { color: var(--ok-ink); }
+.tok-variable { color: var(--warn-ink); }
+.tok-keyword { color: var(--accent-ink); font-weight: 600; }
+.tok-command { color: var(--info-ink); }
 .events .did .script > summary { display: list-item; list-style: revert; color: var(--text-2); }
 .events .did .script > summary::before { content: none; }
 footer { padding: 1rem 2.5rem; color: var(--text-2); font-size: 0.75rem; }

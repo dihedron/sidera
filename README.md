@@ -154,6 +154,8 @@ The courses, modules and fleets you write are yours, under the license you choos
 
 - **Clearer pages of `sidera serve`** ([spec](.specs/sidera-serve-clear-pages.md)): a voyage says what its course does, in the words of the course's docstring, and the list of voyages has the first sentence of it. *Effect* says whether the course only reads, makes changes or runs actions, and opens the list of its operations. *Simulate* and *Apply* are beside the title when there is nothing to choose, and optional parameters are folded.
 - **Plainer words on all pages**: *Notifications* for "Notices" and "Who is told", *Hosts* for "Only", *Abandon* for "Give it up", *Revoke* for "Take back", and more.
+- **Colours in the scripts** that the tab *command* of a run shows: comments, strings, variables, keywords and commands.
+- **When the connection breaks** in the middle of a request, the page says that the request may have been carried out. It said that it could not be sent, and who clicked again could start a second run.
 - **For programs that embed the engine:** `engine.Course` has `Summary` and `Doc`, also in its JSON.
 - **Fixed:** a detached command whose host stays away fails as `unreachable` also when the time ends in the middle of a try. It was of kind `error`.
 

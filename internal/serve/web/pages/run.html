@@ -54,10 +54,12 @@
 {{end}}{{if .Commands}}<div class="did" aria-live="polite" data-load="/runs/{{.Run}}/commands/{{.Place}}"><p class="muted">Loading…</p></div>{{end}}{{with .Stdout}}<div><pre>{{visible .}}</pre></div>{{end}}{{with .Stderr}}<div><pre>{{visible .}}</pre></div>{{end}}{{if .Requests}}<div class="did" aria-live="polite" data-load="/runs/{{.Run}}/requests/{{.Place}}"><p class="muted">Loading…</p></div><div class="did" aria-live="polite" data-load="/runs/{{.Run}}/responses/{{.Place}}"><p class="muted">Loading…</p></div>{{end}}</div>{{end}}</details>{{else}}<span class="what">{{template "what" .}}</span>{{end}}</li>
 {{end}}
 
+{{define "code"}}{{range .}}{{if .Class}}<span class="{{.Class}}">{{visible .Text}}</span>{{else}}{{visible .Text}}{{end}}{{end}}{{end}}
+
 {{define "commands"}}{{if .}}<ol>{{range .}}<li>
-<pre>{{visible .Line}}</pre>
+<pre>{{if .Typed}}{{template "code" shell .Line}}{{else}}{{visible .Line}}{{end}}</pre>
 <p class="muted">{{range $i, $fact := .Facts}}{{if $i}} · {{end}}{{visible $fact}}{{end}}</p>
-{{with .Error}}<p class="is-failed">{{visible .}}</p>{{end}}{{if .Script}}<details class="script"{{if .Open}} open{{end}}><summary>script</summary><pre>{{visible .Script}}</pre></details>{{end}}</li>{{end}}</ol>
+{{with .Error}}<p class="is-failed">{{visible .}}</p>{{end}}{{if .Script}}<details class="script"{{if .Open}} open{{end}}><summary>script</summary><pre>{{template "code" shell .Script}}</pre></details>{{end}}</li>{{end}}</ol>
 {{else}}{{template "nothing"}}{{end}}{{end}}
 
 {{define "requests"}}{{if not .}}{{template "nothing"}}{{end}}<ol>{{range .}}<li>

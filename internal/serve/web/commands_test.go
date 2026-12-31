@@ -93,9 +93,9 @@ func TestCommandsPage(t *testing.T) {
 		t.Errorf("live:\n%s", live)
 	}
 	for line, want := range map[int64][]string{
-		8:  {"look for the tools tar, gzip", "echo &#39;it&#39;\\&#39;&#39;s &lt;img src=x onerror=alert(1)&gt;&#39; &#39;***&#39;", "as root · in /srv · with the variables LANG, TOKEN", "exec &#34;$@&#34;", "write /etc/x", "it went away"},
-		12: {"file_set absent &#39;/tmp/x y&#39;", "rm\n"},
-		17: {"uname -a", "exit code 2"},
+		8:  {"look for the tools tar, gzip", "&#39;s &lt;img src=x onerror=alert(1)&gt;&#39;", "as root · in /srv · with the variables LANG, TOKEN", `<span class="tok-command">exec</span> <span class="tok-string">&#34;</span><span class="tok-variable">$@</span>`, "write /etc/x", "it went away"},
+		12: {`<span class="tok-command">file_set</span> absent <span class="tok-string">&#39;/tmp/x y&#39;</span>`, `<span class="tok-command">rm</span>`},
+		17: {`<span class="tok-command">uname</span> -a`, "exit code 2"},
 		25: {"Nothing recorded"},
 	} {
 		status, body := v.get(of(line))

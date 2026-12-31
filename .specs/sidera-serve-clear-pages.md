@@ -45,10 +45,17 @@ One badge, by the strongest operation that the course may call: *Read-only*, *Ma
 - What a dangerous button does is in its question, in full.
 - The names of events, states, roles and paths stay as they are, as the API and the messages use them.
 
+## 3a. Colours in scripts
+
+The tab `command` of an operation colours its shell scripts and command lines: comments, strings, variables, keywords, and the first word of each command. The server cuts the text into pieces (`shell.go`), and the page prints each one as text, in a `span` with a class of the stylesheet. There is no library for it, in Go or in the browser: the pages come with no script of others but htmx. A script of another interpreter, by its first line, stays without colours, as do the answers of services.
+
+The message of a request that got no answer says that it may have been carried out. The browser cannot know, and a run that is asked for twice runs twice.
+
 ## 4. Threats
 
 - The description comes from the repository, which others may write to: it is shown as text only, with control characters made visible, as everything else from a course.
 - Whoever may see a voyage sees the description and the operations of its course. They could already see its parameters and effects.
+- A script may hold anything. Its pieces are the script, byte for byte, which a fuzz test checks; the page escapes them as before, and the script is read once from its start to its end, so that none takes long.
 - The list has workers read courses. It asks once for each course that has not been read, and what a person waits for goes first.
 
 ## 5. Not here
@@ -58,4 +65,4 @@ One badge, by the strongest operation that the course may call: *Read-only*, *Ma
 
 ## 6. Tests
 
-What a course says of itself in each way of writing it; the summaries, courses of older versions, courses that cannot be read and the order of the questions (store); the badge for each mix of effects; the page with none, only optional, and both kinds of parameters, and for a viewer (web); all pages in a browser with the Content-Security-Policy, with markup in the description.
+What a course says of itself in each way of writing it; the summaries, courses of older versions, courses that cannot be read and the order of the questions (store); the badge for each mix of effects; the page with none, only optional, and both kinds of parameters, and for a viewer (web); the pieces of a script (web); all pages in a browser with the Content-Security-Policy, with markup in the description.
