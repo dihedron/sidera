@@ -7,7 +7,11 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
 )
@@ -131,6 +135,11 @@ func (h Host) run(ctx context.Context, s Script, atEnd bool) (*Output, error) {
 		Interpreter: s.Interpreter, Stdin: s.Stdin, Env: s.Env, AtEnd: atEnd,
 	})
 	if err != nil {
+		// the engine's timer may fire a moment before that of ctx: whoever asks
+		// ctx next must hear that the time is over
+		if d, ok := ctx.Deadline(); ok && status.Code(err) == codes.DeadlineExceeded && time.Until(d) < time.Second {
+			<-ctx.Done()
+		}
 		return nil, FromStatus(err)
 	}
 	out := &Output{ExitCode: int(r.GetExitCode()), Stdout: r.GetStdout(), Stderr: r.GetStderr(), Truncated: r.GetTruncated()}
