@@ -1,6 +1,6 @@
 # Commands that survive a lost connection
 
-Status: **proposed**, 2026-12-31. Backlog B-13; closes the open question "Long commands" of section 14 of [sidera-core-engine.md](sidera-core-engine.md).
+Status: **approved**, 2026-12-31. Backlog B-13; closes the open question "Long commands" of section 14 of [sidera-core-engine.md](sidera-core-engine.md).
 
 ## 1. The fault
 
@@ -103,16 +103,16 @@ Coverage of the change: 80% or more. The manual, `cmd.md` and the page on troubl
 
 ## 9. The rest of the engine's backlog
 
-Proposed together with this, since the order was asked for:
+Approved together with this:
 
-| Item | Proposal | Why |
+| Item | Decision | Why |
 | --- | --- | --- |
 | B-27, comparison with Ansible | Next, with a short spec of its own | It finds faults in what is there. It changes `test/` only |
 | B-15, changing a user without `usermod`; versions with pacman | Close it | `pkg.package(h, "shadow")` before the change is one line, and the error names the package. sidera would otherwise edit `/etc/passwd` by itself. The repositories of Arch hold one version of each package |
 | B-6, lease takeover through `become` | Close it | It matters only if several login users work on one host. No lab and no soak has met it, and the error says what to remove |
 | B-4, Windows targets | After the identity and the k3s cluster, with a study first | Every operation is a shell script today, so each needs a second one in PowerShell. Windows Server has OpenSSH now, so WinRM may not be needed at all |
 
-## 10. To approve
+## 10. Approved on 2026-12-31
 
 1. `detach = True` on `cmd.run` and `cmd.sh`; the call still waits (section 2).
 2. An interrupted durable run leaves the command running, up to its `_timeout`, and finds it again (sections 4 and 5).

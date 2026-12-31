@@ -7,9 +7,7 @@ Work agreed for after v1. Each item names the spec section that describes it.
 | B-3 | Workload identity with SPIFFE/SPIRE | §15 | Proposal; decide the open question in §14 first. One spec with B-26, after the production mode of `sidera serve`: the identity of a course (who asks) is apart from the `ssh_key` of a host (the last hop), and pays for reading the key or signing the certificate |
 | B-4 | Windows targets over WinRM | §1 (non-goals) | Transport abstraction leaves room for it |
 | B-5 | The name "Sidera": a search by a trademark professional, then keep it or change it | §14 | A web search on 2026-12-27 found the mark SIDERA of Sidera Bio ApS in classes 9 and 42, the classes of software: EU 019024250, reported as registered, and US 79417433, whose goods are software for medicine. The registers themselves were not read. Sidera ICTease in Bolzano sells business software and SICE a control system for tunnels, both as Sidera; Sidero Labs, close in name and in field, makes Talos Linux. To settle before 1.0.0, and before anything is sold under the name: a change costs less the sooner it is made |
-| B-6 | Lease takeover through `become` | §10, §14 | Only if a sticky `/tmp` proves a problem |
-| B-13 | Commands that survive a lost connection (`cmd.run(detach=True)`) | `sidera-detached-commands.md` | Specified on 2026-12-31, to be approved |
-| B-15 | Changing a user where there is no `usermod` (BusyBox), versions with pacman | §6 | Today a preflight refuses, names the package to install and changes nothing |
+| B-13 | Commands that survive a lost connection (`cmd.run(detach=True)`) | `sidera-detached-commands.md` | Approved on 2026-12-31, in work |
 | B-23 | A module of the library: a k3s cluster, after `k3s-ansible` | §3, §6 | One node gives a token to the others: secrets between hosts, order between groups |
 | B-27 | Black-box comparison of the core operations with Ansible's: the same cases through both on the machines of the lab, then compare the state of the host, what counts as a change, and the second run | §6 | Finds the edge cases the scriptlets miss. Cases come from documentation, POSIX and fuzzing. The modules and tests of `ansible-core` are GPLv3 or later: nobody who writes our code reads or translates them, so that sidera's copyright stays with its author, who can license it in other ways too. Ansible runs from `test/`, and is never shipped |
 | B-31 | Modules from an artifact repository (Nexus Repository OSS or Pro, a raw or Maven repository), next to Git: a second `module.Fetcher`, with labels and lock pins of its own (a version and a digest instead of a ref and a commit) | sidera-git-modules.md §4, §5, §10.1 | `internal/module` already reaches sources through the `Fetcher` interface; `Git` is its one implementation. The tree hash, the cache, vendoring and the checks before a load stay as they are. Credentials stay out of sidera, as for Git: a netrc or a credential helper |
@@ -68,3 +66,10 @@ Work agreed for after v1. Each item names the spec section that describes it.
 | B-9, B-14, B-16, B-18, B-21, B-25 | Conveniences: `h.as_user`, `masked`, lists of packages, mount options, template files and functions, `@std` modules, `recurse`, ways into hosts from fleet plugins | 0.14.0 | `sidera-conveniences.md` |
 | B-39 | The library's modules on several operating systems, mixed in one cluster, and on the BSDs | the library's 0.6.0 to 0.10.0 | `sidera-module-platforms.md`, `sidera-bsd.md` §6 |
 | B-42 | A module of the library: virtual machines on LXD from a YAML file | the library's 0.11.0 | `sidera-lxd-nodes.md` |
+
+## Closed without being built
+
+| # | Item | Why |
+| --- | --- | --- |
+| B-6 | Lease takeover through `become` | Closed on 2026-12-31. It matters only if several login users work on one host; no lab and no soak has met it, and the error says what to remove |
+| B-15 | Changing a user where there is no `usermod` (BusyBox), versions with pacman | Closed on 2026-12-31. The error names the package to install first, `shadow` on Alpine; sidera does not edit `/etc/passwd` itself. The repositories of Arch hold one version of each package |
