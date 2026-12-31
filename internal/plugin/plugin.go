@@ -414,11 +414,13 @@ func (l *lastBytes) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// String is what was kept, for the message of a plugin that did not start.
+// String is what was kept, for the message of a plugin that did not start,
+// without what go-plugin logs in every plugin about its own start.
 func (l *lastBytes) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return strings.TrimSpace(string(l.b))
+	lines := slices.DeleteFunc(strings.Split(string(l.b), "\n"), func(s string) bool { return strings.HasPrefix(s, `{"@level":"debug"`) })
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 // start runs a pinned plugin as far as its manifest. The binary must match its
