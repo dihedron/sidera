@@ -88,7 +88,7 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.29.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.30.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
@@ -99,9 +99,9 @@ Known limits:
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
 - `re` has no backreferences or lookaround (RE2), and `re.sub` takes no function. A style applies to a whole message.
 - SSH has a post-quantum key exchange with hosts that offer `mlkem768x25519-sha256` (OpenSSH 9.9 and newer; Enterprise Linux 9 turns it off). OpenSSH 8.5 to 9.8 has only `sntrup761x25519-sha512`, which Go's SSH library lacks, so those hosts get a classical one.
-- `identity:` and the sign-in through SPIRE are for the command line. `sidera serve` gives its runs no identity yet, and refuses `identity:` in them (B-3).
-- `ssh.certificates` needs a plugin that signs. The first is sidera-vault-plugin 0.5.0, which follows this release.
-- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.4.0).
+- Runs of `sidera serve` can have an identity on Linux only, with SPIRE. All runs of a worker have the same user, so a plugin that attacks the worker can pass for another voyage: voyages that must not trust each other need workers of their own.
+- `ssh.certificates` needs a plugin that signs, such as sidera-vault-plugin 0.5.0.
+- `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (0.5.0 and 0.4.0).
 - Plugins come as packages for Linux from their own releases, starting with `lxd` 0.10.0; there is no repository for apt, dnf or apk, and `plugin install` takes no URL (B-38).
 - The operations of `disk` are for Linux, with ext4, xfs, swap and LVM. There is no RAID, no encryption, and nothing that removes or shrinks (B-72). A disk with anything on it has to be cleared by hand.
 - On Alpine, changing an existing user needs the `shadow` package.
@@ -151,6 +151,18 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.30.0
+
+- **An identity for each voyage** ([spec](.specs/sidera-identity.md)): in `sidera serve`, a run can prove with SPIRE which voyage of which project it is, and whether it applies or simulates. A store of secrets then decides what this voyage may read, and no token for all of them lies on the worker. It is off until `identity.spiffe` in the configuration of the server names an agent.
+- **sidera as a workload attestor**: the SPIRE agent starts `sidera serve --attest SOCKET`, which asks the worker which run a process is. The selectors are the project, the voyage, the mode, whether its commits are approved, what asked for it, and the groups of who did.
+- **The page of a voyage shows its SPIRE entries** to whoever may change it.
+- **The key ID of an SSH certificate** names the project of a voyage too, so the log of a host does.
+
+Before upgrading:
+
+- End or resume the interrupted runs first: a run resumes only with the version of sidera that started it.
+- `identity:` in a project of `sidera serve` needs the agent in the configuration of the server. `identity.spiffe` of the project still does not count there.
 
 ### 0.29.0
 
