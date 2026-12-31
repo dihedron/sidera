@@ -64,7 +64,9 @@ In sidera `cmd.run`, `cmd.sh`, in Ansible `command`, `shell`.
 In sidera `user.user`, in Ansible `user`.
 
 * `home` for a user that exists changes the entry of the user only. Ansible makes the new directory as well; neither moves the files. Use `file.directory` for it.
-* If there is a group with the name of a new user, it becomes the user's primary group. On Alpine, Ansible fails.
+* If there is a group with the name of a new user, it becomes the user's primary group. Ansible gives the user the default group of the host, such as `users`.
+* On Alpine, Ansible fails if there is a group with the name of a new user.
+* All groups are looked up before anything changes. On Alpine, Ansible makes the user, and then fails for a group that does not exist.
 
 ==== Packages
 

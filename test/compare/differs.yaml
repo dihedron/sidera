@@ -219,10 +219,21 @@
         users/user-home-changed: [state]
     - why: >-
         If there is a group with the name of a new user, it becomes the user's
-        primary group. On Alpine, Ansible fails.
+        primary group. Ansible gives the user the default group of the host, such as
+        `users`.
+      on: [debian, ubuntu, alma, alma10]
+      cases:
+        users/user-whose-group-is-there: [state]
+    - why: On Alpine, Ansible fails if there is a group with the name of a new user.
       on: [alpine]
       cases:
         users/user-whose-group-is-there: [failure, state, again]
+    - why: >-
+        All groups are looked up before anything changes. On Alpine, Ansible makes the
+        user, and then fails for a group that does not exist.
+      on: [alpine]
+      cases:
+        users/user-groups-missing: [state]
 - title: Packages
   operations: [pkg.package]
   modules: [package]

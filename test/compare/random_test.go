@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -75,7 +76,9 @@ func (r maker) where(s []any, a map[string]any, first bool) []any {
 		return append(s, "after", e)
 	case 1:
 		if !first {
-			return s // Ansible takes the last match for a block
+			// Ansible takes the last match for a block; firstmatch, which a
+			// line has, is for its regexp too
+			return s
 		}
 		a["insertbefore"], a["firstmatch"] = e, true
 		return append(s, "before", e)
@@ -103,7 +106,7 @@ func (r maker) fileLine() testCase {
 	if r.maybe(20) {
 		s, a["create"] = append(s, "create", true), true
 	}
-	return testCase{Sidera: call("file.line", r.where(s, a, true)...), Ansible: map[string]any{"lineinfile": a}}
+	return testCase{Sidera: call("file.line", r.where(s, a, a["regexp"] == nil)...), Ansible: map[string]any{"lineinfile": a}}
 }
 
 func (r maker) fileBlock() testCase {
@@ -114,6 +117,9 @@ func (r maker) fileBlock() testCase {
 
 func (r maker) fileReplace() testCase {
 	e, to := r.expression(), r.one("", "X", "Y Z", "É", "X\nY")
+	for regexp.MustCompile("(?m)" + e).MatchString(to) { // sidera refuses it
+		e = r.expression()
+	}
 	return testCase{
 		Sidera:  call("file.replace", "path", path, "regex", e, "repl", to),
 		Ansible: map[string]any{"replace": map[string]any{"path": path, "regexp": e, "replace": to}},
