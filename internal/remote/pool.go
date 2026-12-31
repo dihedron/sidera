@@ -80,11 +80,14 @@ type Pool struct {
 	stop       context.CancelFunc
 	closing    sync.Once
 	background sync.WaitGroup
+	holding    sync.WaitGroup // the calls of Hold
+	holders    chan struct{}
 
 	leaseDir string // tests change it
 
 	mu    sync.Mutex
 	hosts map[*fleet.Host]*conn
+	held  map[*fleet.Host]bool // by Hold
 }
 
 // conn is one host. Its lock is a channel, so that waiting ends with a context.
@@ -142,7 +145,7 @@ func New(o Options) (*Pool, error) {
 		name = "unknown"
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	return &Pool{o: o, creds: creds, keys: k, controller: oddity.ReplaceAllString(u.Username+"@"+name, "_"), ctx: ctx, stop: stop, leaseDir: leaseDir, hosts: map[*fleet.Host]*conn{}}, nil
+	return &Pool{o: o, creds: creds, keys: k, controller: oddity.ReplaceAllString(u.Username+"@"+name, "_"), ctx: ctx, stop: stop, leaseDir: leaseDir, hosts: map[*fleet.Host]*conn{}, held: map[*fleet.Host]bool{}, holders: make(chan struct{}, maxHolders)}, nil
 }
 
 // warn adds a warning about the host to the events of the run.
@@ -621,6 +624,39 @@ func (p *Pool) renew(c *conn, client *ssh.Client, dead <-chan struct{}) {
 	}
 }
 
+// maxHolders is how many hosts Hold connects to at once.
+const maxHolders = 20
+
+// Hold takes the lease of a host again, in the background, for a resumed run
+// that has the recorded result of an operation there. The controller that did
+// it may have died with the lease, and the run may have nothing more to do on
+// the host: without this, nobody would give the lease back, and other runs
+// would find the host taken until it expires. It is no error if that fails,
+// since what the run does need of the host connects by itself.
+func (p *Pool) Hold(h *fleet.Host) {
+	p.mu.Lock()
+	known := p.held[h]
+	p.held[h] = true
+	p.mu.Unlock()
+	if known || p.o.NoLease {
+		return
+	}
+	p.holding.Go(func() {
+		p.holders <- struct{}{}
+		defer func() { <-p.holders }()
+		ctx, cancel := context.WithTimeout(p.ctx, closeTimeout)
+		defer cancel()
+		c, unlock, err := p.take(ctx, h)
+		if err == nil {
+			_, err = p.ready(ctx, c)
+			unlock()
+		}
+		if err != nil {
+			p.warn(h, "the lease of the host was not taken again: if the run still has it, it expires on its own", err)
+		}
+	})
+}
+
 // Close releases the leases and closes the connections. No operation may be
 // running.
 func (p *Pool) Close() { p.closing.Do(p.close) }
@@ -629,6 +665,7 @@ func (p *Pool) Close() { p.closing.Do(p.close) }
 // closeTimeout, and then closes the connections. A lease that cannot be given
 // back expires by itself.
 func (p *Pool) close() {
+	p.holding.Wait() // each ends within closeTimeout, and has a lease to give back
 	p.stop()
 	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 	defer cancel()

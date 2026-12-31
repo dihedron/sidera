@@ -864,7 +864,7 @@ Every operation is a step, whatever its mark: replay must return the recorded re
 `sidera course resume <run_id>` continues an interrupted run:
 
 1. **Binding.** The run’s recorded hashes (program and its locked module graph, params, fleet snapshot, plugin lockfile, `srlib`) must match the current ones; otherwise resume refuses and names what changed.
-2. **Leases.** The run takes its host leases again; a lease held under its own run ID counts as its own (section 10).
+2. **Leases.** The run takes its host leases again, also of a host where it only replays what was done, so that its end gives them all back; a lease held under its own run ID counts as its own (section 10). If a host cannot be reached for that, the run warns and goes on.
 3. **Replay.** The program runs from the start; completed steps return their recorded results without touching the hosts.
 4. **The step in flight** at the crash runs again. An operation that acts is not re-run blindly: resume refuses, names it, and needs `--rerun-inflight` to go on.
 

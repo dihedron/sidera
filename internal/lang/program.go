@@ -119,6 +119,9 @@ type RunOptions struct {
 	// Features looks for tools on a host, for the required TOOLS of the
 	// modules (.specs/sidera-module-tools.md §4.3); nil looks for none.
 	Features func(context.Context, *fleet.Host, []string) (map[string]string, error)
+	// Replayed is told of each host that a resumed run has a recorded result
+	// of, instead of working there again; may be nil.
+	Replayed func(*fleet.Host)
 }
 
 // NewSecret draws the secret of a run.
@@ -152,7 +155,7 @@ func (p *Program) Run(ctx context.Context, o RunOptions) (starlark.Value, error)
 		r.moduleDir, r.readFrom = p.loader.FileDir, p.loader.readFrom
 		r.moduleTools, r.readFile = p.loader.ToolsOf, p.loader.read
 	}
-	r.features = o.Features
+	r.features, r.replayed = o.Features, o.Replayed
 	r.inv = o.Fleet
 	if r.secret = o.Secret; len(r.secret) == 0 {
 		r.secret = NewSecret()

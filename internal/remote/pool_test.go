@@ -216,6 +216,47 @@ func TestUnreachableHost(t *testing.T) {
 	}
 }
 
+// A resumed run gives back the lease of a host that it has nothing more to do
+// on: the controller that took it is gone.
+func TestHold(t *testing.T) {
+	b := newBed(t)
+	h := b.host()
+	left := fmt.Sprintf("%d run-1 me@gone\n", time.Now().Add(leaseTTL).Unix())
+	for name, holder := range map[string]string{"the run has it": left, "nobody has it": ""} {
+		if holder != "" {
+			if err := errors.Join(os.Mkdir(b.lease, 0o700), os.WriteFile(filepath.Join(b.lease, "holder"), []byte(holder), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p, ev := b.pool(t, nil)
+		p.Hold(h)
+		p.Hold(h)
+		p.Close() // at once: the lease must not stay all the same
+		if _, err := os.Stat(b.lease); !errors.Is(err, os.ErrNotExist) || strings.Contains(ev.String(), "lease") {
+			t.Errorf("%s: %v, %s", name, err, ev)
+		}
+	}
+
+	// that of another run stays, and so does any with NoLease
+	other := strings.Replace(left, "run-1", "run-2", 1)
+	if err := errors.Join(os.Mkdir(b.lease, 0o700), os.WriteFile(filepath.Join(b.lease, "holder"), []byte(other), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	p, ev := b.pool(t, nil)
+	p.Hold(h)
+	p.Close()
+	if got, err := os.ReadFile(filepath.Join(b.lease, "holder")); err != nil || string(got) != other || !strings.Contains(ev.String(), "was not taken again") {
+		t.Errorf("%q, %v, %s", got, err, ev)
+	}
+	before, _ := b.count()
+	p, _ = b.pool(t, func(o *Options) { o.NoLease = true })
+	p.Hold(h)
+	p.Close()
+	if after, _ := b.count(); after != before {
+		t.Errorf("%d connections without leases", after-before)
+	}
+}
+
 func TestLease(t *testing.T) {
 	b := newBed(t)
 	h := b.host()

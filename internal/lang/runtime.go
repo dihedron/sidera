@@ -51,10 +51,11 @@ type runtime struct {
 
 	budget atomic.Bool // a thread ran out of steps
 
-	resolve func(context.Context, secret.Ref) ([]byte, error)
-	protect func(string)
-	reach   func(context.Context, *fleet.Host, Condition) error
-	approve func(context.Context, Question) (Answer, error)
+	resolve  func(context.Context, secret.Ref) ([]byte, error)
+	protect  func(string)
+	reach    func(context.Context, *fleet.Host, Condition) error
+	approve  func(context.Context, Question) (Answer, error)
+	replayed func(*fleet.Host)
 
 	lastEndpoint atomic.Int64
 	endpoints    []*Endpoint // opened ones, under mu
