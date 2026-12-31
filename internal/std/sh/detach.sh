@@ -37,9 +37,14 @@ sr__pgid=$(sr__group "$$") && [ -n "$sr__pgid" ] || {
 if [ "$sr__stdin" = 1 ]; then (umask 077 && cat >"$sr__dir/in"); else : >"$sr__dir/in"; fi
 
 # sr__first FILE keeps the beginning of its input, and reads all of it, so that
-# the command never waits for a reader.
+# the command never waits for a reader, nor loses it. The head of OpenBSD has no
+# -c; dd with larger blocks would count the short reads of a pipe as whole ones.
 sr__first() {
-	head -c "$sr__keep" >"$1"
+	if [ "$(echo xx | head -c 1 2>/dev/null)" = x ]; then
+		head -c "$sr__keep" >"$1" || :
+	else
+		dd bs=1 count="$sr__keep" >"$1" 2>/dev/null || :
+	fi
 	cat >/dev/null
 }
 

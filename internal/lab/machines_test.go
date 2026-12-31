@@ -132,7 +132,8 @@ func TestMachines(t *testing.T) {
 			if after := in(boot); after == before {
 				t.Error("it did not reboot")
 			}
-			if err := <-gone; kind(err) != "lost" {
+			// in time, the shutdown ends it and it says so: 128 and SIGTERM
+			if err := <-gone; kind(err) != "lost" && (kind(err) != "exit_code" || !strings.Contains(err.Error(), "143")) {
 				t.Errorf("a detached command after the reboot: %v", err)
 			}
 			if name := in("uname -n"); name != "lab-"+h.Name+".example.com" {

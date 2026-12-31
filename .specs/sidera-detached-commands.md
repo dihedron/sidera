@@ -49,7 +49,7 @@ Each output is kept up to 1 MiB, as now; the rest is read and dropped, so that a
 | The run fails elsewhere, or a person cancels it | is ended at the end of the run | cancelled |
 | A durable run is interrupted: its worker is stopped or lost, or its database | goes on, up to `_timeout` | the resumed run waits for it |
 | The same without a state store | goes on, up to `_timeout` | nobody comes back to it |
-| The host restarts | is gone | fails with `lost`, once the host answers |
+| The host restarts | is gone | fails with `lost`, once the host answers; or with `exit_code`, 143, if the shutdown left the command the time to end |
 | The process is killed by somebody | is gone | fails with `lost` |
 
 Ending the command at the end of the run needs nothing new. The first script leaves the clean-up for the end of the run, before it starts the command, as `file.tempdir` does. That clean-up already runs however a run ends, except when a durable run is interrupted.
@@ -88,7 +88,7 @@ Plugins may use them too: a cloud's API that takes a token for each request has 
 - **Shell**, for each shell that the tests find: start twice with one key gives one command; the exit code; both outputs, also above 1 MiB; the limit; a directory of somebody else and a link are refused; the end of a command with children.
 - **Engine**, with and without a database: a resume that finds the command, one that does not, `--rerun-inflight` in both cases; the registry's refusals; a course that ends while a command runs.
 - **`make lab`**, `make lab-vms`: the connection is cut during a command, as the login user and through `sudo`; the host restarts during one.
-- **`make lab-bsd`**: the same, with the group from `ps`.
+- **`make lab-bsd`**: the same, with the group from `ps`, and `dd` on OpenBSD, whose `head` cannot count bytes.
 - **The lab of `sidera serve`**: the voyage `long` with `detach`, under "worker killed" and "leader killed". The run must go on without a person, and the ledger must hold each step once.
 - No fuzz target: what comes from the host is one of five words, compared as a whole.
 
