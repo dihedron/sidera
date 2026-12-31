@@ -423,10 +423,13 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 		{`user.group(h, name = "extra")`, `grep -q '^extra:' /etc/group && echo ok`},
 		{`user.user(h, name = "ann", uid = 4001, group = "ops", groups = ["extra"], shell = "/bin/sh", comment = "Ann B", home = "/home/ann2")`,
 			`[ "$(id -u ann) $(id -gn ann)" = "4001 ops" ] && id -nG ann | grep -q extra && [ -d /home/ann2 ] && echo ok`},
+		{`user.user(h, name = "ann", comment = "")`, `grep -q '^ann:[^:]*:4001:4000::' /etc/passwd && echo ok`},
 		{`user.user(h, name = "ann", groups = [])`, `id -nG ann | grep -q extra || echo ok`},
 		{`user.user(h, name = "ann", groups = ["extra"], append = True)`, `id -nG ann | grep -q extra && echo ok`},
 		{`user.user(h, name = "ann", password_hash = secret("file:` + f.root + `/` + hash + `"))`, `grep -qF ` + kept + ` && echo ok`},
-		{`user.user(h, name = "kim", shell = "/sbin/nologin", home = "/home/kim")`, `[ -d /home/kim ] && echo ok`},
+		{`user.user(h, name = "kim", shell = "/sbin/nologin", home = "/home/kim")`,
+			// "!" would lock the keys out too, as the sshd of Alpine has no PAM
+			`[ -d /home/kim ] && { [ ! -e /etc/alpine-release ] || grep -q '^kim:[*]:' /etc/shadow; } && echo ok`},
 		{`user.authorized_keys(h, user = "kim", keys = ["` + labKey + ` one"])`, `[ "$(stat -c '%U %a' /home/kim/.ssh /home/kim/.ssh/authorized_keys | xargs)" = "kim 700 kim 600" ] && grep -q ' one$' /home/kim/.ssh/authorized_keys && echo ok`},
 		{`user.authorized_keys(h, user = "kim", keys = ["no-pty ` + labKey + `"])`,
 			`[ "$(stat -c %a /home/kim/.ssh /home/kim/.ssh/authorized_keys | xargs)" = "700 600" ] && [ "$(cut -c 1-18 /home/kim/.ssh/authorized_keys | xargs)" = "no-pty ssh-ed25519 # mine" ] && echo ok`},
@@ -447,6 +450,7 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 			`[ "$(systemctl is-enabled veiled)" = masked ] && ! systemctl is-active -q veiled && [ ! -e /etc/systemd/system/multi-user.target.wants/veiled.service ] && echo ok`},
 		{`service.service(h, name = "veiled", masked = False, state = "started", enabled = True)`, `systemctl is-enabled -q veiled && systemctl is-active -q veiled && echo ok`},
 		{`service.service(h, name = "sr-nowhere", masked = True)`, `[ "$(readlink /etc/systemd/system/sr-nowhere.service)" = /dev/null ] && echo ok`},
+		{`service.service(h, name = "sr-nowhere", masked = False)`, `[ ! -L /etc/systemd/system/sr-nowhere.service ] && echo ok`},
 		{`service.service(h, name = "lab", state = "started", enabled = True)`, `pgrep -f 'sleep (infinity|99999[9])' >/dev/null && echo ok`},
 		{`service.service(h, name = "packaged", daemon_reload = True)`, `systemctl show -p FragmentPath packaged | grep -q =/etc/ && echo ok`},
 		{`service.service(h, name = "lab", daemon_reload = True)`, `echo ok`},
@@ -462,6 +466,9 @@ func (f *fixture) suite(t *testing.T, family string, target sdktest.Target, in f
 					t.Errorf("%v", err)
 				}
 				return
+			}
+			if family == "alpine" && strings.Contains(c.call, `comment = ""`) {
+				t.Skip("it needs the package shadow")
 			}
 			if other := family == "alpine" || strings.HasSuffix(family, "bsd"); strings.Contains(c.call, "masked = ") {
 				if other {

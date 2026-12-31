@@ -2,9 +2,9 @@
 
 Makes sure that a local user exists as described, or does not exist.
 
-What is not given stays as it is; for a new user, the host chooses it. The groups must exist: user.group makes them. With groups, the user is in those and in no others, unless append is set; without groups, the memberships are not touched. The home directory is made for a new user only, and stays when the user is removed, unless remove_home is set.
+What is not given stays as it is; for a new user, the host chooses it. An empty comment removes the one that is there. The groups must exist: user.group makes them. With groups, the user is in those and in no others, unless append is set; without groups, the memberships are not touched. The home directory is made for a new user only, and stays when the user is removed, unless remove_home is set.
 
-password_hash is what /etc/shadow holds, never the password itself. It goes to the host on standard input, where no other account can see it, and never appears in the diff. "*" or "!" lets nobody in with a password.
+password_hash is what /etc/shadow holds, never the password itself. It goes to the host on standard input, where no other account can see it, and never appears in the diff. "*" or "!" lets nobody in with a password. Without it a new user has no password either, and can sign in with an SSH key. On Alpine, whose sshd does without PAM, "!" keeps the keys out as well, so a new user gets "*" there.
 
 It needs root to change anything. On Alpine, changing a user that exists needs the package shadow.
 

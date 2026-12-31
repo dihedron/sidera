@@ -150,6 +150,8 @@ plan() {
 		return 0
 	fi
 	if ! known "$name" && ! masked; then
+		# a mask may have hidden nothing, as masked = true allows
+		[ "$mask" != false ] || [ "$backend" != systemd ] || [ -n "$enabled$state" ] || return 0
 		unmet precondition "there is no service $name on this host ($backend)"
 		sr_changed # check mode: what brings it may come earlier in the course
 		return 0

@@ -1,9 +1,10 @@
 # user.user: NAME STATE UID GROUP GROUPS APPEND SHELL HOME COMMENT SYSTEM
-# CREATE_HOME REMOVE_HOME. GROUPS is "-" when not given, else names with
-# spaces between. The hash of the password, or nothing, is on standard input.
+# CREATE_HOME REMOVE_HOME SET_COMMENT. SET_COMMENT says that COMMENT is given,
+# as an empty one is a comment too. GROUPS is "-" when not given, else names
+# with spaces between. The hash of the password, or nothing, is on standard input.
 name=$1 state=$2 uid=$3 group=$4 groups=$5 append=$6 shell=$7 home=$8 comment=$9
 shift 9
-system=$1 create_home=$2 remove_home=$3
+system=$1 create_home=$2 remove_home=$3 set_comment=$4
 IFS= read -r hash || :
 entry=
 os=$(sr_os)
@@ -67,6 +68,14 @@ add() {
 		echo "neither useradd nor adduser is installed" >&2
 		return 1
 	fi
+}
+# admit: a new account is locked with "!" as its password. An sshd without PAM,
+# as Alpine's, then refuses its keys as well. "*" is no password either, and
+# lets the keys in.
+admit() {
+	add || return
+	[ -z "$hash" ] || return 0 # it follows
+	if [ -e /etc/alpine-release ] && sr_have chpasswd; then printf '%s:*\n' "$name" | chpasswd -e; fi
 }
 # own_home sets path to the home, if it is one that goes with the user.
 own_home() {
@@ -199,7 +208,7 @@ plan() {
 	if [ -z "$entry" ]; then
 		need_root "adding a user"
 		needs "adding a user" "" useradd adduser
-		change "add user $name" add
+		change "add user $name" admit
 		entry=$(in_file /etc/passwd "$name")
 	else
 		[ -z "$uid" ] || modify -u "$uid" uid "$(field 3)"
@@ -207,7 +216,7 @@ plan() {
 			want=$(gid_of "$group")
 			modify -g "${want:-$group}" group "$(field 4)"
 		fi
-		[ -z "$comment" ] || modify -c "$comment" comment "$(field 5)"
+		[ "$set_comment" = 0 ] || modify -c "$comment" comment "$(field 5)"
 		[ -z "$home" ] || modify -d "$home" home "$(field 6)"
 		[ -z "$shell" ] || modify -s "$shell" shell "$(field 7)"
 	fi

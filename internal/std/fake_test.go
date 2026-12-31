@@ -86,7 +86,7 @@ func TestScripted(t *testing.T) {
 		t.Errorf("got  %s, %v\nwant %s", got, err, want)
 	}
 	for name, want := range map[string][]string{
-		"user":    {"apply", "u", "absent", "", "", "-", "0", "", "", "", "0", "1", "0"},
+		"user":    {"apply", "u", "absent", "", "", "-", "0", "", "", "", "0", "1", "0", "0"},
 		"group":   {"apply", "g", "present", "9", "1"},
 		"package": {"apply", "latest", "", "0", "p", "q"},
 		"service": {"apply", "s", "stopped", "", "0", "true"},
