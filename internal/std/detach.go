@@ -51,7 +51,7 @@ func (e Env) detached(ctx sdk.Ctx, h sdk.Host, s sdk.Script) (*sdk.Output, error
 		}
 		until, cancel := context.WithTimeout(ctx, startFor)
 		defer cancel()
-		out, err = steady(until, h, s)
+		out, err = steady(until, h, s, err)
 	}
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func (e Env) detached(ctx sdk.Ctx, h sdk.Host, s sdk.Script) (*sdk.Output, error
 		return nil, err
 	}
 	for became(out) != "lost" {
-		out, err = steady(ctx, h, sdk.Script{Name: "detach_wait", Text: text("detach_lib", "detach_wait"), Args: []string{dir, strconv.Itoa(int(waitFor.Seconds()))}})
+		out, err = steady(ctx, h, sdk.Script{Name: "detach_wait", Text: text("detach_lib", "detach_wait"), Args: []string{dir, strconv.Itoa(int(waitFor.Seconds()))}}, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -95,13 +95,17 @@ func passes(err error) bool {
 }
 
 // steady runs a script that may be repeated until it gets through. It gives up
-// with the last error when ctx ends.
-func steady(ctx context.Context, h sdk.Host, s sdk.Script) (*sdk.Output, error) {
+// with the last error when ctx ends; last is that of an earlier try, if any.
+func steady(ctx context.Context, h sdk.Host, s sdk.Script, last error) (*sdk.Output, error) {
 	for {
 		out, err := h.Exec(ctx, s)
 		if !passes(err) {
+			if err != nil && last != nil && ctx.Err() != nil {
+				return nil, last // ctx ended in the middle of a try
+			}
 			return out, err
 		}
+		last = err
 		select {
 		case <-ctx.Done():
 			return nil, err
