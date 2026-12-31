@@ -4,7 +4,7 @@ Makes sure that a service runs or not, and starts at boot or not.
 
 It uses the init system of the host: systemd, OpenRC, SysV, runit or that of the BSDs. What is not given stays as it is. It does not restart a service that runs already: after a change of its configuration, use service.restart.
 
-With systemd only, daemon_reload has it read the units again, if the file of this one changed, before anything else; use it after writing a unit. masked stops anything from starting the service, also one that does not exist yet, which keeps a package from starting it as it is installed.
+With systemd only, daemon_reload has it read the units again, if the file of this one changed, before anything else; use it after writing a unit. masked stops anything from starting the service, also one that does not exist yet, which keeps a package from starting it as it is installed. masked = False alone is content without the service, as there is nothing left to undo.
 
 In a simulation, a service that does not exist is only a warning: an earlier step of the course may bring it.
 
