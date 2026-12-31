@@ -1035,8 +1035,8 @@ Still open:
 
 - [ ] **Trademark.** Confirm “Sidera” is free for a public release.
 - [ ] **Workload identity.** Whether to adopt the SPIFFE design of section 15, and how the controller is authorised to request SVIDs.
-- [ ] **Lease takeover.** `/tmp` is sticky, so only the lease owner or root can take over an expired lease: accept that, or take leases through `become`.
-- [ ] **Long commands.** How a command on a target survives a lost connection. Candidate: `cmd.run(..., detach = True)`, with `nohup` and a status file that is polled, bounded by `_timeout` (backlog B-13).
+- [x] **Lease takeover.** `/tmp` is sticky, so only the lease owner or root can take over an expired lease. Accepted on Dec 31, 2026: the error says what to remove.
+- [x] **Long commands.** How a command on a target survives a lost connection: `detach = True` on `cmd.run` and `cmd.sh` (`sidera-detached-commands.md`, approved on Dec 31, 2026).
 
 ## 15. Workload identity (proposed)
 
