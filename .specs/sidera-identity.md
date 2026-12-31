@@ -1,6 +1,6 @@
 # Identity of runs, and SSH certificates
 
-Status: **approved**, 2026-12-31. Backlog B-3 and B-26. It answers the open question of `sidera-core-engine.md` §14 on workload identity, and replaces its §15.
+Status: **approved**, 2026-12-31. Built: sections 1 and 2, and the command line, in 0.29.0; `sidera serve` in 0.30.0. Backlog B-3 and B-26. It answers the open question of `sidera-core-engine.md` §14 on workload identity, and replaces its §15.
 
 ## 1. Why
 
