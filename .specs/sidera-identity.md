@@ -153,6 +153,7 @@ identity:
 - The attestor is sidera's own binary, started by the agent as `sidera serve --attest SOCKET`, so that nothing else has to be installed. The module `spire` configures it on request.
 - Only root can connect to the worker's socket: the SPIRE agent runs as root.
 - With several workers, each machine has an agent, and the entries hold on all of them.
+- The voyages of a project share its `sidera.yaml`, and so the role in the store. The role therefore accepts all identities of the project and has no policy. In OpenBao and Vault, an entity for each voyage has the policies, with the SPIFFE ID as its alias.
 
 **The entries.** SPIRE needs one for each voyage and mode that wants an identity. `sidera serve` does not write them: whoever may write entries can give any identity of the trust domain, to anybody. The page of a voyage shows the entry that it needs, as YAML for the file that the module `spire` applies, and people review that file as all others.
 

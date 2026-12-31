@@ -64,9 +64,10 @@ func Ask(ctx context.Context, socket string, pid int) ([]string, error) {
 		}
 	}
 	var a answer
-	err = json.NewEncoder(c).Encode(question{PID: pid})
-	if err == nil {
-		err = read(c, &a)
+	// a worker that refuses hangs up without reading: its answer says why
+	sent := json.NewEncoder(c).Encode(question{PID: pid})
+	if err = read(c, &a); err != nil {
+		err = errors.Join(sent, err)
 	}
 	switch {
 	case err != nil:

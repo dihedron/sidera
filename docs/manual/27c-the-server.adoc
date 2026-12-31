@@ -676,7 +676,7 @@ systemctl enable --now sidera-web
 +
 The password is shown in the terminal, once, and must be changed at the first sign-in. It never goes to a log.
 
-The home directory of the worker is `/var/lib/sidera`: its SSH keys, `known_hosts`, Git credentials and plugins go there, in the usual places (`.ssh`, `.gitconfig`). Install a plugin as the user `sidera-worker`.
+The home directory of the worker is `/var/lib/sidera`: its SSH keys, `known_hosts`, Git credentials and plugins go there, in the usual places (`.ssh`, `.gitconfig`). The worker needs the program `git`, which the package does not install. Install a plugin as the user `sidera-worker`.
 
 ==== The configuration
 
@@ -760,7 +760,36 @@ WorkloadAttestor "sidera" {
     - "sidera:mode:apply"
 ----
 
-. In the store, a role for each of these identities, and in the project's `sidera.yaml` the token for it, such as `token: identity:openbao` in `plugins.vault.jwt`.
+. In the project's `sidera.yaml`, the sign-in to the store. All voyages of a project share this file, and so the role:
++
+[source,yaml]
+----
+plugins:
+  vault:
+    address: https://bao.example.org:8200
+    jwt: {role: shop, token: "identity:openbao"}
+----
+
+. In the store, a role that lets the whole project in and allows nothing, and what each voyage may read. In OpenBao and Vault the second is an entity with an alias, which is the SPIFFE ID:
++
+[source,sh]
+----
+cat > shop.json <<'END'
+{"role_type": "jwt", "user_claim": "sub", "bound_audiences": ["openbao"],
+ "bound_claims_type": "glob",
+ "bound_claims": {"sub": "spiffe://example.org/sidera/shop/*"},
+ "token_ttl": "5m", "token_max_ttl": "4h"}
+END
+bao write auth/jwt/role/shop @shop.json
+
+mount=$(bao read -field=accessor sys/auth/jwt)
+entity=$(bao write -field=id identity/entity \
+  name=shop-deploy-apply policies=shop-deploy)
+bao write identity/entity-alias canonical_id=$entity mount_accessor=$mount \
+  name=spiffe://example.org/sidera/shop/deploy/apply
+----
++
+A voyage without an entity gets in, and may read nothing.
 
 When a run asks for a token (<<Who runs sidera>>), the agent asks the attestor what this process is, and the attestor asks the worker, which started it. The answer comes from the database, never from the course. A program that a run starts is not the run, and gets nothing.
 
