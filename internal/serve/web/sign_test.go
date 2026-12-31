@@ -121,7 +121,7 @@ func TestProvider(t *testing.T) {
 	alice.want("no password here", 404, "no such thing")(alice.get("/password"))
 	alice.want("nor to change", 404, "no such thing")(alice.post("/password", "new", password, "again", password))
 	alice.want("no role yet", 403, "not allowed")(alice.get("/audit"))
-	admin.want("grant", 200, "Take back")(admin.post("/grants/add", "who", group, "role", "administrator", "on", "account 0"))
+	admin.want("grant", 200, "Revoke")(admin.post("/grants/add", "who", group, "role", "administrator", "on", "account 0"))
 	alice.want("through her group", 200, "alice (corp)")(alice.get("/audit"))
 
 	// what the provider says counts within minutes

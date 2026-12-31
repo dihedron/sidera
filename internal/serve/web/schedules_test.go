@@ -13,7 +13,7 @@ func TestSchedules(t *testing.T) {
 	v.furnish()
 	voyage := v.find("/", `href="/voyages/(\d+)"`)
 	form := "/voyages/" + voyage + "/schedules/new"
-	v.want("no program", 200, "There is no program yet")(v.get(form))
+	v.want("no program", 200, "and there is none yet")(v.get(form))
 	v.post("/programs", "name", "clock")
 	program := v.find(form, `<option value="(\d+)">clock`)
 	fields := func(more ...string) []string {
@@ -58,5 +58,5 @@ func TestSchedules(t *testing.T) {
 	bob.want("change", 403, "not allowed")(bob.post("/schedules/"+n, fields()...))
 	bob.want("remove", 403, "not allowed")(bob.post("/schedules/" + n + "/remove"))
 
-	v.want("remove", 200, "it runs when somebody asks")(v.post("/schedules/" + n + "/remove"))
+	v.want("remove", 200, "No schedules.")(v.post("/schedules/" + n + "/remove"))
 }

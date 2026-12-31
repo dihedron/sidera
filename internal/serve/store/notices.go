@@ -33,11 +33,11 @@ type NoticeEvent struct {
 
 // NoticeEvents are all of them.
 var NoticeEvents = []NoticeEvent{
-	{EventFailed, "A run failed, ran out of time, or was refused when it was to start", true},
-	{EventStopped, "A run was interrupted, and a person has to resume it or give it up", true},
-	{EventWaiting, "A run waits for the answer of a person", true},
-	{EventRecovered, "An application succeeded, after the one before it did not", true},
-	{EventLeftOut, "A time of a schedule passed without a run", true},
+	{EventFailed, "A run failed, timed out, or was refused at its start", true},
+	{EventStopped, "A run was interrupted, and a person has to resume it or abandon it", true},
+	{EventWaiting, "A run waits for approval", true},
+	{EventRecovered, "A run was applied successfully, after the one before it was not", true},
+	{EventLeftOut, "A scheduled run was skipped", true},
 	{EventCommit, "A new commit of a project waits for approval", true},
 	{EventDrift, "A simulation found something to change", false},
 	{EventSucceeded, "A run succeeded", false},

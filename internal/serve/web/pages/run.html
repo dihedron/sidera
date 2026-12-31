@@ -1,46 +1,46 @@
 {{define "content"}}<h1>Run {{.ID}} of {{.Voyage}}</h1>
 {{template "state" .}}
 <h2 id="events-title">Events</h2>
-{{if .Expired}}<p class="hint">They were deleted: the server keeps the events of runs for a time only.</p>{{end}}
+{{if .Expired}}<p class="hint">The events of this run have been deleted, because they are kept for a limited time.</p>{{end}}
 <div class="card table-wrap"><ol class="events" id="events" aria-labelledby="events-title" hx-sse:connect="/runs/{{.ID}}/live?state={{.State}}" hx-sse:close="end" hx-swap="beforeend" {{hx}}></ol></div>{{end}}
 
 {{define "state"}}<section id="state" aria-live="polite" hx-get="/runs/{{.ID}}/state" hx-trigger="state from:#events" hx-swap="outerHTML" {{hx}}>
 <div class="card"><dl class="facts">
-  <dt>State</dt><dd><span class="{{badge .State}}">{{.State}}</span>{{if and .Cancel (not .Ended)}} <span class="muted">stopping</span>{{end}}</dd>
+  <dt>State</dt><dd><span class="{{badge .State}}">{{.State}}</span>{{if and .Cancel (not .Ended)}} <span class="muted">cancelling</span>{{end}}</dd>
   {{with .VoyageID}}<dt>Voyage</dt><dd><a href="/voyages/{{.}}">{{$.Voyage}}</a></dd>
   {{end}}<dt>Mode</dt><dd>{{.Mode}}</dd>
-  {{with .Message}}<dt>Why</dt><dd><pre>{{visible .}}</pre></dd>{{end}}
+  {{with .Message}}<dt>Message</dt><dd><pre>{{visible .}}</pre></dd>{{end}}
   {{if .Ended}}<dt>{{if eq .Mode "simulate"}}Would change{{else}}Changed{{end}}</dt><dd>{{.Changed}}</dd>{{end}}
   {{with .Commit}}<dt>Commit</dt><dd class="mono">{{.}}</dd>{{end}}
-  {{if and .FleetCommit (ne .FleetCommit .Commit)}}<dt>Commit of the fleet</dt><dd class="mono">{{.FleetCommit}}</dd>{{end}}
-  <dt>Asked</dt><dd>{{when .AskedAt}}, by {{.AskedName}}{{with .Schedule}}, schedule {{.}}{{end}}</dd>
+  {{if and .FleetCommit (ne .FleetCommit .Commit)}}<dt>Fleet commit</dt><dd class="mono">{{.FleetCommit}}</dd>{{end}}
+  <dt>Requested</dt><dd>{{when .AskedAt}}, by {{.AskedName}}{{with .Schedule}}, schedule {{.}}{{end}}</dd>
   {{with when .StartedAt}}<dt>Started</dt><dd>{{.}}</dd>{{end}}
   {{with when .EndedAt}}<dt>Ended</dt><dd>{{.}}</dd>{{end}}
   {{range $name, $value := .Params}}<dt class="mono">{{$name}}</dt><dd class="mono">{{$value}}</dd>{{end}}
 </dl></div>
-{{if eq .State "waiting"}}{{with .Question}}<div class="card" id="question"><h2>The course asks</h2>
+{{if eq .State "waiting"}}{{with .Question}}<div class="card" id="question"><h2>Approval required</h2>
 <pre>{{visible .Message}}</pre>
-<p class="muted">Asked {{when .Asked}}. The run waits until {{when .Until}}.{{if .SecondPerson}} The answer must come from another person than the one who asked for the run.{{end}}</p>
+<p class="muted">Requested {{when .Asked}}. The run waits until {{when .Until}}.{{if .SecondPerson}} The person who requested the run cannot answer.{{end}}</p>
 {{if $.Answer}}<form hx-post="/runs/{{$.ID}}/answer" hx-target="#state" hx-swap="outerHTML" {{hx}}>
   <input type="hidden" name="step" value="{{.Step}}">
   <label>Comment <textarea name="comment" rows="2" maxlength="1000"></textarea></label>
   <div class="actions"><button name="answer" value="yes">Approve</button> <button class="button-danger" name="answer" value="no">Refuse</button></div>
-</form>{{else}}<p>It takes the role <em>approver</em> to answer{{if .SecondPerson}}, and to be another person than the one who asked{{end}}.</p>{{end}}</div>{{end}}{{end}}
+</form>{{else}}<p>Only an <em>approver</em> can answer.</p>{{end}}</div>{{end}}{{end}}
 {{if .Operate}}<div class="actions">
-  {{if not .Ended}}<button class="button-danger" hx-post="/runs/{{.ID}}/cancel" hx-target="#state" hx-swap="outerHTML" hx-confirm="Stop run {{.ID}}?" {{hx}}{{if .Cancel}} disabled{{end}}>Cancel</button>{{end}}
+  {{if not .Ended}}<button class="button-danger" hx-post="/runs/{{.ID}}/cancel" hx-target="#state" hx-swap="outerHTML" hx-confirm="Cancel run {{.ID}}?" {{hx}}{{if .Cancel}} disabled{{end}}>Cancel</button>{{end}}
   {{if eq .State "interrupted"}}<button hx-post="/runs/{{.ID}}/resume" {{hx}}>Resume</button>
-  <button class="button-danger" hx-post="/runs/{{.ID}}/resume" hx-vals='{"rerun": "yes"}' hx-confirm="Run again the operations that were cut short? Some may have been done already." {{hx}}>Resume, and run again what was cut short</button>
-  <button class="button-danger" hx-post="/runs/{{.ID}}/give-up" hx-target="#state" hx-swap="outerHTML" hx-confirm="Give up run {{.ID}}? It can then never be resumed, and its hosts stay as they are." {{hx}}>Give it up</button>{{end}}
-  {{if and (eq .State "succeeded") (eq .Mode "simulate")}}<button hx-post="/runs/{{.ID}}/apply" hx-confirm="Apply {{.Voyage}} with these parameters? The simulation predicts {{.Changed}} changes." {{hx}}>Apply this</button>{{end}}
-  {{if .Ended}}<a class="button button-secondary" href="/voyages/{{.VoyageID}}?again={{.ID}}">Run it again…</a>{{end}}
+  <button class="button-danger" hx-post="/runs/{{.ID}}/resume" hx-vals='{"rerun": "yes"}' hx-confirm="Repeat the operations that were interrupted? Some of them may already have been carried out." {{hx}}>Resume and repeat interrupted operations</button>
+  <button class="button-danger" hx-post="/runs/{{.ID}}/give-up" hx-target="#state" hx-swap="outerHTML" hx-confirm="Abandon run {{.ID}}? It can no longer be resumed, and its hosts stay as they are." {{hx}}>Abandon</button>{{end}}
+  {{if and (eq .State "succeeded") (eq .Mode "simulate")}}<button hx-post="/runs/{{.ID}}/apply" hx-confirm="Apply {{.Voyage}} with these parameters? The simulation predicts {{.Changed}} changes." {{hx}}>Apply</button>{{end}}
+  {{if .Ended}}<a class="button button-secondary" href="/voyages/{{.VoyageID}}?again={{.ID}}">Run again…</a>{{end}}
 </div>{{end}}
-{{if .Returned}}<h2>What the course returned</h2>
+{{if .Returned}}<h2>Result</h2>
 <pre>{{visible .Returned}}</pre>{{end}}
 {{if .Hosts}}<h2>Hosts</h2>
 <div class="card table-wrap"><table>
 <thead><tr><th scope="col">Host</th><th scope="col" class="num">Operations</th><th scope="col" class="num">{{if eq .Mode "simulate"}}Would change{{else}}Changed{{end}}</th><th scope="col" class="num">Failed</th></tr></thead>
 <tbody>{{$would := eq .Mode "simulate"}}{{range .Hosts}}
-<tr><td>{{if eq .Host "-"}}<span class="muted">the controller</span>{{else}}{{visible .Host}}{{end}}</td><td class="num" data-label="Operations">{{.Operations}}</td><td class="num" data-label="{{if $would}}Would change{{else}}Changed{{end}}">{{.Changed}}</td><td class="num" data-label="Failed">{{if .Failed}}<span class="badge badge-danger">{{.Failed}}</span>{{else}}0{{end}}</td></tr>{{end}}
+<tr><td>{{if eq .Host "-"}}<span class="muted">controller</span>{{else}}{{visible .Host}}{{end}}</td><td class="num" data-label="Operations">{{.Operations}}</td><td class="num" data-label="{{if $would}}Would change{{else}}Changed{{end}}">{{.Changed}}</td><td class="num" data-label="Failed">{{if .Failed}}<span class="badge badge-danger">{{.Failed}}</span>{{else}}0{{end}}</td></tr>{{end}}
 </tbody></table></div>{{end}}
 </section>{{end}}
 
@@ -62,9 +62,9 @@
 
 {{define "requests"}}{{if not .}}{{template "nothing"}}{{end}}<ol>{{range .}}<li>
 <p>{{visible .Title}}</p>
-{{with .Request}}<pre>{{visible .}}</pre>{{end}}{{if .Partly}}<p class="muted">Not complete: secrets are masked, and what is long or of an unknown kind is left out.</p>{{end}}
-{{if .Again}}<p class="muted">Asked {{.Again}} more times, with the same answer.</p>{{end}}</li>{{end}}</ol>
-{{if .}}<p class="muted">As the plugin reported it.</p>{{end}}{{end}}
+{{with .Request}}<pre>{{visible .}}</pre>{{end}}{{if .Partly}}<p class="muted">Incomplete: secrets are masked, and long or unknown content is left out.</p>{{end}}
+{{if .Again}}<p class="muted">Repeated {{.Again}} times with the same answer.</p>{{end}}</li>{{end}}</ol>
+{{if .}}<p class="muted">As reported by the plugin.</p>{{end}}{{end}}
 
 {{define "responses"}}{{if not .}}{{template "nothing"}}{{end}}<ol>{{range .}}<li>
 <p>{{with .Result}}{{visible .}} <span class="muted">· </span>{{end}}<span class="muted">{{.Took}}</span></p>
@@ -74,4 +74,4 @@
 {{define "what"}}{{.What}} <span class="muted">{{visible .Text}}</span>{{end}}
 
 
-{{define "nothing"}}<p class="muted">Nothing is recorded: the operation did nothing here, or the events were deleted.</p>{{end}}
+{{define "nothing"}}<p class="muted">Nothing recorded: the operation did nothing here, or the events have been deleted.</p>{{end}}

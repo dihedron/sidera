@@ -96,7 +96,7 @@ func TestCommandsPage(t *testing.T) {
 		8:  {"look for the tools tar, gzip", "echo &#39;it&#39;\\&#39;&#39;s &lt;img src=x onerror=alert(1)&gt;&#39; &#39;***&#39;", "as root · in /srv · with the variables LANG, TOKEN", "exec &#34;$@&#34;", "write /etc/x", "it went away"},
 		12: {"file_set absent &#39;/tmp/x y&#39;", "rm\n"},
 		17: {"uname -a", "exit code 2"},
-		25: {"Nothing is recorded"},
+		25: {"Nothing recorded"},
 	} {
 		status, body := v.get(of(line))
 		for _, text := range want {

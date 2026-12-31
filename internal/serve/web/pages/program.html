@@ -1,32 +1,32 @@
 {{define "tokens"}}<div id="tokens">{{$id := .ID}}
-{{with .Token}}<div class="alert alert-warning" role="status"><p>This is the token. Copy it now, to where the program keeps its secrets: it is not shown again.</p><pre>{{.}}</pre></div>{{end}}
+{{with .Token}}<div class="alert alert-warning" role="status"><p>Copy the token now and store it with the secrets of the program. It is not shown again.</p><pre>{{.}}</pre></div>{{end}}
 <h2>Tokens</h2>
 <div class="card table-wrap"><table>
 <thead><tr><th scope="col">Name</th><th scope="col">State</th><th scope="col">Ends</th><th scope="col">Last used</th><th scope="col">From</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
 <tbody>{{range .Tokens}}
-<tr><td>{{.Name}}</td><td data-label="State">{{if .Ended}}<span class="badge">ended</span>{{else if .EndsSoon}}<span class="badge badge-warning">ends soon</span>{{else}}<span class="badge badge-success">active</span>{{end}}</td><td class="nowrap" data-label="Ends">{{when .EndsAt}}</td><td class="nowrap" data-label="Last used">{{with when .UsedAt}}{{.}}{{else}}<span class="muted">never</span>{{end}}</td><td class="mono" data-label="From">{{range .Networks}}<div>{{.}}</div>{{else}}<span class="muted">everywhere</span>{{end}}</td>
-<td><form method="post" action="/programs/{{$id}}/tokens/{{.ID}}/remove" hx-post="/programs/{{$id}}/tokens/{{.ID}}/remove" hx-confirm="Take the token {{.Name}} away? What uses it stops working at once." {{hx}}><button class="button-danger">Take away</button></form></td></tr>{{else}}
-<tr><td colspan="6" class="muted">None yet.</td></tr>{{end}}
+<tr><td>{{.Name}}</td><td data-label="State">{{if .Ended}}<span class="badge">ended</span>{{else if .EndsSoon}}<span class="badge badge-warning">ends soon</span>{{else}}<span class="badge badge-success">active</span>{{end}}</td><td class="nowrap" data-label="Ends">{{when .EndsAt}}</td><td class="nowrap" data-label="Last used">{{with when .UsedAt}}{{.}}{{else}}<span class="muted">never</span>{{end}}</td><td class="mono" data-label="From">{{range .Networks}}<div>{{.}}</div>{{else}}<span class="muted">any</span>{{end}}</td>
+<td><form method="post" action="/programs/{{$id}}/tokens/{{.ID}}/remove" hx-post="/programs/{{$id}}/tokens/{{.ID}}/remove" hx-confirm="Revoke the token {{.Name}}? Whatever uses it stops working immediately." {{hx}}><button class="button-danger">Revoke</button></form></td></tr>{{else}}
+<tr><td colspan="6" class="muted">No tokens.</td></tr>{{end}}
 </tbody></table></div>
-<p class="hint">The time of the last use is to the hour.</p>
+<p class="hint">The last use is accurate to the hour.</p>
 {{if lt (len .Tokens) .Most}}<form class="card" method="post" action="/programs/{{$id}}/tokens" hx-post="/programs/{{$id}}/tokens" hx-target="#tokens" hx-swap="outerHTML" autocomplete="off" {{hx}}>
   <h2>New token</h2>
   <label>Name <input name="name" required autocapitalize="none" spellcheck="false" aria-describedby="name-hint"></label>
   <p id="name-hint" class="hint">Where it is used, such as <span class="mono">build-server</span>. The audit log shows it.</p>
   <label>Days <input name="days" type="number" required min="1" max="{{.MostDays}}" value="90"></label>
   <label>Networks <input name="networks" class="mono" spellcheck="false" aria-describedby="networks-hint"></label>
-  <p id="networks-hint" class="hint">From where it counts, with commas: <span class="mono">192.0.2.0/24, 198.51.100.7</span>. Empty: from everywhere.</p>
-  <button>Make a token</button>
-</form>{{else}}<p class="muted">A program has at most {{.Most}} tokens. Take one away to make another.</p>{{end}}
+  <p id="networks-hint" class="hint">Networks from which the token is accepted, separated by commas: <span class="mono">192.0.2.0/24, 198.51.100.7</span>. Empty: any.</p>
+  <button>Create token</button>
+</form>{{else}}<p class="muted">A program has at most {{.Most}} tokens. Revoke one to create another.</p>{{end}}
 </div>{{end}}
 {{define "content"}}<h1>{{.Name}}</h1>
-<p>A program that calls the API of this server with a token, or whose rights schedules have.{{if .Disabled}} <span class="badge">disabled</span> None of its tokens counts.{{end}} It may do what its <a href="/people">roles</a> say, but it never administers or approves.</p>
+<p>A program calls the API with a token, or runs schedules.{{if .Disabled}} <span class="badge">disabled</span> Its tokens do not work.{{end}} Its <a href="/people">roles</a> say what it may do. A program can never administer or approve.</p>
 {{template "tokens" .}}
-{{if .Schedules}}<h2>Schedules with its rights</h2>
+{{if .Schedules}}<h2>Schedules that run as this program</h2>
 <div class="card table-wrap"><table>
 <thead><tr><th scope="col">Voyage</th><th scope="col">Schedule</th><th scope="col">Mode</th><th scope="col">Next</th></tr></thead>
 <tbody>{{range .Schedules}}
 <tr><td><a href="/voyages/{{.Voyage}}">{{.VoyageName}}</a></td><td data-label="Schedule">{{.Name}}</td><td data-label="Mode">{{.Mode}}</td><td class="nowrap" data-label="Next">{{with when .NextAt}}{{.}}{{else}}<span class="muted">off</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{end}}
-<h2>Try a token</h2>
+<h2>Test a token</h2>
 <div class="card"><pre>echo "Authorization: Bearer $SIDERA_TOKEN" | curl -H @- {{.PublicURL}}/api/v1/me</pre></div>{{end}}

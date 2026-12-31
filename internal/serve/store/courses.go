@@ -83,12 +83,61 @@ type Question struct {
 	asked   time.Time
 }
 
-// Question is the oldest course that somebody asks about, or nil. Two workers
-// may get the same one, which does no harm.
+// LastCourse is what the course of a voyage said of itself when a worker last
+// read it, or nil: good to show while a worker reads it again.
+func (s *Store) LastCourse(ctx context.Context, account string, v Voyage) (*engine.Course, error) {
+	var raw []byte
+	err := s.pool.QueryRow(ctx, `SELECT course FROM courses WHERE account = $1 AND project_id = $2 AND file = $3 AND entry = $4 AND course IS NOT NULL`,
+		account, v.Project, v.File, v.Entry).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c := &engine.Course{}
+	return c, json.Unmarshal(raw, c)
+}
+
+// Summaries are the sentences that say what the courses of voyages do, by the
+// ID of the voyage. The workers are asked to read those that nobody has read
+// yet, which are then there the next time.
+func (s *Store) Summaries(ctx context.Context, account string, of []Voyage) (map[int64]string, error) {
+	ids := make([]int64, len(of))
+	for i, v := range of {
+		ids[i] = v.ID
+	}
+	// what sidera recorded before 0.28.0 has no summary
+	if _, err := s.pool.Exec(ctx, `INSERT INTO courses AS c (account, project_id, file, entry)
+		SELECT DISTINCT account, project_id, file, entry FROM voyages WHERE account = $1 AND id = ANY($2)
+		ON CONFLICT (account, project_id, file, entry) DO UPDATE SET asked_at = greatest(clock_timestamp(), c.asked_at)
+		WHERE c.told_at >= c.asked_at AND NOT c.course::jsonb ? 'summary'`, account, ids); err != nil {
+		return nil, known(err)
+	}
+	rows, err := s.pool.Query(ctx, `SELECT v.id, c.course->>'summary' FROM voyages v JOIN courses c USING (account, project_id, file, entry)
+		WHERE v.account = $1 AND v.id = ANY($2) AND c.course->>'summary' <> ''`, account, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	var (
+		id   int64
+		text string
+	)
+	_, err = pgx.ForEachRow(rows, []any{&id, &text}, func() error {
+		out[id] = text
+		return nil
+	})
+	return out, err
+}
+
+// Question is the course that somebody asked about last, or nil: a person
+// waits for that one, and nobody for those of a list. Two workers may get the
+// same one, which does no harm.
 func (w *Worker) Question(ctx context.Context, account string) (*Question, error) {
 	var q Question
 	err := w.s.pool.QueryRow(ctx, `SELECT c.project_id, p.directory, p.url, p.approved, c.file, c.entry, c.asked_at FROM courses c JOIN projects p ON p.account = c.account AND p.id = c.project_id
-		WHERE c.account = $1 AND (c.told_at IS NULL OR c.told_at < c.asked_at) ORDER BY c.asked_at LIMIT 1`, account).Scan(&q.Project, &q.Directory, &q.URL, &q.Commit, &q.File, &q.Entry, &q.asked)
+		WHERE c.account = $1 AND (c.told_at IS NULL OR c.told_at < c.asked_at) ORDER BY c.asked_at DESC LIMIT 1`, account).Scan(&q.Project, &q.Directory, &q.URL, &q.Commit, &q.File, &q.Entry, &q.asked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

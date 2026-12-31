@@ -110,7 +110,7 @@ func (s *server) notices(w http.ResponseWriter, r *http.Request, by *asker) erro
 	}
 	unsent, err := s.Store.Unsent(r.Context(), s.Account, by.Actor)
 	if err == nil {
-		s.page(w, r, by, http.StatusOK, "notices", "Notices", map[string]any{"Notify": rules, "Channels": channels, "Unsent": unsent})
+		s.page(w, r, by, http.StatusOK, "notices", "Notifications", map[string]any{"Notify": rules, "Channels": channels, "Unsent": unsent})
 	}
 	return err
 }

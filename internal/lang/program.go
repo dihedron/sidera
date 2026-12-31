@@ -45,9 +45,11 @@ type Program struct {
 	Warnings []string
 	// Uses are the operations that the entry function may reach, by the label
 	// of the module that names them; Lint finds them.
-	Uses   map[string][]Use
-	fn     *starlark.Function
-	loader *Loader
+	Uses map[string][]Use
+	// Summary and Doc are what the course says of itself; Lint reads them.
+	Summary, Doc string
+	fn           *starlark.Function
+	loader       *Loader
 }
 
 // Load loads the module in file (under the loader's root), with its whole
@@ -340,6 +342,9 @@ func Lint(l *Loader, file, entry string, reg *Registry) (*Program, error) {
 		name := file
 		if mc.git {
 			name = m
+		}
+		if m == p.Label {
+			p.Summary, p.Doc = aboutCourse(name, src, p.Entry)
 		}
 		mc.tools, mc.checked = l.ToolsOf(name), checkedModule(name)
 		errs = append(errs, mc.checkModule(name, src)...)

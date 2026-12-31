@@ -1,10 +1,10 @@
 {{define "content"}}<h1>Projects</h1>
 <p class="hint">A project is a branch of a Git repository with courses{{if development}}, or a directory of the machine of the server{{end}}.</p>
 <div class="card table-wrap"><table>
-<thead><tr><th scope="col">Project</th><th scope="col">Its files are in</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+<thead><tr><th scope="col">Project</th><th scope="col">Source</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
 <tbody>{{range .Projects}}
-<tr><td>{{if .URL}}<a href="/projects/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td class="mono" data-label="Its files are in">{{.Directory}}{{.URL}}{{with .Branch}} {{.}}{{end}}{{if and .URL (not .Approved)}} <span class="badge badge-warning">no commit approved</span>{{end}}</td><td>{{if .Remove}}<button class="button-danger" hx-post="/projects/{{.ID}}/remove" hx-confirm="Remove the project {{.Name}}? Its files stay." {{hx}}>Remove</button>{{end}}</td></tr>{{else}}
-<tr><td colspan="3" class="muted">None that you may see.</td></tr>{{end}}
+<tr><td>{{if .URL}}<a href="/projects/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</td><td class="mono" data-label="Source">{{.Directory}}{{.URL}}{{with .Branch}} {{.}}{{end}}{{if and .URL (not .Approved)}} <span class="badge badge-warning">no commit approved</span>{{end}}</td><td>{{if .Remove}}<button class="button-danger" hx-post="/projects/{{.ID}}/remove" hx-confirm="Remove the project {{.Name}}? Its files are kept." {{hx}}>Remove</button>{{end}}</td></tr>{{else}}
+<tr><td colspan="3" class="muted">No projects.</td></tr>{{end}}
 </tbody></table></div>
 {{if .Add}}<h2>New project</h2>
 <form class="card" method="post" action="/projects" hx-post="/projects" {{hx}}>
@@ -13,6 +13,6 @@
   <p id="url-hint" class="hint">Also <span class="mono">git@git.example.org:ops.git</span>. The worker reads it with the Git credentials of its machine, and never writes to it.</p>
   <label>Branch <input name="branch" class="mono" placeholder="main" spellcheck="false"></label>
   {{if development}}<label>Or a directory <input name="directory" class="mono" placeholder="/srv/ops" spellcheck="false" aria-describedby="directory-hint"></label>
-  <p id="directory-hint" class="hint">Its files run as they are, with no approval.</p>{{end}}
+  <p id="directory-hint" class="hint">Its files are used as they are, without approval.</p>{{end}}
   <button>Add</button>
 </form>{{end}}{{end}}

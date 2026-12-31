@@ -1,17 +1,17 @@
-{{define "content"}}<h1>Notices</h1>
-<p class="hint">Messages to people when something happens, with a link to the page. These rules are for all voyages and projects; the page of each has its own.</p>
+{{define "content"}}<h1>Notifications</h1>
+<p class="hint">Messages that are sent when something happens. The rules below apply to all voyages and projects. Rules for a single voyage or project are on its page.</p>
 {{template "rules" .Notify}}
-{{if .Unsent}}<h2>Not sent in the last day</h2>
+{{if .Unsent}}<h2>Not delivered in the last 24 hours</h2>
 <div class="card table-wrap"><table>
-<thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">About</th><th scope="col">To</th><th scope="col">Why not</th></tr></thead>
+<thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">About</th><th scope="col">To</th><th scope="col">Reason</th></tr></thead>
 <tbody>{{range .Unsent}}
-<tr><td class="nowrap">{{when .At}}</td><td data-label="What">{{.Event}}</td><td data-label="About">{{if .Run}}<a href="/runs/{{.Run}}">run {{.Run}}</a> of {{end}}{{with .Voyage}}{{.}}{{else}}{{.Project}}{{end}}</td><td data-label="To">{{.Channel}}{{with .Address}}<div class="mono">{{.}}</div>{{end}}</td><td data-label="Why not">{{.Error}}</td></tr>{{end}}
+<tr><td class="nowrap">{{when .At}}</td><td data-label="Event">{{.Event}}</td><td data-label="About">{{if .Run}}<a href="/runs/{{.Run}}">run {{.Run}}</a> of {{end}}{{with .Voyage}}{{.}}{{else}}{{.Project}}{{end}}</td><td data-label="To">{{.Channel}}{{with .Address}}<div class="mono">{{.}}</div>{{end}}</td><td data-label="Reason">{{.Error}}</td></tr>{{end}}
 </tbody></table></div>{{end}}
 <h2>Channels</h2>
 <div class="card table-wrap"><table>
 <thead><tr><th scope="col">Channel</th><th scope="col">Kind</th><th scope="col">Sends to</th></tr></thead>
 <tbody>{{range .Channels}}
-<tr><td>{{.Name}}</td><td class="mono" data-label="Kind">{{.Kind}}</td><td data-label="Sends to">{{if .Mail}}the addresses of a rule, in {{range $i, $d := .Domains}}{{if $i}}, {{end}}{{$d}}{{end}}{{else}}the place in its settings{{end}}</td></tr>{{else}}
-<tr><td colspan="3" class="muted">No worker has one.</td></tr>{{end}}
+<tr><td>{{.Name}}</td><td class="mono" data-label="Kind">{{.Kind}}</td><td data-label="Sends to">{{if .Mail}}the addresses in the rule, limited to {{range $i, $d := .Domains}}{{if $i}}, {{end}}{{$d}}{{end}}{{else}}the destination in its settings{{end}}</td></tr>{{else}}
+<tr><td colspan="3" class="muted">No channels.</td></tr>{{end}}
 </tbody></table></div>
-<p class="hint">Channels are in the configuration of the workers, under <span class="mono">channels</span>, with their addresses and passwords. A worker reads it when it starts.</p>{{end}}
+<p class="hint">Channels are defined in the configuration of the workers, under <span class="mono">channels</span>. A worker reads it when it starts.</p>{{end}}

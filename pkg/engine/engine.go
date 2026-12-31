@@ -112,8 +112,12 @@ type Operation = lang.Use
 
 // Course is what a course says of itself.
 type Course struct {
-	Label    string   `json:"label"`
-	Entry    string   `json:"entry"`
+	Label string `json:"label"`
+	Entry string `json:"entry"`
+	// Summary is what the course does, in a sentence, and Doc all that its
+	// author says of it; empty if the author says nothing.
+	Summary  string   `json:"summary"`
+	Doc      string   `json:"doc"`
 	Params   []Param  `json:"params"`
 	Modules  []Module `json:"modules"`
 	Warnings []string `json:"warnings"`
@@ -164,6 +168,7 @@ func (p *Project) Course(ctx context.Context, file, entry string) (*Course, erro
 		return out, usage(err)
 	}
 	out.Label, out.Entry, out.Warnings = c.Label, c.Entry, append(out.Warnings, c.Warnings...)
+	out.Summary, out.Doc = c.Summary, c.Doc
 	labels := l.Modules()
 	slices.Sort(labels)
 	for _, label := range labels {

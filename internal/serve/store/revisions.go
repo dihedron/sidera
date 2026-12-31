@@ -96,6 +96,10 @@ func approve(ctx context.Context, tx pgx.Tx, account string, by Actor, project i
 		account, project, commit, by.Name, base)); err != nil {
 		return err
 	}
+	// the pages show what the courses say of themselves in it
+	if _, err := tx.Exec(ctx, `UPDATE courses SET asked_at = greatest(clock_timestamp(), asked_at) WHERE account = $1 AND project_id = $2`, account, project); err != nil {
+		return err
+	}
 	// the changes of the others are now against another commit
 	_, err := tx.Exec(ctx, `UPDATE projects SET approved = $3, asked_at = clock_timestamp() WHERE account = $1 AND id = $2`, account, project, commit)
 	return err

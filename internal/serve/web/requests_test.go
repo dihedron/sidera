@@ -101,7 +101,7 @@ func TestRequestsPage(t *testing.T) {
 		t.Errorf("live:\n%s", live)
 	}
 	for part, want := range map[string][]string{
-		"requests":  {"curl -X POST https://nova.example.org/v2.1/servers", "&#34;X-Auth-Token: $X_AUTH_TOKEN&#34;", "299 more times", "grpcurl", "Not complete", "uname -a", "a query"},
+		"requests":  {"curl -X POST https://nova.example.org/v2.1/servers", "&#34;X-Auth-Token: $X_AUTH_TOKEN&#34;", "Repeated 299 times", "grpcurl", "Incomplete", "uname -a", "a query"},
 		"responses": {"202 Accepted", "X-Subject-Token: ***", "&#34;id&#34;: &#34;7&#34;", "its bodies are not recorded", "text/html, 60 bytes", "Linux web1", "it broke"},
 	} {
 		status, body := v.get(path(part))

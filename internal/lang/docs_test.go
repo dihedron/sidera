@@ -128,3 +128,24 @@ func FuzzReadDocs(f *testing.F) {
 		}
 	})
 }
+
+// TestAboutCourse reads what a course says of itself, for each way to write it.
+func TestAboutCourse(t *testing.T) {
+	const (
+		module = "\"\"\"Keeps a shop.\n\nAll of it.\n\"\"\"\n"
+		main   = "def main(ctx):\n    \"\"\"Opens it.\"\"\"\n"
+		status = "def status(ctx):\n    \"\"\"Says whether it is open.\n\n    To anybody.\n\n    Args:\n        ctx: the context.\n    \"\"\"\n"
+	)
+	for name, c := range map[string]struct{ src, entry, summary, text string }{
+		"its module":               {module + main + status, "main", "Keeps a shop.", "Keeps a shop.\n\nAll of it."},
+		"main alone":               {main, "main", "Opens it.", "Opens it."},
+		"another function":         {module + main + status, "status", "Says whether it is open.", "Says whether it is open.\n\nTo anybody.\n\nKeeps a shop.\n\nAll of it."},
+		"a function that is mute":  {module + "def status(ctx):\n    pass\n", "status", "Keeps a shop.", "Keeps a shop.\n\nAll of it."},
+		"nothing":                  {"def main(ctx):\n    pass\n", "main", "", ""},
+		"a file that is no course": {"def", "main", "", ""},
+	} {
+		if summary, text := aboutCourse("a.star", []byte(c.src), c.entry); summary != c.summary || text != c.text {
+			t.Errorf("%s: %q %q", name, summary, text)
+		}
+	}
+}

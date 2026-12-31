@@ -78,7 +78,7 @@ func TestQuestion(t *testing.T) {
 	admin.want("answer their own", 403, "another person")(admin.post(run+"/answer", "step", step, "answer", "yes"))
 	bob.want("without the role", 403, "")(bob.post(run+"/answer", "step", step, "answer", "yes"))
 	grant(store.Approver)
-	bob.want("the first page", 200, "One run waits for your answer")(bob.get("/"))
+	bob.want("the first page", 200, "One run is waiting for your approval")(bob.get("/"))
 	bob.want("the list", 200, `href="`+run+`"`)(bob.get("/runs?state=waiting"))
 	bob.want("the page", 200, run+"/answer")(bob.get(run))
 	bob.want("neither yes nor no", 422, "want yes or no")(bob.post(run+"/answer", "step", step, "answer", "maybe"))

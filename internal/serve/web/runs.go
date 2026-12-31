@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/dihedron/sidera/internal/lang"
+	"github.com/dihedron/sidera/internal/redact"
+	"github.com/dihedron/sidera/internal/secret"
 	"github.com/dihedron/sidera/internal/serve/store"
 	"github.com/dihedron/sidera/pkg/engine"
 )
@@ -29,6 +31,10 @@ func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *asker) erro
 		return err
 	}
 	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, store.RunFilter{Limit: 10})
+	if err != nil {
+		return err
+	}
+	summaries, err := s.Store.Summaries(r.Context(), s.Account, voyages)
 	if err != nil {
 		return err
 	}
@@ -46,7 +52,7 @@ func (s *server) voyages(w http.ResponseWriter, r *http.Request, by *asker) erro
 			return err
 		}
 	}
-	s.page(w, r, by, http.StatusOK, "voyages", "Voyages", map[string]any{"Voyages": voyages, "Runs": runs, "Waiting": waiting, "Add": add, "Unsent": len(unsent)})
+	s.page(w, r, by, http.StatusOK, "voyages", "Voyages", map[string]any{"Voyages": voyages, "Summaries": summaries, "Runs": runs, "Waiting": waiting, "Add": add, "Unsent": len(unsent)})
 	return nil
 }
 
@@ -65,7 +71,7 @@ func (s *server) editVoyage(w http.ResponseWriter, r *http.Request, by *asker) e
 	if err != nil {
 		return err
 	}
-	return s.voyageFields(w, r, by, "Change "+v.Name, v)
+	return s.voyageFields(w, r, by, "Edit "+v.Name, v)
 }
 
 // voyageFields is the form for a voyage, for those who may add one.
@@ -159,49 +165,68 @@ func (s *server) changeVoyage(w http.ResponseWriter, r *http.Request, by *asker)
 }
 
 // voyage shows a voyage and its runs, with the buttons for what the person
-// may do. With again, the form that starts it has the values of that run.
+// may do. What its course says of itself is that of the last time, until a
+// worker has read it again. With again, the form that starts it has the values
+// of that run.
 func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error {
-	n, err := id(r)
+	v, data, err := s.about(r, by)
 	if err != nil {
 		return err
 	}
-	v, err := s.Store.VoyageOf(r.Context(), s.Account, by.Actor, n)
+	c, err := s.Store.LastCourse(r.Context(), s.Account, v)
 	if err != nil {
 		return err
 	}
-	operate, err := s.Store.Can(r.Context(), s.Account, by.Actor, store.Operate, v)
-	if err != nil {
+	if c != nil {
+		data["Course"], data["More"], data["Effect"] = c, more(c), effectOf(c)
+	}
+	data["Loading"] = true
+	if data["Administer"], err = s.Store.Can(r.Context(), s.Account, by.Actor, store.Administer, v); err != nil {
 		return err
 	}
-	administer, err := s.Store.Can(r.Context(), s.Account, by.Actor, store.Administer, v)
-	if err != nil {
+	if data["Runs"], err = s.Store.Runs(r.Context(), s.Account, by.Actor, store.RunFilter{Voyage: v.ID, Limit: perPage}); err != nil {
 		return err
 	}
-	runs, err := s.Store.Runs(r.Context(), s.Account, by.Actor, store.RunFilter{Voyage: n, Limit: perPage})
-	if err != nil {
+	if data["Schedules"], err = s.Store.Schedules(r.Context(), s.Account, by.Actor, v.ID); err != nil {
 		return err
 	}
-	data := map[string]any{"Voyage": v, "Operate": operate, "Administer": administer, "Runs": runs}
-	if data["Schedules"], err = s.Store.Schedules(r.Context(), s.Account, by.Actor, n); err != nil {
-		return err
-	}
-	if data["Notify"], err = s.rulesFor(r, by, "voyage "+strconv.FormatInt(n, 10)); err != nil {
+	if data["Notify"], err = s.rulesFor(r, by, "voyage "+strconv.FormatInt(v.ID, 10)); err != nil {
 		return err
 	}
 	if data["Change"], err = s.may(r, by, store.Administer, store.Account); err != nil {
 		return err
 	}
+	s.page(w, r, by, http.StatusOK, "voyage", "Voyage "+v.Name, data)
+	return nil
+}
+
+// about is the voyage of a request, and what the top of its page says of it
+// without its course.
+func (s *server) about(r *http.Request, by *asker) (store.Voyage, map[string]any, error) {
+	n, err := id(r)
+	if err != nil {
+		return store.Voyage{}, nil, err
+	}
+	v, err := s.Store.VoyageOf(r.Context(), s.Account, by.Actor, n)
+	if err != nil {
+		return v, nil, err
+	}
+	operate, err := s.Store.Can(r.Context(), s.Account, by.Actor, store.Operate, v)
+	if err != nil {
+		return v, nil, err
+	}
+	data := map[string]any{"Voyage": v, "Operate": operate}
 	// a role on the voyage alone does not show its project and its fleet
 	projects, err := s.Store.Projects(r.Context(), s.Account, by.Actor)
 	if err != nil {
-		return err
+		return v, nil, err
 	}
 	if i := slices.IndexFunc(projects, func(p store.Project) bool { return p.ID == v.Project }); i >= 0 {
 		data["Project"] = projects[i]
 	}
 	fleets, err := s.Store.Fleets(r.Context(), s.Account, by.Actor)
 	if err != nil {
-		return err
+		return v, nil, err
 	}
 	if i := slices.IndexFunc(fleets, func(f store.Fleet) bool { return f.ID == v.Fleet }); i >= 0 {
 		data["Fleet"] = fleets[i]
@@ -209,8 +234,59 @@ func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error
 	if again, err := strconv.ParseInt(r.FormValue("again"), 10, 64); err == nil {
 		data["Again"] = again
 	}
-	s.page(w, r, by, http.StatusOK, "voyage", "Voyage "+v.Name, data)
-	return nil
+	return v, data, nil
+}
+
+// more is what a course says of itself after its summary, which the page shows
+// above it.
+func more(c *engine.Course) string {
+	rest, _ := strings.CutPrefix(c.Doc, c.Summary)
+	return strings.TrimSpace(rest)
+}
+
+// effect is what a course may do, for a person: in two words, and in full.
+type effect struct {
+	Text, Badge string
+	Operations  []operation
+	Claimed     bool // one of them reads or ensures by the word of its author only
+}
+
+type operation struct{ Name, Effect, Where string }
+
+// effectOf sums up the operations that a course and its modules may call by
+// the strongest of them.
+func effectOf(c *engine.Course) effect {
+	seen := map[operation]bool{}
+	has := map[string]bool{}
+	e := effect{}
+	for _, m := range c.Modules {
+		for _, u := range m.Operations {
+			o := operation{u.Name, u.Effect, u.On}
+			if u.Claimed {
+				o.Name += "*"
+				e.Claimed = true
+			}
+			has[u.Effect] = true
+			if !seen[o] {
+				seen[o] = true
+				e.Operations = append(e.Operations, o)
+			}
+		}
+	}
+	slices.SortFunc(e.Operations, func(a, b operation) int { return strings.Compare(a.Name, b.Name) })
+	switch {
+	case has["unknown"]:
+		e.Text, e.Badge = "Unknown", "badge badge-warning"
+	case has["acts"]:
+		e.Text, e.Badge = "Runs actions", "badge badge-warning"
+	case has["ensures"]:
+		e.Text, e.Badge = "Makes changes", "badge badge-info"
+	case has["reads"]:
+		e.Text, e.Badge = "Read-only", "badge badge-success"
+	default:
+		e.Text, e.Badge = "No operations", "badge"
+	}
+	return e
 }
 
 // removeVoyage removes a voyage and goes back to the first page.
@@ -228,38 +304,45 @@ func (s *server) removeVoyage(w http.ResponseWriter, r *http.Request, by *asker)
 // field is a parameter in the form that starts a voyage.
 type field struct {
 	engine.Param
-	Hint  string // the default, as text
-	Given string // the value of the run to repeat
+	Hint   string // the default, as text
+	Given  string // the value of the run to repeat
+	Secret bool   // it takes a reference and no value
 }
 
-// voyageForm is the form that starts a voyage: a part of its page, as a worker
-// has to read the course first. With again, it has the values of that run of
-// the voyage; those that the course or the voyage no longer lets one choose are
-// left out.
-func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) error {
-	n, err := id(r)
-	if err != nil {
-		return err
+// plainText says whether a default is a text that refers to no secret: a parameter
+// with such a one is none, whatever its name, as the directory "secrets".
+func plainText(v any) bool {
+	text, ok := v.(string)
+	if !ok || text == "" {
+		return false
 	}
-	v, err := s.Store.VoyageOf(r.Context(), s.Account, by.Actor, n)
+	_, err := secret.Parse(text)
+	return err != nil
+}
+
+// voyageForm is the top of the page of a voyage once a worker has read the
+// course: what it does, and the form that starts it. With again, that has the
+// values of that run of the voyage; those that the course or the voyage no
+// longer lets one choose are left out.
+func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) error {
+	v, data, err := s.about(r, by)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
-	data := map[string]any{"Voyage": v}
 	var given map[string]string
-	if again, err := strconv.ParseInt(r.FormValue("again"), 10, 64); err == nil {
+	if again, ok := data["Again"].(int64); ok {
 		run, err := s.Store.Run(ctx, s.Account, by.Actor, again)
 		if err != nil {
 			return err
 		}
-		if run.VoyageID == nil || *run.VoyageID != n {
+		if run.VoyageID == nil || *run.VoyageID != v.ID {
 			return store.ErrNotFound
 		}
-		data["Again"], given = again, run.Params
+		given = run.Params
 	}
-	c, err := s.Store.Course(ctx, s.Account, by.Actor, n)
+	c, err := s.Store.Course(ctx, s.Account, by.Actor, v.ID)
 	var ce *store.CourseError
 	switch {
 	case errors.As(err, &ce):
@@ -269,12 +352,13 @@ func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) e
 	case err != nil:
 		return err
 	default:
-		fields := []field{}
+		names := redact.New()
+		var required, optional []field
 		for _, p := range c.Params {
 			if _, fixed := v.Params[p.Name]; fixed {
 				continue
 			}
-			f := field{Param: p, Given: given[p.Name]}
+			f := field{Param: p, Given: given[p.Name], Secret: p.Type == "secret" || names.Sensitive(p.Name) && !plainText(p.Default)}
 			switch d := p.Default.(type) {
 			case nil:
 			case string:
@@ -286,11 +370,15 @@ func (s *server) voyageForm(w http.ResponseWriter, r *http.Request, by *asker) e
 				}
 				f.Hint = string(b)
 			}
-			fields = append(fields, f)
+			if p.Required {
+				required = append(required, f)
+			} else {
+				optional = append(optional, f)
+			}
 		}
-		data["Fields"], data["Warnings"], data["Effects"] = fields, c.Warnings, c.Effects()
+		data["Course"], data["More"], data["Effect"], data["Required"], data["Optional"] = c, more(c), effectOf(c), required, optional
 	}
-	s.render(w, r, http.StatusOK, "voyage", "form", data)
+	s.render(w, r, http.StatusOK, "voyage", "about", data)
 	return nil
 }
 
