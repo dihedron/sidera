@@ -12,16 +12,18 @@ It changes `test/` and the documentation, and `internal/std` where it finds a fa
 
 ## 2. A case
 
-A case is a directory of `test/compare/cases/`, with four small files:
+The cases are in `test/compare/cases/`, a file of YAML for each group. A case has:
 
-| File | Content |
+| Field | Content |
 | --- | --- |
-| `before.sh` | What makes the host ready, the same for both |
-| `main.star` | One call of sidera |
-| `play.yml` | One task of Ansible |
-| `differs.yaml` | Only when they are meant to differ: what differs, and why |
+| `before` | A script that makes the host ready, the same for both |
+| `sidera` | One call of an operation |
+| `ansible` | One task |
+| `value` | What to compare of the results, if it matters: an expression for each |
 
-For each case and each system, two containers are made from the same image, and `before.sh` runs in both. Then sidera acts on one and Ansible on the other, over SSH, with the same login user and `sudo` or `doas`. The image of both has Python, which only Ansible needs.
+`test/compare/differs.yaml` has the differences that are meant: the reason, in words for people who come from Ansible, with the cases that show it and what differs in them. Many cases share a reason. One that is `open` waits for a decision, and is not in the manual.
+
+For each case and each system, two containers are made from the same image, and `before` runs in both. Then sidera, as a library, acts on one and Ansible on the other, over SSH, with the same login user and `sudo`, as `ansible-core` knows no `doas`. The image of both has Python, which only Ansible needs. The containers of a system share one network, each with a port of its own.
 
 ## 3. What is compared
 
@@ -53,7 +55,7 @@ Some 120 cases to begin with: for each argument that both have, its usual value,
 
 **At random.** For `file.line`, `file.block`, `file.replace` and `file.attrs`, a generator makes small files and arguments from a seed: empty lines, no newline at the end, CRLF, bytes that are not UTF-8, markers that are there twice. One minute for each. A case that differs is printed with its seed, and is added as a case once it is understood. Regular expressions are taken from what RE2 and Python have in common, as the rest differs by design.
 
-**Systems:** Debian, Ubuntu, AlmaLinux 9 and 10, and Alpine: the containers of `make lab`. Services need the images with an init system, which are there. What needs a machine of its own, `mount` and `reboot`, is left out.
+**Systems:** Debian, Ubuntu, AlmaLinux 9 and 10, and Alpine: the containers of `make lab`. Services need the images with an init system, which are there. Packages are not compared on Alpine: `ansible-core` has no module for `apk`. What needs a machine of its own, `mount` and `reboot`, is left out.
 
 ## 5. Licences
 
@@ -81,7 +83,7 @@ Some 120 cases to begin with: for each argument that both have, its usual value,
 ## 8. What comes out
 
 1. Fixes in `internal/std`, each with a test there, in pull requests of their own. One that changes what an operation promises is asked first.
-2. A chapter in the user part of the manual, "Coming from Ansible": the operation for each module, and the differences that are meant, made from the `differs.yaml` files, so that it cannot go stale.
+2. A chapter in the user part of the manual, "Coming from Ansible": the operation for each module, and the differences that are meant, made from `differs.yaml`, so that it cannot go stale.
 
 ## 9. Left out
 

@@ -1,0 +1,197 @@
+# file.content, file.copy, file.directory, file.link, file.absent and file.attrs,
+# against copy and file
+cases:
+  - name: new
+    sidera: file.content(h, path = "/srv/case/f", data = "a\n")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a\n"}}
+  - name: same
+    before: printf 'a\n' >f
+    sidera: file.content(h, path = "/srv/case/f", data = "a\n")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a\n"}}
+  - name: other
+    before: printf 'b\n' >f; chmod 640 f; chown nobody f
+    sidera: file.content(h, path = "/srv/case/f", data = "a\n")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a\n"}}
+  - name: empty
+    sidera: file.content(h, path = "/srv/case/f", data = "")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": ""}}
+  - name: mode
+    sidera: file.content(h, path = "/srv/case/f", data = "a", mode = "0600")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a", "mode": "0600"}}
+  - name: mode-of-the-same
+    before: printf 'a' >f; chmod 644 f
+    sidera: file.content(h, path = "/srv/case/f", data = "a", mode = "0600")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a", "mode": "0600"}}
+  - name: setuid
+    sidera: file.content(h, path = "/srv/case/f", data = "a", mode = "4755")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a", "mode": "4755"}}
+  - name: keeps-setuid
+    before: printf 'b' >f; chmod 4755 f
+    sidera: file.content(h, path = "/srv/case/f", data = "a")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a"}}
+  - name: owner
+    sidera: file.content(h, path = "/srv/case/f", data = "a", owner = "nobody", group = "deploy")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a", "owner": "nobody", "group": "deploy"}}
+  - name: owner-by-number
+    sidera: file.content(h, path = "/srv/case/f", data = "a", owner = "4321", group = "4322")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a", "owner": "4321", "group": "4322"}}
+  - name: owner-that-is-not-there
+    sidera: file.content(h, path = "/srv/case/f", data = "a", owner = "nosuch")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a", "owner": "nosuch"}}
+  - name: no-directory
+    sidera: file.content(h, path = "/srv/case/d/f", data = "a")
+    ansible: {"copy": {"dest": "/srv/case/d/f", "content": "a"}}
+  - name: over-a-directory
+    before: mkdir f
+    sidera: file.content(h, path = "/srv/case/f", data = "a")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a"}}
+  - name: over-a-link
+    before: printf 'b' >real; ln -s real f
+    sidera: file.content(h, path = "/srv/case/f", data = "a")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a"}}
+  - name: over-a-dangling-link
+    before: ln -s nowhere f
+    sidera: file.content(h, path = "/srv/case/f", data = "a")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a"}}
+  - name: over-a-hard-link
+    before: printf 'b' >f; ln f g
+    sidera: file.content(h, path = "/srv/case/f", data = "a")
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a"}}
+  - name: validate-refuses
+    before: printf 'b\n' >f
+    sidera: file.content(h, path = "/srv/case/f", data = "a\n", validate = ["grep", "-q", "z", "{}"])
+    ansible: {"copy": {"dest": "/srv/case/f", "content": "a\n", "validate": "grep -q z %s"}}
+  - name: copied
+    sidera: file.copy(h, src = "hello.txt", dest = "/srv/case/f")
+    ansible: {"copy": {"src": "/work/files/hello.txt", "dest": "/srv/case/f", "mode": "0644"}}
+  - name: copied-over
+    before: printf 'b' >f
+    sidera: file.copy(h, src = "hello.txt", dest = "/srv/case/f", mode = "0640", owner = "nobody")
+    ansible: {"copy": {"src": "/work/files/hello.txt", "dest": "/srv/case/f", "mode": "0640", "owner": "nobody"}}
+  - name: copy-of-nothing
+    sidera: file.copy(h, src = "nosuch", dest = "/srv/case/f")
+    ansible: {"copy": {"src": "/work/files/nosuch", "dest": "/srv/case/f"}}
+  - name: directory
+    sidera: file.directory(h, path = "/srv/case/d")
+    ansible: {"file": {"path": "/srv/case/d", "state": "directory"}}
+  - name: directory-mode
+    sidera: file.directory(h, path = "/srv/case/d", mode = "2770", group = "deploy")
+    ansible: {"file": {"path": "/srv/case/d", "state": "directory", "mode": "2770", "group": "deploy"}}
+  - name: directory-there
+    before: mkdir d; chmod 700 d; chown nobody d
+    sidera: file.directory(h, path = "/srv/case/d")
+    ansible: {"file": {"path": "/srv/case/d", "state": "directory"}}
+  - name: directory-drops-setgid
+    before: mkdir d; chmod 2755 d
+    sidera: file.directory(h, path = "/srv/case/d", mode = "0755")
+    ansible: {"file": {"path": "/srv/case/d", "state": "directory", "mode": "0755"}}
+  - name: directory-parents
+    sidera: file.directory(h, path = "/srv/case/d/e/f", mode = "0700", parents = True)
+    ansible: {"file": {"path": "/srv/case/d/e/f", "state": "directory", "mode": "0700"}}
+  - name: directory-no-parent
+    sidera: file.directory(h, path = "/srv/case/d/e")
+    ansible: {"file": {"path": "/srv/case/d/e", "state": "directory"}}
+  - name: directory-over-a-file
+    before: ": >d"
+    sidera: file.directory(h, path = "/srv/case/d")
+    ansible: {"file": {"path": "/srv/case/d", "state": "directory"}}
+  - name: directory-over-a-link
+    before: mkdir real; ln -s real d
+    sidera: file.directory(h, path = "/srv/case/d")
+    ansible: {"file": {"path": "/srv/case/d", "state": "directory"}}
+  - name: directory-link-mode
+    before: mkdir real; chmod 755 real; ln -s real d
+    sidera: file.directory(h, path = "/srv/case/d", mode = "0700")
+    ansible: {"file": {"path": "/srv/case/d", "state": "directory", "mode": "0700"}}
+  - name: directory-slash
+    sidera: file.directory(h, path = "/srv/case/d/")
+    ansible: {"file": {"path": "/srv/case/d/", "state": "directory"}}
+  - name: link
+    before: ": >real"
+    sidera: file.link(h, path = "/srv/case/l", target = "real")
+    ansible: {"file": {"path": "/srv/case/l", "src": "real", "state": "link"}}
+  - name: link-there
+    before: ": >real; ln -s real l"
+    sidera: file.link(h, path = "/srv/case/l", target = "real")
+    ansible: {"file": {"path": "/srv/case/l", "src": "real", "state": "link"}}
+  - name: link-elsewhere
+    before: ": >real; : >old; ln -s old l"
+    sidera: file.link(h, path = "/srv/case/l", target = "real")
+    ansible: {"file": {"path": "/srv/case/l", "src": "real", "state": "link"}}
+  - name: link-to-a-directory-moved
+    before: mkdir one two; ln -s one l
+    sidera: file.link(h, path = "/srv/case/l", target = "two")
+    ansible: {"file": {"path": "/srv/case/l", "src": "two", "state": "link"}}
+  - name: link-to-nothing
+    sidera: file.link(h, path = "/srv/case/l", target = "nowhere")
+    ansible: {"file": {"path": "/srv/case/l", "src": "nowhere", "state": "link"}}
+  - name: link-over-a-file
+    before: ": >real; echo x >l"
+    sidera: file.link(h, path = "/srv/case/l", target = "real")
+    ansible: {"file": {"path": "/srv/case/l", "src": "real", "state": "link"}}
+  - name: link-over-a-file-force
+    before: ": >real; echo x >l"
+    sidera: file.link(h, path = "/srv/case/l", target = "real", force = True)
+    ansible: {"file": {"path": "/srv/case/l", "src": "real", "state": "link", "force": true}}
+  - name: link-over-an-empty-directory
+    before: ": >real; mkdir l"
+    sidera: file.link(h, path = "/srv/case/l", target = "real", force = True)
+    ansible: {"file": {"path": "/srv/case/l", "src": "real", "state": "link", "force": true}}
+  - name: link-over-a-full-directory
+    before: ": >real; mkdir l; : >l/x"
+    sidera: file.link(h, path = "/srv/case/l", target = "real", force = True)
+    ansible: {"file": {"path": "/srv/case/l", "src": "real", "state": "link", "force": true}}
+  - name: absent-file
+    before: ": >f"
+    sidera: file.absent(h, path = "/srv/case/f")
+    ansible: {"file": {"path": "/srv/case/f", "state": "absent"}}
+  - name: absent-nothing
+    sidera: file.absent(h, path = "/srv/case/f")
+    ansible: {"file": {"path": "/srv/case/f", "state": "absent"}}
+  - name: absent-link
+    before: "mkdir real; : >real/x; ln -s real f"
+    sidera: file.absent(h, path = "/srv/case/f", recurse = True)
+    ansible: {"file": {"path": "/srv/case/f", "state": "absent"}}
+  - name: absent-dangling-link
+    before: ln -s nowhere f
+    sidera: file.absent(h, path = "/srv/case/f")
+    ansible: {"file": {"path": "/srv/case/f", "state": "absent"}}
+  - name: absent-tree
+    before: "mkdir -p f/a/b; : >f/a/b/c; ln -s /etc f/l"
+    sidera: file.absent(h, path = "/srv/case/f", recurse = True)
+    ansible: {"file": {"path": "/srv/case/f", "state": "absent"}}
+  - name: absent-full-directory
+    before: "mkdir f; : >f/x"
+    sidera: file.absent(h, path = "/srv/case/f")
+    ansible: {"file": {"path": "/srv/case/f", "state": "absent"}}
+  - name: attrs
+    before: printf 'a' >f; chmod 644 f
+    sidera: file.attrs(h, path = "/srv/case/f", mode = "0600", owner = "nobody")
+    ansible: {"file": {"path": "/srv/case/f", "mode": "0600", "owner": "nobody"}}
+  - name: attrs-same
+    before: printf 'a' >f; chmod 600 f
+    sidera: file.attrs(h, path = "/srv/case/f", mode = "0600")
+    ansible: {"file": {"path": "/srv/case/f", "mode": "0600"}}
+  - name: attrs-setuid-and-owner
+    before: printf 'a' >f; chmod 755 f
+    sidera: file.attrs(h, path = "/srv/case/f", mode = "4755", owner = "nobody")
+    ansible: {"file": {"path": "/srv/case/f", "mode": "4755", "owner": "nobody"}}
+  - name: attrs-owner-of-setuid
+    before: printf 'a' >f; chmod 4755 f
+    sidera: file.attrs(h, path = "/srv/case/f", owner = "nobody")
+    ansible: {"file": {"path": "/srv/case/f", "owner": "nobody"}}
+  - name: attrs-nothing
+    sidera: file.attrs(h, path = "/srv/case/f", mode = "0600")
+    ansible: {"file": {"path": "/srv/case/f", "mode": "0600"}}
+  - name: attrs-link
+    before: printf 'a' >real; chmod 644 real; ln -s real f
+    sidera: file.attrs(h, path = "/srv/case/f", mode = "0600")
+    ansible: {"file": {"path": "/srv/case/f", "mode": "0600"}}
+  - name: attrs-tree
+    before: "mkdir -p f/a; : >f/x; : >f/a/y; ln -s x f/l"
+    sidera: file.attrs(h, path = "/srv/case/f", owner = "nobody", group = "deploy", recurse = True)
+    ansible: {"file": {"path": "/srv/case/f", "state": "directory", "owner": "nobody", "group": "deploy", "recurse": true}}
+  - name: attrs-tree-same
+    before: "mkdir -p f/a; : >f/x; chown -R nobody f"
+    sidera: file.attrs(h, path = "/srv/case/f", owner = "nobody", recurse = True)
+    ansible: {"file": {"path": "/srv/case/f", "state": "directory", "owner": "nobody", "recurse": true}}

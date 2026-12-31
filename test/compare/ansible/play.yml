@@ -1,0 +1,12 @@
+# Runs the task of each host, and writes down how it went. The files of
+# /work/tasks are made by the test, one for each host.
+- hosts: all
+  gather_facts: false
+  strategy: ansible.builtin.free
+  become: true
+  tasks:
+    # they take long, and the modules for files need none
+    - ansible.builtin.setup:
+        gather_subset: ["!all", "min"]
+      when: facts
+    - ansible.builtin.include_tasks: "/work/tasks/{{ inventory_hostname }}.yml"

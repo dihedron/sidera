@@ -1,0 +1,69 @@
+# service.service, service and systemd_service
+state: [services]
+init: true
+cases:
+  - name: started
+    sidera: service.service(h, name = "lab", state = "started")
+    ansible: {"service": {"name": "lab", "state": "started"}}
+  - name: started-and-enabled
+    sidera: service.service(h, name = "lab", state = "started", enabled = True)
+    ansible: {"service": {"name": "lab", "state": "started", "enabled": true}}
+  - name: enabled
+    sidera: service.service(h, name = "lab", enabled = True)
+    ansible: {"service": {"name": "lab", "enabled": true}}
+  - name: started-already
+    before: if command -v systemctl >/dev/null; then systemctl enable -q --now lab; else rc-update -q add lab default; rc-service -q lab start; fi
+    sidera: service.service(h, name = "lab", state = "started", enabled = True)
+    ansible: {"service": {"name": "lab", "state": "started", "enabled": true}}
+  - name: stopped
+    before: if command -v systemctl >/dev/null; then systemctl enable -q --now lab; else rc-update -q add lab default; rc-service -q lab start; fi
+    sidera: service.service(h, name = "lab", state = "stopped")
+    ansible: {"service": {"name": "lab", "state": "stopped"}}
+  - name: stopped-already
+    sidera: service.service(h, name = "lab", state = "stopped")
+    ansible: {"service": {"name": "lab", "state": "stopped"}}
+  - name: disabled
+    before: if command -v systemctl >/dev/null; then systemctl enable -q --now lab; else rc-update -q add lab default; rc-service -q lab start; fi
+    sidera: service.service(h, name = "lab", enabled = False)
+    ansible: {"service": {"name": "lab", "enabled": false}}
+  - name: disabled-already
+    sidera: service.service(h, name = "lab", enabled = False)
+    ansible: {"service": {"name": "lab", "enabled": false}}
+  - name: unknown-started
+    sidera: service.service(h, name = "nosuch", state = "started")
+    ansible: {"service": {"name": "nosuch", "state": "started"}}
+  - name: unknown-stopped
+    sidera: service.service(h, name = "nosuch", state = "stopped")
+    ansible: {"service": {"name": "nosuch", "state": "stopped"}}
+  - name: unknown-disabled
+    sidera: service.service(h, name = "nosuch", enabled = False)
+    ansible: {"service": {"name": "nosuch", "enabled": false}}
+  - name: masked
+    sidera: service.service(h, name = "lab", masked = True)
+    ansible: {"systemd_service": {"name": "lab", "masked": true}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: masked-while-enabled
+    before: if command -v systemctl >/dev/null; then systemctl enable -q --now lab; else rc-update -q add lab default; rc-service -q lab start; fi
+    sidera: service.service(h, name = "lab", masked = True)
+    ansible: {"systemd_service": {"name": "lab", "masked": true}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: unmasked
+    before: systemctl mask -q other
+    sidera: service.service(h, name = "other", masked = False)
+    ansible: {"systemd_service": {"name": "other", "masked": false}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: masked-started
+    before: systemctl mask -q other
+    sidera: service.service(h, name = "other", state = "started")
+    ansible: {"systemd_service": {"name": "other", "state": "started"}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: fails-to-start
+    before: printf '[Service]\nType=oneshot\nExecStart=/bin/false\n' >/etc/systemd/system/other.service; systemctl daemon-reload
+    sidera: service.service(h, name = "other", state = "started")
+    ansible: {"systemd_service": {"name": "other", "state": "started"}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: new-unit
+    before: printf '[Service]\nExecStart=/bin/sleep infinity\n' >/etc/systemd/system/other.service
+    sidera: service.service(h, name = "other", state = "started", daemon_reload = True)
+    ansible: {"systemd_service": {"name": "other", "state": "started", "daemon_reload": true}}
+    on: [debian, ubuntu, alma, alma10]
