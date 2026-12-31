@@ -32,7 +32,7 @@ A driver on the host uses the pages through `lb`, as people do: it has six users
 
 - **ledger**: 30 steps on two targets. Each step appends its number to a file with the name of the run, with an operation that *acts*. The file is the proof of what was done.
 - **state**: 30 steps that *ensure* a state, so that a run goes on without a person after a crash.
-- **long**: steps of 20 seconds, so that a fault meets an operation in flight.
+- **long**: steps of 20 seconds, so that a fault meets an operation in flight. They have `detach = True` since 0.27.0, so that a resumed run goes on without a person.
 - **broken**: a course that fails on purpose, and must be reported as failed.
 
 Two programs ask for four runs in ten over the API, as `sidera-serve-api.md` §7 wants. They ask until there is an answer, with the same `Idempotency-Key`; three times in ten they ask twice at once. Two thirds of these runs are followed, half with `wait` and half as a stream of events that goes on after a break.

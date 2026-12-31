@@ -12,6 +12,7 @@ PARAMS = params(
     first = param.int(default = 0, doc = "the first of the two targets that follow each other"),
     steps = param.int(default = 30),
     pace = param.int(default = 1, doc = "seconds of a step"),
+    detach = param.bool(default = False, doc = "whether a step goes on without its connection, and a resumed run finds it"),
 )
 
 def pair(ctx):
@@ -32,7 +33,7 @@ def ledger(ctx):
     parallel(pair(ctx), lambda h: [append(h, p, i) for i in range(p.steps)])
 
 def append(h, p, i):
-    cmd.sh(h, src = "append.sh", args = [p.name, str(i), str(p.pace)])
+    cmd.sh(h, src = "append.sh", args = [p.name, str(i), str(p.pace)], detach = p.detach)
 
 def state(ctx):
     """Ensures a file for each step, so that no person is needed after a crash."""

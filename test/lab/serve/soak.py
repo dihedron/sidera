@@ -267,7 +267,7 @@ class Soak:
             for name, (steps, pace) in STEPS.items():
                 entry = "ledger" if name == "long" else name
                 self.must(admin.ask("/voyages", {"name": name, "project": "1", "file": "main.star", "entry": entry, "fleet": "1", "limit": "",
-                                                 "params": f"steps={steps}\npace={pace}"}))
+                                                 "params": f"steps={steps}\npace={pace}" + ("\ndetach=true" if name == "long" else "")}))
             with open(os.open(f"{HERE}/.state/programs.json", os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as f:
                 json.dump({n: self.program(admin, n, on) for n in ("build", "portal")}, f)
             # last: a setup that stopped half way needs a new lab, not a second try on it
