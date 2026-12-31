@@ -182,7 +182,7 @@ func (v *visitor) want(what string, status int, text string) func(int, string) {
 func (w *site) signIn(name, first string) *visitor {
 	w.t.Helper()
 	v := w.visitor()
-	v.want("the first sign-in", 200, "Somebody else chose your password")(v.post("/login", "name", name, "password", first))
+	v.want("the first sign-in", 200, "Your password was set by an administrator")(v.post("/login", "name", name, "password", first))
 	v.want("a new password", 200, "Latest runs")(v.post("/password", "old", first, "new", password, "again", password))
 	return v
 }
@@ -192,11 +192,11 @@ func (v *visitor) furnish() {
 	v.t.Helper()
 	v.want("project", 200, v.dir)(v.post("/projects", "name", "ops", "directory", v.dir))
 	project := v.find("/voyages/new", `<option value="(\d+)">ops<`)
-	v.want("fleet", 200, "None yet")(v.post("/fleets", "name", "web"))
+	v.want("fleet", 200, "None.")(v.post("/fleets", "name", "web"))
 	fleet := v.find("/fleets", `href="/fleets/(\d+)"`)
-	v.want("group", 200, "None yet")(v.post("/fleets/"+fleet+"/put", "kind", "group", "name", "eu", "more", `{"vars": {"zone": "eu"}}`))
+	v.want("group", 200, "None.")(v.post("/fleets/"+fleet+"/put", "kind", "group", "name", "eu", "more", `{"vars": {"zone": "eu"}}`))
 	v.want("host", 200, "192.0.2.7")(v.post("/fleets/"+fleet+"/put", "kind", "host", "name", "web1", "address", "192.0.2.7", "groups", "eu", "more", `{"port": 2222}`))
-	v.want("voyage", 200, "A worker reads the course")(v.post("/voyages", "name", "deploy", "project", project, "file", "main.star", "fleet", fleet, "params", "url="+v.courses+"\n"))
+	v.want("voyage", 200, "Reading the course")(v.post("/voyages", "name", "deploy", "project", project, "file", "main.star", "fleet", fleet, "params", "url="+v.courses+"\n"))
 }
 
 // find is the first group of the pattern in a page.
@@ -226,8 +226,8 @@ func TestSignIn(t *testing.T) {
 	admin := w.visitor()
 	admin.want("sign in", 200, "Latest runs")(admin.post("/login", "name", "admin", "password", password))
 	admin.want("add", 200, "bob")(admin.post("/users", "name", "bob", "password", password))
-	n.want("bob", 200, "Somebody else chose")(n.post("/login", "name", "bob", "password", password))
-	n.want("bob goes on", 200, "Somebody else chose")(n.get("/fleets"))
+	n.want("bob", 200, "Your password was set by an administrator")(n.post("/login", "name", "bob", "password", password))
+	n.want("bob goes on", 200, "Your password was set by an administrator")(n.get("/fleets"))
 }
 
 // A browser keeps the scripts, and asks each time whether they are still those.
@@ -307,7 +307,7 @@ func TestRunAVoyage(t *testing.T) {
 	v.furnish()
 	voyage := v.find("/", `href="/voyages/(\d+)"`)
 	status, form := v.get("/voyages/" + voyage + "/form")
-	for _, text := range []string{`name="p.size"`, "<option>large</option>", "Default: small", `placeholder="env:SERVE_TOKEN"`, "This course only reads on controller."} {
+	for _, text := range []string{`name="p.size"`, "<option>large</option>", "Default: small", `placeholder="env:SERVE_TOKEN"`, "Read-only</span>", `<p class="summary">Asks a server for a page.</p>`, "&lt;img src=y", `<td class="mono">http.get</td>`, "All hosts that the course selects", "Enter a reference to a secret"} {
 		if status != 200 || !strings.Contains(form, text) {
 			t.Errorf("%d, no %s in\n%s", status, text, form)
 		}
@@ -345,7 +345,7 @@ func TestRunAVoyage(t *testing.T) {
 	}
 	v.want("its state", 200, "succeeded")(v.get("/runs/" + applied + "/state"))
 	v.want("what it returned", 200, "<pre>served /large</pre>")(v.get("/runs/" + applied))
-	v.want("its hosts", 200, "the controller")(v.get("/runs/" + applied))
+	v.want("its hosts", 200, ">controller</span>")(v.get("/runs/" + applied))
 	v.want("run it again", 200, "/voyages/"+voyage+"/form?again="+applied)(v.get(v.find("/runs/"+applied, `href="(/voyages/\d+\?again=\d+)"`)))
 	v.want("with its values", 200, "<option selected>large</option>")(v.get("/voyages/" + voyage + "/form?again=" + applied))
 	v.want("a run that is not there", 404, "no such thing")(v.get("/voyages/" + voyage + "/form?again=0"))
@@ -370,7 +370,7 @@ func TestRunAVoyage(t *testing.T) {
 	v.want("cancel what ended", 409, "not in a state")(v.post("/runs/" + applied + "/cancel"))
 	v.want("apply what was applied", 409, "not in a state")(v.post("/runs/" + applied + "/apply"))
 	v.want("a fleet in use", 409, "still uses it")(v.post("/fleets/" + v.find("/fleets", `href="/fleets/(\d+)"`) + "/remove"))
-	v.want("remove", 200, "None that you may see")(v.post("/voyages/" + voyage + "/remove"))
+	v.want("remove", 200, "No voyages.")(v.post("/voyages/" + voyage + "/remove"))
 	v.want("its run", 200, "succeeded")(v.get("/runs/" + applied))
 	v.want("the log", 200, "simulate")(v.get("/audit"))
 }
@@ -421,7 +421,7 @@ func TestCancel(t *testing.T) {
 		t.Fatalf("the stream ends without %q: %v", text, lines.Err())
 	}
 	next("data: <li")
-	v.want("cancel", 200, "stopping")(v.post("/runs/" + run + "/cancel"))
+	v.want("cancel", 200, "cancelling")(v.post("/runs/" + run + "/cancel"))
 	next("event: state")
 	next("event: end")
 	v.want("interrupted", 200, "Resume")(v.get("/runs/" + run))
@@ -442,7 +442,7 @@ func TestRoles(t *testing.T) {
 	group := admin.find("/people", `action="/groups/(\d+)/add"`)
 	admin.want("bob", 200, "bob")(admin.post("/users", "name", "bob", "password", "first of bob's passwords"))
 	bob := w.signIn("bob", "first of bob's passwords")
-	admin.want("member", 200, "Take bob out of crew")(admin.post("/groups/"+group+"/add", "user", admin.find("/people", `<option value="(\d+)">bob<`)))
+	admin.want("member", 200, "Remove bob from crew")(admin.post("/groups/"+group+"/add", "user", admin.find("/people", `<option value="(\d+)">bob<`)))
 
 	// no page offers what is refused
 	offers := func(path string, texts ...string) {
@@ -454,12 +454,12 @@ func TestRoles(t *testing.T) {
 			}
 		}
 	}
-	admin.want("grant", 200, "Take back")(admin.post("/grants/add", "who", "group "+group, "role", "viewer", "on", "account 0"))
+	admin.want("grant", 200, "Revoke")(admin.post("/grants/add", "who", "group "+group, "role", "viewer", "on", "account 0"))
 	offers("/", "New voyage", "/people")
 	offers("/projects", "New project", "Remove</button>")
 	offers("/fleets", "New fleet")
 	offers("/fleets/"+fleet, "Add or replace", "Remove the fleet")
-	offers("/voyages/"+voyage, "Change the voyage", "Remove the voyage", "Run it")
+	offers("/voyages/"+voyage, "Edit voyage", "Remove voyage")
 	admin.want("revoke", 200, "People")(admin.post("/grants/take", "who", "group "+group, "role", "viewer", "on", "account 0"))
 
 	reads := []string{"/voyages/" + voyage, "/voyages/" + voyage + "/form", "/voyages/" + voyage + "/edit", "/voyages/new", "/fleets/" + fleet, "/people", "/audit"}
@@ -493,7 +493,7 @@ func TestRoles(t *testing.T) {
 		{"approver", "account 0", []int{200, 200, 403, 403, 200, 403, 403, 403, 403, 403, 403, 403}},
 	} {
 		if c.role != "" {
-			admin.want("grant", 200, "Take back")(admin.post("/grants/add", "who", "group "+group, "role", c.role, "on", c.on))
+			admin.want("grant", 200, "Revoke")(admin.post("/grants/add", "who", "group "+group, "role", c.role, "on", c.on))
 		}
 		if got := try(); fmt.Sprint(got) != fmt.Sprint(c.want) {
 			t.Errorf("%s on %s: %v, want %v", c.role, c.on, got, c.want)
@@ -509,7 +509,7 @@ func TestRoles(t *testing.T) {
 	admin.want("disable", 200, "Enable")(admin.post("/users/" + id + "/disable"))
 	bob.want("disabled", 403, "is wrong")(bob.post("/login", "name", "bob", "password", "another first password"))
 	admin.want("nonsense", 404, "no such thing")(admin.post("/users/" + id + "/promote"))
-	admin.want("take out", 200, "nobody")(admin.post("/groups/"+group+"/take", "user", id))
+	admin.want("take out", 200, ">none</span>")(admin.post("/groups/"+group+"/take", "user", id))
 }
 
 // What the pages add, they change and remove.
@@ -522,10 +522,10 @@ func TestThings(t *testing.T) {
 	v.want("a file outside", 422, "")(v.post("/fleets", "name", "web", "project", project, "source", "../fleet.star"))
 	v.want("its fleet", 200, "fleet.star")(v.post("/fleets", "name", "web", "project", project, "source", "fleet.star"))
 	v.want("a project in use", 409, "still uses it")(v.post("/projects/" + project + "/remove"))
-	v.want("remove", 200, "None that you may see")(v.post("/fleets/" + v.find("/fleets", `href="/fleets/(\d+)"`) + "/remove"))
-	v.want("remove", 200, "None that you may see")(v.post("/projects/" + project + "/remove"))
+	v.want("remove", 200, "No fleets.")(v.post("/fleets/" + v.find("/fleets", `href="/fleets/(\d+)"`) + "/remove"))
+	v.want("remove", 200, "No projects.")(v.post("/projects/" + project + "/remove"))
 
-	v.want("fleet", 200, "None yet")(v.post("/fleets", "name", "own"))
+	v.want("fleet", 200, "None.")(v.post("/fleets", "name", "own"))
 	fleet := "/fleets/" + v.find("/fleets", `href="/fleets/(\d+)"`)
 	for _, more := range []string{"null", "[]", "{"} {
 		v.want("settings "+more, 422, "want a JSON object")(v.post(fleet+"/put", "kind", "host", "name", "web1", "more", more))
@@ -534,12 +534,12 @@ func TestThings(t *testing.T) {
 	for range perPage {
 		v.want("host", 200, "web1")(v.post(fleet+"/put", "kind", "host", "name", "web1", "address", "192.0.2.7"))
 	}
-	v.want("take the host", 200, "None yet")(v.post(fleet+"/take", "kind", "host", "name", "web1"))
+	v.want("take the host", 200, "None.")(v.post(fleet+"/take", "kind", "host", "name", "web1"))
 	if _, body := v.get(fleet); strings.Contains(body, "192.0.2.7") {
 		t.Errorf("the host is still there:\n%s", body)
 	}
 	v.want("take what is not there", 404, "no such thing")(v.post(fleet+"/take", "kind", "host", "name", "web1"))
-	v.want("take the group", 200, "None yet")(v.post(fleet+"/take", "kind", "group", "name", "eu"))
+	v.want("take the group", 200, "None.")(v.post(fleet+"/take", "kind", "group", "name", "eu"))
 	v.want("the oldest entries", 200, "add project")(v.get("/audit?before=" + v.find("/audit", `before=(\d+)`)))
 	v.want("not a number", 404, "no such thing")(v.get("/fleets/web"))
 }
@@ -549,7 +549,7 @@ func TestThings(t *testing.T) {
 func TestPrograms(t *testing.T) {
 	w := newSite(t)
 	v := w.signIn("admin", w.first)
-	v.want("program", 200, "None yet")(v.post("/programs", "name", "ci-shop"))
+	v.want("program", 200, "No tokens.")(v.post("/programs", "name", "ci-shop"))
 	page := v.find("/people", `href="(/programs/\d+)"`)
 	v.want("days", 422, "how many days")(v.post(page+"/tokens", "name", "build", "days", "many"))
 	v.want("networks", 422, "want one such as")(v.post(page+"/tokens", "name", "build", "days", "90", "networks", "home"))
@@ -586,12 +586,12 @@ func TestPrograms(t *testing.T) {
 	v.want("its page", 200, "ci-shop/build")(v.get("/runs/" + run[1]))
 	v.want("a session at the API", 401, "no_token")(v.get("/api/v1/me"))
 	v.want("a token at the pages", 200, "Sign in to sidera")(call(w.visitor(), "/runs"))
-	v.want("take away", 200, "None yet")(v.post(v.find(page, `action="(/programs/\d+/tokens/\d+/remove)"`)))
+	v.want("take away", 200, "No tokens.")(v.post(v.find(page, `action="(/programs/\d+/tokens/\d+/remove)"`)))
 	v.want("taken away", 401, "invalid_token")(call(w.visitor(), "/api/v1/me"))
 	v.want("no token", 404, "no such thing")(v.post(page + "/tokens/x/remove"))
 	v.want("no program", 404, "no such thing")(v.get("/programs/0"))
 	v.want("disable", 200, "Enable")(v.post(strings.Replace(page, "programs", "users", 1) + "/disable"))
-	v.want("disabled", 200, "None of its tokens counts")(v.get(page))
+	v.want("disabled", 200, "Its tokens do not work")(v.get(page))
 }
 
 const address = "https://git.example/ops.git"
@@ -621,7 +621,7 @@ func (w *site) commit(subject string) string {
 func (v *visitor) looked(project string) string {
 	v.t.Helper()
 	for range 200 {
-		if _, body := v.get(project); !strings.Contains(body, "a worker looks") {
+		if _, body := v.get(project); !strings.Contains(body, "checking for new commits") {
 			return body
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -646,12 +646,12 @@ func TestGitProject(t *testing.T) {
 			t.Fatalf("no %q in\n%s", text, page)
 		}
 	}
-	v.want("fleet", 200, "None yet")(v.post("/fleets", "name", "web"))
+	v.want("fleet", 200, "None.")(v.post("/fleets", "name", "web"))
 	fleet := v.find("/fleets", `href="/fleets/(\d+)"`)
 	v.want("voyage", 200, "deploy")(v.post("/voyages", "name", "deploy", "project", id, "file", "main.star", "fleet", fleet, "params", "url="+w.courses))
 	voyage := v.find("/", `href="/voyages/(\d+)"`)
 	v.want("no commit yet", 422, "no commit of the project")(v.post("/voyages/"+voyage+"/runs", "mode", "simulate"))
-	v.want("approve", 200, "runs use it")(v.post(project+"/approve", "commit", first, "base", ""))
+	v.want("approve", 200, "in use</span>")(v.post(project+"/approve", "commit", first, "base", ""))
 	v.want("simulate", 200, first)(v.post("/voyages/"+voyage+"/runs", "mode", "simulate"))
 	run := v.find("/runs", `href="/runs/(\d+)"`)
 	v.live(run)
@@ -663,10 +663,10 @@ func TestGitProject(t *testing.T) {
 		t.Errorf("%s", page)
 	}
 	v.want("seen against nothing", 409, "look again")(v.post(project+"/approve", "commit", second, "base", ""))
-	v.want("approve", 200, "Go back to it")(v.post(project+"/approve", "commit", second, "base", first))
+	v.want("approve", 200, "Roll back to this commit")(v.post(project+"/approve", "commit", second, "base", first))
 	v.want("apply what was simulated before", 409, "simulate it again")(v.post("/runs/" + run + "/apply"))
-	v.want("without approval", 200, "Ask for approval")(v.post(project+"/approval", "by", "nobody"))
-	v.want("a part of the page", 200, "runs use it")(v.get(project + "/state"))
+	v.want("without approval", 200, "Require approval")(v.post(project+"/approval", "by", "nobody"))
+	v.want("a part of the page", 200, "in use</span>")(v.get(project + "/state"))
 	v.want("no project", 403, "not allowed")(v.signInAs("bob").get(project))
 }
 

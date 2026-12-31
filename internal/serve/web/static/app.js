@@ -15,7 +15,9 @@
     }
   });
   document.addEventListener('htmx:error', function () {
-    showError('The request could not be sent. Check the connection and try again.');
+    // whether the server got it is not known: a run that was asked for twice
+    // would run twice
+    showError('The connection was lost before the server answered. The request may have been carried out: reload the page and check before you repeat it.');
   });
 
   // times come in UTC, and are shown in the time zone of the reader, also in

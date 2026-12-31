@@ -21,7 +21,7 @@ func TestRules(t *testing.T) {
 	voyage := v.find("/", `href="/voyages/(\d+)"`)
 	project := v.find("/voyages/new", `<option value="(\d+)">ops<`)
 	for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		if _, body := v.get("/notices"); strings.Contains(body, "in example.org") {
+		if _, body := v.get("/notices"); strings.Contains(body, "limited to example.org") {
 			break
 		}
 		if time.Now().After(end) {
@@ -53,9 +53,9 @@ func TestRules(t *testing.T) {
 	v.want("nonsense", 404, "no such thing")(add("nonsense", nil))
 	v.want("a rule", 200, "boss@example.org")(add(on, nil))
 	v.want("of its project", 200, "this project")(add("project "+project, url.Values{"channel": {"chat"}, "addresses": nil}))
-	v.want("of all", 200, "<h1>Notices</h1>")(add("account", url.Values{"channel": {"chat"}, "addresses": nil, "event": {"succeeded"}}))
+	v.want("of all", 200, "<h1>Notifications</h1>")(add("account", url.Values{"channel": {"chat"}, "addresses": nil, "event": {"succeeded"}}))
 	status, body := v.get("/voyages/" + voyage)
-	if status != 200 || !strings.Contains(body, "this voyage") || !strings.Contains(body, "its project</a>") || !strings.Contains(body, ">everything</a>") {
+	if status != 200 || !strings.Contains(body, "this voyage") || !strings.Contains(body, "its project</a>") || !strings.Contains(body, ">all voyages and projects</a>") {
 		t.Errorf("the rules from above: %d\n%s", status, body)
 	}
 
@@ -84,8 +84,8 @@ func TestRules(t *testing.T) {
 	defer func() { _ = db.Close(context.Background()) }()
 	_, err = db.Exec(t.Context(), `UPDATE sidera_serve.notices SET state = 'given up' WHERE account = $1`, w.account)
 	w.do(err)
-	v.want("the first page", 200, "One notice could not be sent")(v.get("/"))
-	v.want("what was not sent", 200, "Not sent in the last day")(v.get("/notices"))
+	v.want("the first page", 200, "One notification could not be sent")(v.get("/"))
+	v.want("what was not sent", 200, "Not delivered in the last 24 hours")(v.get("/notices"))
 	v.want("nonsense", 404, "no such thing")(v.post("/rules/" + n + "/explode"))
 	v.want("not a number", 404, "no such thing")(v.post("/rules/x/test"))
 
@@ -114,7 +114,7 @@ func TestRules(t *testing.T) {
 		}
 	}
 	v.want("remove", 200, "its project</a>")(v.post("/rules/" + n + "/remove"))
-	if _, body := v.get("/voyages/" + voyage); strings.Contains(body, "this voyage") {
+	if _, body := v.get("/voyages/" + voyage); strings.Contains(body, `">this voyage`) {
 		t.Errorf("it is still there:\n%s", body)
 	}
 }

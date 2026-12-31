@@ -1,47 +1,64 @@
 {{define "content"}}{{$v := .Voyage}}<h1>{{$v.Name}}</h1>
-<div class="card"><dl class="facts">
-  {{with .Project}}<dt>Project</dt><dd>{{if .URL}}<a href="/projects/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</dd>
-  {{end}}<dt>Course</dt><dd class="mono">{{$v.File}}:{{$v.Entry}}</dd>
-  {{with .Fleet}}<dt>Fleet</dt><dd><a href="/fleets/{{.ID}}">{{.Name}}</a></dd>
-  {{end}}  <dt>Only</dt><dd>{{with $v.Limit}}<span class="mono">{{.}}</span>{{else}}all hosts{{end}}</dd>
-  {{range $name, $value := $v.Params}}<dt class="mono">{{$name}}</dt><dd class="mono">{{$value}}</dd>{{end}}
-</dl></div>
-{{if .Operate}}<h2>Run it</h2>
-<div hx-get="/voyages/{{$v.ID}}/form{{with .Again}}?again={{.}}{{end}}" hx-trigger="load" hx-swap="outerHTML" {{hx}} role="status" class="muted">A worker reads the course…</div>{{end}}
+{{template "about" .}}
+<h2>Latest runs</h2>
+{{template "runs-table" .Runs}}
+<p><a href="/runs?voyage={{$v.ID}}">All runs of this voyage</a></p>
 {{if or .Schedules .Change}}<h2>Schedules</h2>
 {{template "schedules" .}}
 {{if .Change}}<p><a class="button button-secondary" href="/voyages/{{$v.ID}}/schedules/new">New schedule</a></p>{{end}}{{end}}
-<h2>Who is told</h2>
+<h2>Notifications</h2>
 {{template "rules" .Notify}}
-<h2>Runs</h2>
-{{template "runs-table" .Runs}}
-<p><a href="/runs?voyage={{$v.ID}}">Search its runs</a></p>
-{{if or .Change .Administer}}<div class="actions">{{if .Change}}<a class="button button-secondary" href="/voyages/{{$v.ID}}/edit">Change the voyage</a>{{end}}
-{{if .Administer}}<button class="button-danger" hx-post="/voyages/{{$v.ID}}/remove" hx-confirm="Remove the voyage {{$v.Name}}? Its runs stay." {{hx}}>Remove the voyage</button>{{end}}</div>{{end}}{{end}}
+{{if or .Change .Administer}}<h2>Voyage</h2>
+<div class="actions">{{if .Change}}<a class="button button-secondary" href="/voyages/{{$v.ID}}/edit">Edit voyage</a>{{end}}
+{{if .Administer}}<button class="button-danger" hx-post="/voyages/{{$v.ID}}/remove" hx-confirm="Remove the voyage {{$v.Name}}? Its runs are kept." {{hx}}>Remove voyage</button>{{end}}</div>{{end}}{{end}}
 
-{{define "form"}}{{with .Error}}<div class="alert" role="alert"><pre>{{visible .}}</pre></div>{{else}}{{range .Warnings}}<div class="alert alert-warning">{{visible .}}</div>{{end}}
-<form class="card" method="post" action="/voyages/{{.Voyage.ID}}/runs" hx-post="/voyages/{{.Voyage.ID}}/runs" {{hx}}>
-{{with .Again}}<p class="hint">With the values of <a href="/runs/{{.}}">run {{.}}</a>. Change them, or run it as it is.</p>{{end}}
-{{range .Fields}}{{$given := .Given}}{{$id := print "p-" .Name}}<div class="field">
-  <label for="{{$id}}"><span class="mono">{{.Name}}{{if .Required}} <span class="muted">(required)</span>{{end}}</span></label>
+{{define "about"}}{{$v := .Voyage}}<section id="about" class="about"{{if .Loading}} hx-get="/voyages/{{$v.ID}}/form{{with .Again}}?again={{.}}{{end}}" hx-trigger="load" hx-swap="outerHTML" {{hx}}{{end}}>
+{{$fields := or .Required .Optional}}{{if .Loading}}<p class="run muted" role="status">Reading the course…</p>
+{{else if and .Operate (not .Error) (not $fields)}}<form class="run" method="post" action="/voyages/{{$v.ID}}/runs" hx-post="/voyages/{{$v.ID}}/runs" {{hx}}>{{template "start" $v}}</form>
+{{end}}{{with .Error}}<div class="alert" role="alert"><p>The course cannot be loaded:</p><pre>{{visible .}}</pre></div>
+{{end}}{{if not .Loading}}{{with .Course}}{{range .Warnings}}<div class="alert alert-warning">{{visible .}}</div>
+{{end}}{{end}}{{end}}<div class="card">
+{{with .Course}}{{with .Summary}}<p class="summary">{{visible .}}</p>{{end}}{{with $.More}}<details class="more"><summary>Description</summary><div class="prose">{{visible .}}</div></details>{{end}}{{end}}
+<dl class="facts">
+  {{with .Project}}<dt>Project</dt><dd>{{if .URL}}<a href="/projects/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</dd>
+  {{end}}<dt>Course</dt><dd class="mono">{{$v.File}}:{{$v.Entry}}</dd>
+  {{with .Fleet}}<dt>Fleet</dt><dd><a href="/fleets/{{.ID}}">{{.Name}}</a></dd>
+  {{end}}<dt>Hosts</dt><dd>{{with $v.Limit}}Limited to <span class="mono">{{.}}</span>{{else}}All hosts that the course selects{{end}}</dd>
+  {{with .Effect}}<dt>Effect</dt><dd>{{if .Operations}}<details class="more"><summary><span class="{{.Badge}}">{{.Text}}</span></summary>
+    <table class="plain"><thead><tr><th scope="col">Operation</th><th scope="col">Effect</th><th scope="col">Where</th></tr></thead><tbody>{{range .Operations}}
+    <tr><td class="mono">{{.Name}}</td><td>{{.Effect}}</td><td>{{.Where}}</td></tr>{{end}}</tbody></table>
+    <p class="hint">Reads: changes nothing. Ensures: changes only what is not as required. Acts: does its work at each run.{{if .Claimed}} * Runs a script whose effect is declared by the author of the course. sidera does not verify it.{{end}}</p></details>{{else}}<span class="{{.Badge}}">{{.Text}}</span>{{end}}</dd>
+  {{end}}{{range $name, $value := $v.Params}}<dt class="mono">{{$name}}</dt><dd><span class="mono">{{$value}}</span> <span class="muted">set by the voyage</span></dd>{{end}}
+</dl></div>
+{{if and .Operate $fields}}<h2>Parameters</h2>
+<form class="card" method="post" action="/voyages/{{$v.ID}}/runs" hx-post="/voyages/{{$v.ID}}/runs" {{hx}}>
+{{with .Again}}<p class="hint">Values of <a href="/runs/{{.}}">run {{.}}</a>.</p>{{end}}
+{{range .Required}}{{template "field" .}}{{end}}
+{{with .Optional}}<details class="more"{{if $.Again}} open{{end}}><summary>Optional parameters ({{len .}})</summary>
+{{range .}}{{template "field" .}}{{end}}</details>{{end}}
+{{template "start" $v}}</form>{{end}}
+</section>{{end}}
+
+{{define "start"}}<div class="actions"><button name="mode" value="simulate" title="Shows what would change, and changes nothing">Simulate</button>
+<button name="mode" value="apply" class="button-secondary" title="Runs the course on the hosts" hx-post="/voyages/{{.ID}}/runs" hx-include="closest form" hx-confirm="Apply {{.Name}} to its hosts?" {{hx}}>Apply</button></div>{{end}}
+
+{{define "field"}}{{$given := .Given}}{{$id := print "p-" .Name}}<div class="field">
+  <label for="{{$id}}"><span><span class="mono">{{.Name}}</span> <span class="muted">{{if not .Values}}{{.Type}}{{if .Required}}, {{end}}{{end}}{{if .Required}}required{{end}}</span></span></label>
   {{if .Values}}<select id="{{$id}}" name="p.{{.Name}}"{{if .Required}} required{{end}} aria-describedby="{{$id}}-hint"><option value="">{{if .Required}}Choose one{{else}}Default: {{.Hint}}{{end}}</option>{{range .Values}}<option{{if eq (print .) $given}} selected{{end}}>{{.}}</option>{{end}}</select>
   {{else if eq .Type "bool"}}<select id="{{$id}}" name="p.{{.Name}}"{{if .Required}} required{{end}} aria-describedby="{{$id}}-hint"><option value="">{{if .Required}}Choose one{{else}}Default: {{.Hint}}{{end}}</option><option{{if eq $given "true"}} selected{{end}}>true</option><option{{if eq $given "false"}} selected{{end}}>false</option></select>
   {{else}}<input id="{{$id}}" name="p.{{.Name}}" class="mono" value="{{.Given}}" spellcheck="false" autocomplete="off"{{if .Required}} required{{end}}{{with .Hint}} placeholder="{{.}}"{{end}} aria-describedby="{{$id}}-hint">{{end}}
-  <p id="{{$id}}-hint" class="hint">{{visible .Doc}} <span class="muted">{{.Type}}{{if eq .Type "secret"}}: a reference, such as vault:kv/db#password{{end}}</span></p>
-</div>{{else}}<p class="muted">The course has nothing to choose.</p>{{end}}
-<p class="muted">This course {{visible .Effects}}.</p>
-<div class="actions"><button name="mode" value="simulate">Simulate</button>
-<button name="mode" value="apply" class="button-secondary" hx-post="/voyages/{{.Voyage.ID}}/runs" hx-include="closest form" hx-confirm="Apply {{.Voyage.Name}} to its hosts?" {{hx}}>Apply</button></div>
-</form>{{end}}{{end}}
+  <p id="{{$id}}-hint" class="hint">{{visible .Doc}}{{if .Secret}}{{if .Doc}}<br>{{end}}Enter a reference to a secret, such as <span class="mono">vault:kv/db#password</span>, not the secret itself.{{end}}</p>
+</div>
+{{end}}
 
 {{define "schedules"}}{{$change := .Change}}<div class="card table-wrap"><table>
-<thead><tr><th scope="col">Schedule</th><th scope="col">When</th><th scope="col">Mode</th><th scope="col">With the rights of</th><th scope="col">Next</th><th scope="col">Last</th>{{if $change}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+<thead><tr><th scope="col">Schedule</th><th scope="col">When</th><th scope="col">Mode</th><th scope="col">Runs as</th><th scope="col">Next</th><th scope="col">Last</th>{{if $change}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
 <tbody>{{range .Schedules}}
-<tr><td>{{.Name}}</td><td data-label="When"><span class="mono">{{.Spec}}</span> <span class="muted">{{.Zone}}</span></td><td data-label="Mode">{{.Mode}}</td><td data-label="With the rights of">{{.ProgramName}}</td>
+<tr><td>{{.Name}}</td><td data-label="When"><span class="mono">{{.Spec}}</span> <span class="muted">{{.Zone}}</span></td><td data-label="Mode">{{.Mode}}</td><td data-label="Runs as">{{.ProgramName}}</td>
 <td class="nowrap" data-label="Next">{{if not .Enabled}}<span class="badge">off</span>{{else}}{{with when .NextAt}}{{.}}{{else}}<span class="muted">never</span>{{end}}{{end}}</td>
-<td data-label="Last">{{with when .LastAt}}<span class="nowrap">{{.}}</span>{{else}}<span class="muted">not yet</span>{{end}}{{with .LastRun}} <a href="/runs/{{.}}">run {{.}}</a>{{end}}{{with .LastNote}}<div class="muted">{{visible .}}</div>{{end}}</td>
-{{if $change}}<td><div class="actions"><a class="button button-secondary" href="/schedules/{{.ID}}/edit">Change</a>
+<td data-label="Last">{{with when .LastAt}}<span class="nowrap">{{.}}</span>{{else}}<span class="muted">never</span>{{end}}{{with .LastRun}} <a href="/runs/{{.}}">run {{.}}</a>{{end}}{{with .LastNote}}<div class="muted">{{visible .}}</div>{{end}}</td>
+{{if $change}}<td><div class="actions"><a class="button button-secondary" href="/schedules/{{.ID}}/edit">Edit</a>
 <button class="button-secondary" hx-post="/schedules/{{.ID}}/{{if .Enabled}}off{{else}}on{{end}}" {{hx}}>Turn {{if .Enabled}}off{{else}}on{{end}}</button>
-<button class="button-danger" hx-post="/schedules/{{.ID}}/remove" hx-confirm="Remove the schedule {{.Name}}? Its runs stay." {{hx}}>Remove</button></div></td>{{end}}</tr>{{else}}
-<tr><td colspan="{{if $change}}7{{else}}6{{end}}" class="muted">None: it runs when somebody asks.</td></tr>{{end}}
+<button class="button-danger" hx-post="/schedules/{{.ID}}/remove" hx-confirm="Remove the schedule {{.Name}}? Its runs are kept." {{hx}}>Remove</button></div></td>{{end}}</tr>{{else}}
+<tr><td colspan="{{if $change}}7{{else}}6{{end}}" class="muted">No schedules.</td></tr>{{end}}
 </tbody></table></div>{{end}}

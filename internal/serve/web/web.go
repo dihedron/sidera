@@ -441,6 +441,7 @@ func functions(nonce, theme string, development bool) template.FuncMap {
 		"theme":      func() string { return theme },
 		"htmxConfig": func() string { return htmxConfig },
 		"visible":    visible,
+		"shell":      shell,
 		"when":       when,
 		"badge":      badge,
 		"short":      func(commit string) string { return commit[:min(12, len(commit))] },

@@ -11,7 +11,7 @@
   <h2>New user</h2>
   <label>Name <input name="name" required autocapitalize="none" spellcheck="false"></label>
   <label>First password <input name="password" type="password" required minlength="12" autocomplete="new-password" aria-describedby="first-hint"></label>
-  <p id="first-hint" class="hint">At least 12 characters. The user must change it at the first sign-in, and may do nothing until granted a role.</p>
+  <p id="first-hint" class="hint">At least 12 characters. The user must change it at the first sign-in, and has no rights until a role is granted.</p>
   <button>Add</button>
 </form>
 <h2>Programs</h2>
@@ -21,7 +21,7 @@
 <tbody>{{range .Programs}}
 <tr><td><a href="/programs/{{.ID}}">{{.Name}}</a></td><td data-label="State">{{if .Disabled}}<span class="badge">disabled</span>{{else}}<span class="badge badge-success">active</span>{{end}}</td>
 <td>{{if .Disabled}}<button class="button-secondary" hx-post="/users/{{.ID}}/enable" {{hx}}>Enable</button>{{else}}<button class="button-danger" hx-post="/users/{{.ID}}/disable" hx-confirm="Disable {{.Name}}? Its tokens stop working at once." {{hx}}>Disable</button>{{end}}</td></tr>{{else}}
-<tr><td colspan="3" class="muted">None yet.</td></tr>{{end}}
+<tr><td colspan="3" class="muted">None.</td></tr>{{end}}
 </tbody></table></div>
 <form class="card" method="post" action="/programs" hx-post="/programs" {{hx}}>
   <h2>New program</h2>
@@ -32,23 +32,23 @@
 <div class="card table-wrap"><table>
 <thead><tr><th scope="col">Group</th><th scope="col">Members</th><th scope="col">Add</th></tr></thead>
 <tbody>{{range .Groups}}{{$g := .}}
-<tr><td>{{.}}</td><td data-label="Members">{{range .Members}}{{if eq $g.Provider "local"}}<form class="cell-actions" method="post" action="/groups/{{$g.ID}}/take" hx-post="/groups/{{$g.ID}}/take" {{hx}}><input type="hidden" name="user" value="{{.ID}}">{{.Name}} <button class="button-secondary" aria-label="Take {{.Name}} out of {{$g.Name}}">Take out</button></form>{{else}}<div>{{.Name}}</div>{{end}} {{else}}<span class="muted">nobody</span>{{end}}</td>
-<td>{{if ne .Provider "local"}}<span class="muted">its provider says who, as they sign in</span>{{else}}<form class="cell-actions" method="post" action="/groups/{{.ID}}/add" hx-post="/groups/{{.ID}}/add" {{hx}}><select name="user" aria-label="Who joins {{.Name}}">{{range $users}}<option value="{{.ID}}">{{.}}</option>{{end}}</select><button class="button-secondary">Add</button></form>{{end}}</td></tr>{{else}}
-<tr><td colspan="3" class="muted">None yet.</td></tr>{{end}}
+<tr><td>{{.}}</td><td data-label="Members">{{range .Members}}{{if eq $g.Provider "local"}}<form class="cell-actions" method="post" action="/groups/{{$g.ID}}/take" hx-post="/groups/{{$g.ID}}/take" {{hx}}><input type="hidden" name="user" value="{{.ID}}">{{.Name}} <button class="button-secondary" aria-label="Remove {{.Name}} from {{$g.Name}}">Remove</button></form>{{else}}<div>{{.Name}}</div>{{end}} {{else}}<span class="muted">none</span>{{end}}</td>
+<td>{{if ne .Provider "local"}}<span class="muted">managed by the identity provider</span>{{else}}<form class="cell-actions" method="post" action="/groups/{{.ID}}/add" hx-post="/groups/{{.ID}}/add" {{hx}}><select name="user" aria-label="User to add to {{.Name}}">{{range $users}}<option value="{{.ID}}">{{.}}</option>{{end}}</select><button class="button-secondary">Add</button></form>{{end}}</td></tr>{{else}}
+<tr><td colspan="3" class="muted">None.</td></tr>{{end}}
 </tbody></table></div>
 <form class="card" method="post" action="/groups" hx-post="/groups" {{hx}}>
   <h2>New group</h2>
-  {{if gt (len .Ways) 1}}<label>Of <select name="provider">{{range .Ways}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
+  {{if gt (len .Ways) 1}}<label>Provider <select name="provider">{{range .Ways}}<option value="{{.Value}}">{{.Text}}</option>{{end}}</select></label>
   {{end}}  <label>Name <input name="name" required autocapitalize="none" spellcheck="false"></label>
   <button>Add</button>
 </form>
 <h2>Roles</h2>
-<p class="hint">Nothing is allowed unless granted. A viewer sees; an operator also simulates, applies, cancels and resumes; a fleet manager changes hosts and groups; an approver approves commits, and answers the questions of runs; an administrator does all of it, and grants roles.</p>
+<p class="hint">Nothing is allowed unless a role is granted. Viewer: sees. Operator: also simulates, applies, cancels and resumes. Fleet manager: edits hosts and groups. Approver: approves commits, and runs that wait for approval. Administrator: all of these, and grants roles.</p>
 <div class="card table-wrap"><table>
 <thead><tr><th scope="col">Who</th><th scope="col">Role</th><th scope="col">On</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
 <tbody>{{range .Holdings}}
 <tr><td>{{if .Group}}group {{end}}{{.Holder}}</td><td data-label="Role">{{.Role}}</td><td data-label="On">{{if .On}}{{.Kind}} {{.On}}{{else}}everything{{end}}</td>
-<td><form method="post" action="/grants/take" hx-post="/grants/take" hx-confirm="Take the role {{.Role}} from {{.Holder}}?" {{hx}}><input type="hidden" name="who" value="{{if .Group}}group {{.Group}}{{else}}user {{.User}}{{end}}"><input type="hidden" name="role" value="{{.Role}}"><input type="hidden" name="on" value="{{.Kind}} {{.ID}}"><button class="button-danger">Take back</button></form></td></tr>{{end}}
+<td><form method="post" action="/grants/take" hx-post="/grants/take" hx-confirm="Revoke the role {{.Role}} from {{.Holder}}?" {{hx}}><input type="hidden" name="who" value="{{if .Group}}group {{.Group}}{{else}}user {{.User}}{{end}}"><input type="hidden" name="role" value="{{.Role}}"><input type="hidden" name="on" value="{{.Kind}} {{.ID}}"><button class="button-danger">Revoke</button></form></td></tr>{{end}}
 </tbody></table></div>
 <form class="card" method="post" action="/grants/add" hx-post="/grants/add" {{hx}}>
   <h2>Grant a role</h2>

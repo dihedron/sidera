@@ -152,6 +152,22 @@ main > h1:first-of-type { grid-column: 1; align-self: center; }
 main > h1 + p:has(> .button:only-child) { grid-column: 2; align-self: center; margin: 0 0 1.25rem; }
 main.bare { display: block; max-width: 28rem; padding-top: 12vh; }
 
+/* The top of a voyage: its parts are parts of the page, so that the buttons
+   which start it can stand beside the title */
+.about { display: contents; }
+.about > * { grid-column: 1 / -1; min-width: 0; }
+.about > .run { grid-column: 2; grid-row: 1; align-self: center; margin: 0 0 1.25rem; }
+.about > .run .actions { margin: 0; }
+.summary { font-size: 0.9375rem; max-width: 72ch; }
+.more { margin-bottom: 0.875rem; }
+.more > summary { cursor: pointer; color: var(--text-2); }
+.more > .field, .more > summary + .field { margin-top: 0.875rem; }
+dd > .more { margin: 0; }
+.prose { margin-top: 0.5rem; max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+table.plain { width: auto; margin: 0.5rem 0; }
+table.plain th, table.plain td { padding: 0.25rem 1.5rem 0.25rem 0; background: none; }
+.plain + .hint { margin: 0; }
+
 /* Banners: errors across the top of the page */
 .banner { padding: 0.625rem 2.5rem; font-weight: 500; }
 .banner-danger { background: var(--bad-fill); color: var(--on-accent); }
@@ -222,6 +238,7 @@ input[readonly] { color: var(--text-2); background: var(--surface-2); }
 textarea { min-height: 6rem; line-height: 1.5; resize: vertical; }
 textarea.mono { font-size: 0.8125rem; }
 .hint { margin: -0.375rem 0 0.875rem; color: var(--text-2); font-size: 0.8125rem; max-width: 72ch; }
+.field > .hint { margin-top: 0.25rem; }
 .times { margin: -0.5rem 0 0.875rem; padding-left: 1.5rem; font-size: 0.8125rem; }
 td .actions { margin: 0; flex-wrap: nowrap; }
 td .button { min-height: 1.75rem; padding: 0.25rem 0.625rem; font-size: 0.8125rem; }
@@ -370,6 +387,12 @@ p.is-failed, .facts .is-failed pre { color: var(--bad-ink); }
 .did ol { margin: 0.5rem 0 0; padding-left: 1.5rem; }
 .events .did li { display: list-item; padding: 0 0 0.5rem; border: 0; }
 .did pre, .did p { margin: 0.125rem 0; }
+/* The colours of a script, from shell.go */
+.tok-comment { color: var(--text-2); font-style: italic; }
+.tok-string { color: var(--ok-ink); }
+.tok-variable { color: var(--warn-ink); }
+.tok-keyword { color: var(--accent-ink); font-weight: 600; }
+.tok-command { color: var(--info-ink); }
 .events .did .script > summary { display: list-item; list-style: revert; color: var(--text-2); }
 .events .did .script > summary::before { content: none; }
 footer { padding: 1rem 2.5rem; color: var(--text-2); font-size: 0.75rem; }

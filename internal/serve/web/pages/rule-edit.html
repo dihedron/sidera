@@ -1,14 +1,14 @@
 {{define "content"}}{{$r := .Rule}}{{$to := "/rules"}}{{if $r.ID}}{{$to = print "/rules/" $r.ID}}{{end}}<h1>{{.Title}}</h1>
-{{if not .Channels}}<div class="alert alert-warning"><p>No worker has a channel yet, so nothing could be sent. Channels are in the configuration of the workers: see <a href="/notices">Notices</a>.</p></div>{{end}}
+{{if not .Channels}}<div class="alert alert-warning"><p>No channel is configured, so nothing can be sent. Channels are defined in the configuration of the workers: see <a href="/notices">Notifications</a>.</p></div>{{end}}
 <form class="card" method="post" action="{{$to}}" hx-post="{{$to}}" {{hx}}>
   <input type="hidden" name="on" value="{{.On}}">
-  <fieldset><legend>Tell when</legend>{{range .Events}}
+  <fieldset><legend>Notify when</legend>{{range .Events}}
     <label class="field-radio"><input type="checkbox" name="event" value="{{.Name}}"{{if .Chosen}} checked{{end}}> <span>{{.Text}} <span class="muted">({{.Name}})</span></span></label>{{end}}
   </fieldset>
-  <label>To <select name="channel" required aria-describedby="channel-hint"><option value="">Choose a channel</option>{{range .Channels}}<option value="{{.Name}}"{{if eq .Name $r.Channel}} selected{{end}}>{{.Name}} ({{if .Mail}}e-mail to {{range $i, $d := .Domains}}{{if $i}}, {{end}}{{$d}}{{end}}{{else}}{{.Kind}}{{end}})</option>{{end}}</select></label>
-  <p id="channel-hint" class="hint">A message has the names, the times and a link. It has no errors, questions, parameters or hosts: its readers may not be allowed to see them.</p>
+  <label>Channel <select name="channel" required aria-describedby="channel-hint"><option value="">Choose a channel</option>{{range .Channels}}<option value="{{.Name}}"{{if eq .Name $r.Channel}} selected{{end}}>{{.Name}} ({{if .Mail}}e-mail to {{range $i, $d := .Domains}}{{if $i}}, {{end}}{{$d}}{{end}}{{else}}{{.Kind}}{{end}})</option>{{end}}</select></label>
+  <p id="channel-hint" class="hint">Messages contain names, times and a link. They never contain errors, questions, parameters or hosts, because not every recipient may be allowed to see them.</p>
   {{if .Mail}}<label>Addresses, for e-mail only <textarea class="mono" name="addresses" rows="3" spellcheck="false" autocapitalize="none" aria-describedby="addresses-hint">{{.Addresses}}</textarea></label>
-  <p id="addresses-hint" class="hint">Up to {{.Most}}, one on each line. Empty for other channels, which have their place in the configuration.</p>{{end}}
-  <p class="hint">A place gets one message an hour at most about the same event of the same voyage, and the next one says how many there were. Those that wait for a person are always sent.</p>
+  <p id="addresses-hint" class="hint">Up to {{.Most}}, one on each line. Leave empty for other channels.</p>{{end}}
+  <p class="hint">At most one message an hour is sent for the same event of the same voyage; the next one says how many events there were. Events that wait for a person are always sent.</p>
   <button>{{if $r.ID}}Save{{else}}Add{{end}}</button>
 </form>{{end}}

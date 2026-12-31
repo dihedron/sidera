@@ -1,3 +1,8 @@
+"""Asks a server for a page.
+
+It changes nothing. <img src=y onerror=alert(1)>
+"""
+
 load("@op//http", "http")
 
 REQUIRES = requires(sidera = "[0.15.0,)")

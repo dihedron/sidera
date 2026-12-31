@@ -122,7 +122,7 @@ func TestBrowser(t *testing.T) {
 	step("by keyboard", chromedp.KeyEvent("admin"+kb.Tab+password+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`.app-nav`)), has("deploy"))
 	step("a voyage", chromedp.Click(chromedp.CSS(`td a[href^="/voyages/"]`)), chromedp.WaitVisible(chromedp.CSS(`button[value=simulate]`)))
 	shot("voyage")
-	step("simulate", chromedp.SetValue(chromedp.CSS(`select[name="p.size"]`), "large"), chromedp.Click(chromedp.CSS(`button[value=simulate]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("<img src=x onerror=alert(1)>"), has("Would change"))
+	step("simulate", chromedp.Click(chromedp.CSS(`form.card summary`)), chromedp.SetValue(chromedp.CSS(`select[name="p.size"]`), "large"), chromedp.Click(chromedp.CSS(`button[value=simulate]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("<img src=x onerror=alert(1)>"), has("Would change"))
 	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("main img, #events button").length`)); n != 0 || err != nil {
 		t.Errorf("the output of the course became a part of the page: %d, %v", n, err)
 	}
@@ -148,7 +148,7 @@ func TestBrowser(t *testing.T) {
 	}
 	step("resume", chromedp.Click(chromedp.CSS(`button[hx-post$="/resume"]`)), has("served /large"), has("succeeded"))
 	shot("resumed")
-	step("run it again", chromedp.Click(chromedp.CSS(`a[href*="?again="]`)), chromedp.WaitVisible(chromedp.CSS(`button[value=simulate]`)), has("With the values of"))
+	step("run it again", chromedp.Click(chromedp.CSS(`a[href*="?again="]`)), chromedp.WaitVisible(chromedp.CSS(`button[value=simulate]`)), has("Values of"))
 	shot("again")
 	step("change it", chromedp.Click(chromedp.CSS(`a[href$="/edit"]`)), chromedp.WaitVisible(chromedp.CSS(`textarea[name=params]`)), chromedp.SendKeys(chromedp.CSS(`input[name=limit]`), "host:web1"+kb.Enter), has("host:web1"))
 	step("search", chromedp.Navigate(w.url+"/runs"), chromedp.SendKeys(chromedp.CSS(`input[name=text]`), "nobody"+kb.Enter), has("No runs."), chromedp.SetValue(chromedp.CSS(`input[name=text]`), "large"), chromedp.Click(chromedp.CSS(`.filters button`)), chromedp.WaitVisible(chromedp.CSS(`td a[href^="/runs/"]`)))
@@ -162,7 +162,7 @@ func TestBrowser(t *testing.T) {
 	if _, err := db.Exec(t.Context(), `INSERT INTO sidera_serve.events (account, run, part, seq, event) SELECT account, run, part, max(seq) + 1, $2 FROM sidera_serve.events WHERE account = $1 GROUP BY account, run, part`, w.account, testFile("output.json")); err != nil {
 		t.Fatal(err)
 	}
-	step("back to the run", chromedp.Click(chromedp.CSS(`td a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("What the course returned"), has("end served /large"))
+	step("back to the run", chromedp.Click(chromedp.CSS(`td a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("Result"), has("end served /large"))
 	step("the output", chromedp.Click(chromedp.CSS(`.events details:has(.tabs) summary`)), has("listening on 443"))
 	shot("stdout")
 	step("the other tab, by keyboard", chromedp.Focus(chromedp.CSS(`.tabs input:checked`)), chromedp.KeyEvent(kb.ArrowRight), has("a \u241b[31mwarning"))
@@ -203,7 +203,7 @@ func TestBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.wait(question, store.Waiting)
-	step("it waits for me", chromedp.Navigate(w.url), has("One run waits for your answer"), chromedp.Click(chromedp.CSS(`#waiting a`)), chromedp.Click(chromedp.CSS(`td a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#question button[value=yes]`)), has("<img src=x onerror=alert(1)>\u241b[31m go on?"))
+	step("it waits for me", chromedp.Navigate(w.url), has("One run is waiting for your approval"), chromedp.Click(chromedp.CSS(`#waiting a`)), chromedp.Click(chromedp.CSS(`td a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#question button[value=yes]`)), has("<img src=x onerror=alert(1)>\u241b[31m go on?"))
 	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("main img, #question pre *").length`)); n != 0 || err != nil {
 		t.Errorf("the question became a part of the page: %d, %v", n, err)
 	}
@@ -214,9 +214,9 @@ func TestBrowser(t *testing.T) {
 	shot("projects")
 	first := w.commit("first")
 	step("a project from Git", chromedp.Navigate(w.url+"/projects"), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "gitted"), chromedp.SendKeys(chromedp.CSS(`input[name=url]`), address+kb.Enter),
-		has("nothing: no commit is approved yet"), chromedp.WaitVisible(chromedp.CSS(`form[action$="/approve"] button`)), has("+def main(ctx):"))
+		has("none: no commit is approved yet"), chromedp.WaitVisible(chromedp.CSS(`form[action$="/approve"] button`)), has("+def main(ctx):"))
 	shot("proposal")
-	step("approve", chromedp.Click(chromedp.CSS(`form[action$="/approve"] button`)), has("runs use it"), has(first))
+	step("approve", chromedp.Click(chromedp.CSS(`form[action$="/approve"] button`)), chromedp.WaitVisible(chromedp.CSS(`main article .badge-success`)), has(first))
 	shot("approved")
 	step("people", chromedp.Navigate(w.url+"/people"), has("everything"))
 	shot("people")
@@ -231,7 +231,7 @@ func TestBrowser(t *testing.T) {
 	step("the API", chromedp.Navigate(w.url+"/api-ui/#getMe"), chromedp.SendKeys(chromedp.CSS(`[data-variable=TOKEN]`), made[0]), chromedp.Click(chromedp.CSS(`#getMe button[type=submit]`)), has("200 OK, "), has(`"name": "ci-shop"`))
 	shot("api")
 	step("back to the program", chromedp.Navigate(made[1]), chromedp.WaitVisible(chromedp.CSS(`#tokens form[action$="/remove"] button`)))
-	step("take it away", chromedp.Click(chromedp.CSS(`#tokens form[action$="/remove"] button`)), has("None yet"))
+	step("take it away", chromedp.Click(chromedp.CSS(`#tokens form[action$="/remove"] button`)), has("No tokens."))
 	// a schedule with the rights of the program
 	id, err := strconv.ParseInt(path.Base(made[1]), 10, 64)
 	if err != nil {
@@ -245,7 +245,7 @@ func TestBrowser(t *testing.T) {
 	step("a mistake", chromedp.SendKeys(chromedp.CSS(`input[name=spec]`), " *"), has("want the five fields"))
 	step("no mistake", chromedp.KeyEvent(kb.Backspace+kb.Backspace), has("02:30 IST"))
 	shot("schedule")
-	step("add it", chromedp.SetValue(chromedp.CSS(`select[name=program]`), strconv.FormatInt(id, 10)), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "nightly"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/off"]`)), has("not yet"))
+	step("add it", chromedp.SetValue(chromedp.CSS(`select[name=program]`), strconv.FormatInt(id, 10)), chromedp.SendKeys(chromedp.CSS(`input[name=name]`), "nightly"+kb.Enter), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/off"]`)), has("never"))
 	if _, err := db.Exec(t.Context(), `UPDATE sidera_serve.schedules SET next_at = now() WHERE account = $1`, w.account); err != nil {
 		t.Fatal(err)
 	}
@@ -264,10 +264,10 @@ func TestBrowser(t *testing.T) {
 	step("its run", chromedp.Click(chromedp.CSS(`td[data-label=Last] a[href^="/runs/"]`)), chromedp.WaitVisible(chromedp.CSS(`#state`)), has("by ci-shop, schedule nightly"))
 	// who is told
 	w.deaf.Store(true)
-	step("no rules", chromedp.Navigate(w.url), chromedp.Click(chromedp.CSS(`td a[href^="/voyages/"]`)), has("Nobody: one has to look"), chromedp.Click(chromedp.CSS(`a[href^="/rules/new"]`)), chromedp.WaitVisible(chromedp.CSS(`input[value=waiting]:checked`)))
+	step("no rules", chromedp.Navigate(w.url), chromedp.Click(chromedp.CSS(`td a[href^="/voyages/"]`)), has("No rules: no notifications are sent"), chromedp.Click(chromedp.CSS(`a[href^="/rules/new"]`)), chromedp.WaitVisible(chromedp.CSS(`input[value=waiting]:checked`)))
 	shot("rule")
 	step("an address of elsewhere", chromedp.SetValue(chromedp.CSS(`select[name=channel]`), "mail"), chromedp.SendKeys(chromedp.CSS(`textarea[name=addresses]`), "ops@evil.example"), chromedp.Click(chromedp.CSS(`main form button`)), has("sends to example.org only"))
-	step("a rule", chromedp.SetValue(chromedp.CSS(`textarea[name=addresses]`), "ops@example.org"), chromedp.Click(chromedp.CSS(`main form button`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/test"]`)), has("none yet"))
+	step("a rule", chromedp.SetValue(chromedp.CSS(`textarea[name=addresses]`), "ops@example.org"), chromedp.Click(chromedp.CSS(`main form button`)), chromedp.WaitVisible(chromedp.CSS(`button[hx-post$="/test"]`)), has("none"))
 	step("its test fails", chromedp.Click(chromedp.CSS(`button[hx-post$="/test"]`)), has("it did not answer in time"))
 	shot("rules")
 	w.deaf.Store(false)
@@ -275,7 +275,7 @@ func TestBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	step("and is tried again", chromedp.WaitVisible(chromedp.CSS(`#rules .badge-success`)))
-	step("the channels", chromedp.Click(chromedp.CSS(`.app-nav a[href="/notices"]`)), has("the addresses of a rule, in example.org"))
+	step("the channels", chromedp.Click(chromedp.CSS(`.app-nav a[href="/notices"]`)), has("the addresses in the rule, limited to example.org"))
 	shot("notices")
 	step("the menu", chromedp.Click(chromedp.CSS(`.user-menu summary`)))
 	shot("menu-light")

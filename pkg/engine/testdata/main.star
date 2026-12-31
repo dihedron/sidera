@@ -1,3 +1,8 @@
+"""Greets somebody.
+
+It does so as many times as one asks for.
+"""
+
 load("@op//http", "http")
 load("@op//local", "local")
 

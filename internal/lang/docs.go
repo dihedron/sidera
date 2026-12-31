@@ -155,6 +155,27 @@ func (r *docReader) problem(line int, format string, args ...any) {
 	r.problems = append(r.problems, DocProblem{line, fmt.Sprintf(format, args...)})
 }
 
+// aboutCourse is what a course says of itself, in a sentence and in full: the
+// docstring of its module, and ahead of it that of the function which is run, if
+// that is not main or the module says nothing. A file that does not parse says
+// nothing here: the check of the course has the error.
+func aboutCourse(rel string, src []byte, entry string) (summary, text string) {
+	d, _, err := ReadDocs(rel, src)
+	if err != nil {
+		return "", ""
+	}
+	i := slices.IndexFunc(d.Functions, func(f FuncDoc) bool { return f.Name == entry })
+	if i < 0 || d.Functions[i].Text == "" || entry == DefaultEntry && d.Text != "" {
+		return d.Summary, d.Text
+	}
+	fn := d.Functions[i]
+	lines := strings.Split(fn.Text, "\n")
+	if end := slices.IndexFunc(lines, docHeader.MatchString); end >= 0 {
+		lines = lines[:end]
+	}
+	return fn.Summary, strings.TrimSpace(strings.TrimSpace(strings.Join(lines, "\n")) + "\n\n" + d.Text)
+}
+
 // docstring is the string that the statements begin with, without its
 // indentation, and the line where it begins; "" if there is none.
 func docstring(body []syntax.Stmt) (string, int) {

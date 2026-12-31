@@ -1,6 +1,8 @@
 {
   "label": "//main.star",
   "entry": "main",
+  "summary": "Greets somebody.",
+  "doc": "Greets somebody.\n\nIt does so as many times as one asks for.",
   "params": [
     {
       "name": "who",

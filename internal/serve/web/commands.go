@@ -15,6 +15,7 @@ import (
 // command is something that an operation did on its host, as a page shows it.
 type command struct {
 	Line   string   // as a person would type it
+	Typed  bool     // the line is one of a shell, and no words of ours
 	Facts  []string // the user, the exit code, the time and the like
 	Error  string
 	Script string // the text that ran; empty if there is none, or it is the line
@@ -118,6 +119,7 @@ func commandsOf(events []store.Event) (list []command, err error) {
 // course gave them, which a person wants to see first; the scripts of their own
 // take the directory as the first argument.
 func (c *command) script(op, name string, args []string, text string, fact func(bool, string, ...any)) {
+	c.Typed = true
 	if op == "cmd.raw" {
 		c.Line = text
 		return

@@ -1,32 +1,32 @@
 {{define "content"}}<h1>Project {{.Name}}</h1>
 {{if .URL}}{{template "commits" .}}
 {{if .Administer}}<h2>Approval</h2>
-<div class="card">{{if .Approval}}<p>A new commit is used once somebody has approved it.</p>
-<button class="button-danger" hx-post="/projects/{{.ID}}/approval" hx-vals='{"by": "nobody"}' hx-confirm="Use each new commit of {{.Branch}} at once? Whoever can push to it then runs code on the worker and on the hosts." {{hx}}>Use new commits without approval</button>{{else}}<p>Each new commit is used as soon as it is found. Whoever can push to <span class="mono">{{.Branch}}</span> runs code on the worker and on the hosts.</p>
-<button hx-post="/projects/{{.ID}}/approval" hx-vals='{"by": "person"}' {{hx}}>Ask for approval</button>{{end}}</div>{{end}}{{else}}<p>Its files are in <span class="mono">{{.Directory}}</span>, and run as they are.</p>{{end}}
-<h2>Who is told</h2>
+<div class="card">{{if .Approval}}<p>New commits are used only after approval.</p>
+<button class="button-danger" hx-post="/projects/{{.ID}}/approval" hx-vals='{"by": "nobody"}' hx-confirm="Use new commits of {{.Branch}} without approval? Anyone who can push to the branch can then run code on the worker and on the hosts." {{hx}}>Use new commits without approval</button>{{else}}<p>New commits are used without approval. Anyone who can push to <span class="mono">{{.Branch}}</span> can run code on the worker and on the hosts.</p>
+<button hx-post="/projects/{{.ID}}/approval" hx-vals='{"by": "person"}' {{hx}}>Require approval</button>{{end}}</div>{{end}}{{else}}<p>Local directory <span class="mono">{{.Directory}}</span>. Its files are used as they are, without approval.</p>{{end}}
+<h2>Notifications</h2>
 {{template "rules" .Notify}}{{end}}
 
 {{define "commits"}}{{$p := .}}<section id="commits"{{if .Waits}} hx-get="/projects/{{.ID}}/state" hx-trigger="every 2s" hx-swap="outerHTML" {{hx}}{{end}}>
 <div class="card"><dl class="facts">
   <dt>Repository</dt><dd class="mono">{{.URL}}</dd>
   <dt>Branch</dt><dd class="mono">{{.Branch}}</dd>
-  <dt>Runs use</dt><dd>{{with .Approved}}<span class="mono">{{.}}</span>{{else}}nothing: no commit is approved yet{{end}}</dd>
-  <dt>Looked at</dt><dd role="status">{{if .Waits}}a worker looks for new commits{{else}}{{when .LookedAt}}{{end}}</dd>
+  <dt>Commit in use</dt><dd>{{with .Approved}}<span class="mono">{{.}}</span>{{else}}none: no commit is approved yet{{end}}</dd>
+  <dt>Last checked</dt><dd role="status">{{if .Waits}}checking for new commits…{{else}}{{when .LookedAt}}{{end}}</dd>
   {{with .Error}}<dt>Problem</dt><dd><pre>{{visible .}}</pre></dd>{{end}}
 </dl></div>
-{{if .Approve}}<p><button hx-post="/projects/{{.ID}}/look" {{hx}}{{if .Waits}} disabled{{end}}>Look for new commits now</button></p>{{end}}
+{{if .Approve}}<p><button hx-post="/projects/{{.ID}}/look" {{hx}}{{if .Waits}} disabled{{end}}>Check for new commits</button></p>{{end}}
 <h2>Commits</h2>
 {{range .Revisions}}<article class="card">
 <h3><span class="mono">{{short .Commit}}</span> {{visible .Subject}}</h3>
 <dl class="facts">
   <dt>Commit</dt><dd class="mono">{{.Commit}}</dd>
-  <dt>Author</dt><dd>{{visible .Author}}, {{when .MadeAt}} <span class="muted">as the commit says</span></dd>
+  <dt>Author</dt><dd>{{visible .Author}}, {{when .MadeAt}} <span class="muted">according to the commit</span></dd>
   {{if .ApprovedAt}}<dt>Approved</dt><dd>{{when .ApprovedAt}}, by {{.ApprovedBy}}</dd>{{end}}
   {{with .Problems}}<dt>Problems</dt><dd class="is-failed"><pre>{{visible .}}</pre></dd>{{end}}
 </dl>
-{{if eq .Commit $p.Approved}}<p><span class="badge badge-success">runs use it</span></p>{{else if or .ApprovedAt (eq .Base $p.Approved)}}
-{{if not .ApprovedAt}}<details open><summary>{{if .Base}}Changes since {{short .Base}}{{else}}All its files{{end}}</summary>{{if not .Whole}}<p class="is-failed">Only the first part is shown. Read the rest in the repository before you approve it.</p>{{end}}<pre>{{visible .Changes}}</pre></details>{{end}}
-{{if $p.Approve}}<form method="post" action="/projects/{{$p.ID}}/approve" hx-post="/projects/{{$p.ID}}/approve" hx-confirm="{{if .Problems}}This commit has problems. {{end}}Let runs use commit {{short .Commit}}{{if .ApprovedAt}} again{{end}}?" {{hx}}><input type="hidden" name="commit" value="{{.Commit}}"><input type="hidden" name="base" value="{{$p.Approved}}"><button{{if .Problems}} class="button-danger"{{end}}>{{if .ApprovedAt}}Go back to it{{else}}Approve{{end}}</button></form>{{end}}{{end}}
-</article>{{else}}<p class="muted">None found yet.</p>{{end}}
+{{if eq .Commit $p.Approved}}<p><span class="badge badge-success">in use</span></p>{{else if or .ApprovedAt (eq .Base $p.Approved)}}
+{{if not .ApprovedAt}}<details open><summary>{{if .Base}}Changes since {{short .Base}}{{else}}All its files{{end}}</summary>{{if not .Whole}}<p class="is-failed">The changes are too long to show in full. Read the rest in the repository before you approve them.</p>{{end}}<pre>{{visible .Changes}}</pre></details>{{end}}
+{{if $p.Approve}}<form method="post" action="/projects/{{$p.ID}}/approve" hx-post="/projects/{{$p.ID}}/approve" hx-confirm="{{if .Problems}}This commit has problems. {{end}}Use commit {{short .Commit}}{{if .ApprovedAt}} again{{end}}?" {{hx}}><input type="hidden" name="commit" value="{{.Commit}}"><input type="hidden" name="base" value="{{$p.Approved}}"><button{{if .Problems}} class="button-danger"{{end}}>{{if .ApprovedAt}}Roll back to this commit{{else}}Approve{{end}}</button></form>{{end}}{{end}}
+</article>{{else}}<p class="muted">No commits found yet.</p>{{end}}
 </section>{{end}}

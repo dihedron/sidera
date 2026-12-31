@@ -1,6 +1,6 @@
 == Sending notices
 
-`sidera serve` tells people when a run fails or waits for an answer (<<Telling people>> in Part II). It sends e-mail, posts to Slack and what is like it, and calls webhooks by itself; a plugin adds another way out, such as another chat system or a service that wakes people up.
+`sidera serve` tells people when a run fails or waits for an answer (<<Notifications>> in Part II). It sends e-mail, posts to Slack and what is like it, and calls webhooks by itself; a plugin adds another way out, such as another chat system or a service that wakes people up.
 
 A plugin does one thing: it takes a notice and the settings of a channel, sends it, and says whether that worked. The server does the rest: which event goes where, who may decide that, how often a place hears of something, and trying again. A plugin keeps nothing between two notices.
 
