@@ -17,6 +17,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dihedron/sidera/internal/identity"
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/secret"
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
@@ -35,6 +36,7 @@ type Config struct {
 	Timeout   time.Duration // of a run
 	OpTimeout time.Duration // of an operation that sets none
 	SSH       SSH
+	Identity  identity.SPIFFE // who vouches for a run (.specs/sidera-identity.md §3)
 	Modules   Modules
 	State     State
 
@@ -111,6 +113,10 @@ func Schema() *pluginv1.Schema {
 		field("timeout", duration, text("4h")),
 		field("op_timeout", duration, text("10m")),
 		field("ssh", &pluginv1.Type{Kind: pluginv1.Kind_KIND_RECORD, Record: ssh}, &pluginv1.Value{Kind: &pluginv1.Value_Map{Map: &pluginv1.Map{}}}),
+		field("identity", &pluginv1.Type{Kind: pluginv1.Kind_KIND_RECORD, Record: &pluginv1.Schema{Fields: []*pluginv1.Field{
+			field("spiffe", str, nil),
+			field("id", str, nil),
+		}}}, &pluginv1.Value{Kind: &pluginv1.Value_Map{Map: &pluginv1.Map{}}}),
 		field("modules", &pluginv1.Type{Kind: pluginv1.Kind_KIND_RECORD, Record: &pluginv1.Schema{Fields: []*pluginv1.Field{
 			field("urls", &pluginv1.Type{Kind: pluginv1.Kind_KIND_MAP, Elem: str}, nil),
 			field("timeout", duration, text("2m")),
@@ -222,11 +228,16 @@ func (c *Config) fill(m *pluginv1.Map, refs map[string]secret.Ref) error {
 		if !ok {
 			continue
 		}
-		if !secret.Builtin(r.Backend) {
+		if !secret.Local(r.Backend) {
 			// a run is looked up before the plugins start
-			return fmt.Errorf("%s: %s: want env:NAME or file:PATH, not a reference that a plugin resolves", c.file, name)
+			return fmt.Errorf("%s: %s: want env:NAME or file:PATH, and no other reference", c.file, name)
 		}
 		*to = &r
+	}
+	id := f["identity"].GetMap().GetFields()
+	c.Identity = identity.SPIFFE{Socket: id["spiffe"].GetString_(), ID: id["id"].GetString_()}
+	if err := c.Identity.Check(); err != nil {
+		return fmt.Errorf("%s: %w", c.file, err)
 	}
 	c.Fleet, c.Forks = texts(f["fleet"]), int(forks)
 	c.SSH = SSH{User: ssh["user"].GetString_(), Identities: c.paths(texts(ssh["identities"])), KnownHosts: c.paths(texts(ssh["known_hosts"])), PostQuantum: ssh["post_quantum"].GetString_() == "require"}

@@ -835,3 +835,17 @@ func TestSettleWhileStarting(t *testing.T) {
 		cancel()
 	}
 }
+
+// What go-plugin says of every start does not hide why one failed.
+func TestLastBytes(t *testing.T) {
+	l := &lastBytes{}
+	_, _ = l.Write([]byte(`{"@level":"debug","@message":"plugin address"}` + "\npanic: no licence\n" + `{"@level":"debug","@message":"x"}` + "\n"))
+	if got := l.String(); got != "panic: no licence" {
+		t.Errorf("%q", got)
+	}
+	l = &lastBytes{}
+	_, _ = l.Write([]byte(strings.Repeat("x", stderrTail) + "\nthe end"))
+	if got := l.String(); !strings.HasSuffix(got, "\nthe end") || len(got) != stderrTail {
+		t.Errorf("%d bytes", len(got))
+	}
+}

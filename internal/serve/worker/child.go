@@ -151,12 +151,18 @@ func (s *spec) run(ctx context.Context, events func(context.Context, engine.Even
 // that waits.
 const untimed = -1
 
+// noToken refuses secret("identity:AUDIENCE"). An agent of this machine would
+// say that the server runs, and give all voyages the same identity.
+func noToken(context.Context, string) ([]byte, error) {
+	return nil, errors.New("sidera serve gives runs no identity yet, and identity.spiffe is for the command line")
+}
+
 // start runs the course, or resumes it. A run may be asked to resume before
 // it ever began: then it starts. One that another process still holds is
 // waited for, as a worker that was lost may take a while to let go.
 func (s *spec) start(ctx context.Context, events func(context.Context, engine.Event) error) (*engine.Result, error) {
 	j := s.Job
-	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key}
+	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key, Token: noToken}
 	p, err := engine.Open(j.Directory, o)
 	if err != nil {
 		return nil, err

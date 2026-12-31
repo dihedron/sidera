@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dihedron/sidera/internal/config"
 	"github.com/dihedron/sidera/internal/exitcode"
 	inv "github.com/dihedron/sidera/internal/fleet"
 	"github.com/dihedron/sidera/internal/redact"
@@ -109,7 +110,7 @@ func TestShowErrors(t *testing.T) {
 func TestSecretResolverRedactsErrors(t *testing.T) {
 	t.Setenv("SR_TEST_INV_TOKEN", "topsecret-token-99")
 	red := redact.New()
-	resolve := secretResolver(t.TempDir(), red)
+	resolve := secretResolver(t.TempDir(), &config.Config{}, red)
 	v, err := resolve(context.Background(), secret.Ref{Backend: "env", Location: "SR_TEST_INV_TOKEN"})
 	if err != nil || string(v) != "topsecret-token-99" {
 		t.Fatalf("resolve: %q, %v", v, err)
