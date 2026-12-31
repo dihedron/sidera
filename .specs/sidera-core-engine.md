@@ -1034,39 +1034,10 @@ Decided on Dec 18, 2026:
 Still open:
 
 - [ ] **Trademark.** Confirm “Sidera” is free for a public release.
-- [ ] **Workload identity.** Whether to adopt the SPIFFE design of section 15, and how the controller is authorised to request SVIDs.
+- [x] **Workload identity.** Settled in `sidera-identity.md` (2026-12-31): no identity for each pair of program and host.
 - [x] **Lease takeover.** `/tmp` is sticky, so only the lease owner or root can take over an expired lease. Accepted on Dec 31, 2026: the error says what to remove.
 - [x] **Long commands.** How a command on a target survives a lost connection: `detach = True` on `cmd.run` and `cmd.sh` (`sidera-detached-commands.md`, approved on Dec 31, 2026).
 
-## 15. Workload identity (proposed)
+## 15. Workload identity
 
-*Status: proposal, not part of v1 until the open question in section 14 is settled.*
-
-Each operation could run with a short-lived SPIFFE identity for the pair (program, host), so that what a scriptlet may fetch or call depends on which program is configuring which host, not on a shared automation account. Targets stay agentless: the controller obtains the identity and hands it to the scriptlet.
-
-### Identity
-
-`spiffe://<trust-domain>/sidera/<program-sha256>/<host>`, with selectors `sidera:program:<sha256>` (the entry module and its locked `load()` graph), `sidera:host:<name>`, `sidera:run:<run_id>` and `sidera:op:<namespace.name>`. SPIRE registration entries decide which (program, host) pairs exist, so authorisation lives in SPIRE, not in the program.
-
-### Flow
-
-1. The controller runs next to a SPIRE agent and obtains SVIDs on behalf of its tasks, either through SPIRE’s Delegated Identity API or a custom workload attestor that reports the selectors above.
-2. Before an operation whose manifest declares `wants_identity`, the engine requests a JWT-SVID (audience set by the operation) or an X.509-SVID with a TTL no longer than the operation’s deadline.
-3. The SVID reaches the scriptlet on stdin, like a secret: never in argv, the environment or on disk, and redacted in every event.
-4. The scriptlet presents it to OpenBao/Vault (JWT auth), ligo or another service, which grants only what that (program, host) pair is entitled to.
-
-### Threat model
-
-| Threat | Mitigation | Residual risk |
-| --- | --- | --- |
-| Compromised controller claims any program | Program hash is attested by the controller alone; SPIRE entries limit the pairs it can request | A compromised controller can still act as any registered program: protect it like a CA |
-| Controller requests an SVID for a host it is not configuring | Host selector must match a host known to SPIRE through node attestation (lxd-spiffe, openstack-spiffe) | Hosts without node attestation get weaker guarantees; refuse or flag them |
-| SVID stolen on the target | Short TTL, audience-bound JWTs, stdin only, nothing written to disk | Root on the target can read process memory during the operation |
-| Replay of an SVID by another program | Audience per operation, TTL within the deadline, run ID selector | Window equal to the TTL |
-| Program changed after registration | Hash covers the locked module graph; a changed program gets a different ID and no entry | Registration process must review program changes |
-
-### Open points
-
-- Delegated Identity API or custom attestor on the controller.
-- Whether the host part should come from the target’s own node attestation instead of the controller’s claim, for targets that run a SPIRE agent.
-- How entries are created: by hand, by `sidera` from the fleet, or by ligo.
+See `sidera-identity.md`: SPIFFE says who runs sidera on the command line, and which voyage runs in `sidera serve`. The earlier proposal of this section, an identity for each pair of program and host, was dropped there.
