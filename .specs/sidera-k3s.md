@@ -1,6 +1,6 @@
 # A k3s cluster in the module library
 
-- **Status:** Proposed, 2026-12-31. Backlog B-23
+- **Status:** Approved, 2026-12-31. Backlog B-23
 - **Repository:** `sidera-module-library`, a new module `k3s`. The engine does not change
 - **Related specs:** `sidera-lifecycle.md`, `sidera-module-platforms.md`, `sidera-identity.md`
 
@@ -165,10 +165,10 @@ It fits this machine: 10 GB of memory for the five.
 - An external datastore, other networks than k3s's own, IPv6, GPUs, a private registry.
 - A load balancer for the API, and VRRP.
 
-## 10. To decide
+## 10. Decided, 2026-12-31
 
 1. **The program without k3s's own script** (3.2): its hash is checked, and the module knows what it made. The price: the module has to follow when k3s changes its service.
 2. **etcd on three or five servers, SQLite on one, nothing else** (2).
 3. **The firewall is checked, not changed** (5), and the ports are in the manual.
 4. **`kubeconfig` stays on the servers** unless somebody asks for it (4).
-5. **No operations for what runs in the cluster** (9). If you want sidera to deploy to Kubernetes as well, that is a plugin with a spec of its own.
+5. **No operations for what runs in the cluster** (9). Deploying to Kubernetes would be a plugin with a spec of its own.
