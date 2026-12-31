@@ -1,0 +1,50 @@
+# pkg.package and package; ansible-core has none for Alpine
+state: [packages]
+on: [debian, ubuntu, alma, alma10]
+cases:
+  - name: installed
+    before: command -v apt-get >/dev/null && apt-get update -qq || true
+    sidera: pkg.package(h, name = "tree")
+    ansible: {"package": {"name": "tree", "state": "present"}}
+  - name: there
+    before: |
+      command -v apt-get >/dev/null && apt-get update -qq || true
+      if command -v apt-get >/dev/null; then apt-get install -qq tree >/dev/null; elif command -v dnf >/dev/null; then dnf install -yq tree; else apk add -q tree; fi
+    sidera: pkg.package(h, name = "tree")
+    ansible: {"package": {"name": "tree", "state": "present"}}
+  - name: several
+    before: command -v apt-get >/dev/null && apt-get update -qq || true
+    sidera: pkg.package(h, names = ["tree", "patch"])
+    ansible: {"package": {"name": ["tree", "patch"], "state": "present"}}
+  - name: removed
+    before: |
+      command -v apt-get >/dev/null && apt-get update -qq || true
+      if command -v apt-get >/dev/null; then apt-get install -qq tree >/dev/null; elif command -v dnf >/dev/null; then dnf install -yq tree; else apk add -q tree; fi
+    sidera: pkg.package(h, name = "tree", state = "absent")
+    ansible: {"package": {"name": "tree", "state": "absent"}}
+  - name: removed-with-what-needs-it
+    before: |
+      command -v apt-get >/dev/null && apt-get update -qq || true
+      if command -v apt-get >/dev/null; then apt-get install -qq patch quilt >/dev/null; elif command -v dnf >/dev/null; then dnf install -yq patch patchutils; else apk add -q patch quilt; fi
+    sidera: pkg.package(h, name = "patch", state = "absent")
+    ansible: {"package": {"name": "patch", "state": "absent"}}
+  - name: absent-none
+    before: command -v apt-get >/dev/null && apt-get update -qq || true
+    sidera: pkg.package(h, name = "tree", state = "absent")
+    ansible: {"package": {"name": "tree", "state": "absent"}}
+  - name: absent-unknown
+    before: command -v apt-get >/dev/null && apt-get update -qq || true
+    sidera: pkg.package(h, name = "nosuch-package", state = "absent")
+    ansible: {"package": {"name": "nosuch-package", "state": "absent"}}
+  - name: unknown
+    before: command -v apt-get >/dev/null && apt-get update -qq || true
+    sidera: pkg.package(h, name = "nosuch-package")
+    ansible: {"package": {"name": "nosuch-package", "state": "present"}}
+  - name: one-of-two-unknown
+    before: command -v apt-get >/dev/null && apt-get update -qq || true
+    sidera: pkg.package(h, names = ["tree", "nosuch-package"])
+    ansible: {"package": {"name": ["tree", "nosuch-package"], "state": "present"}}
+  - name: latest
+    before: command -v apt-get >/dev/null && apt-get update -qq || true
+    sidera: pkg.package(h, name = "tree", state = "latest")
+    ansible: {"package": {"name": "tree", "state": "latest"}}

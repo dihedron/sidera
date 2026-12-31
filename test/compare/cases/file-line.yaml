@@ -1,0 +1,213 @@
+# file.line and lineinfile
+cases:
+  - name: added
+    before: printf 'a\nb\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: there
+    before: printf 'a\nb\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a"}}
+  - name: no-newline
+    before: printf 'a\nb' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: no-newline-there
+    before: printf 'a\nb' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "b")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "b"}}
+  - name: empty-file
+    before: ": >f"
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: only-an-empty-line
+    before: printf '\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: empty-line-at-the-end
+    before: printf 'a\n\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: spaces-around
+    before: printf '  a  \n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a"}}
+  - name: line-with-spaces
+    before: printf 'a\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "  c  ")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "  c  "}}
+  - name: utf8
+    before: printf 'caffè\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "tè €")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "tè €"}}
+  - name: latin1
+    before: printf 'caff\350\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: crlf
+    before: printf 'a\r\nb\r\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: crlf-there
+    before: printf 'a\r\nb\r\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a"}}
+  - name: nul
+    before: printf 'a\0b\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: missing-file
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: create
+    sidera: file.line(h, path = "/srv/case/f", line = "c", create = True)
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "create": true}}
+  - name: create-mode
+    sidera: file.line(h, path = "/srv/case/f", line = "c", create = True, mode = "0600")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "create": true, "mode": "0600"}}
+  - name: create-no-directory
+    sidera: file.line(h, path = "/srv/case/d/f", line = "c", create = True)
+    ansible: {"lineinfile": {"path": "/srv/case/d/f", "line": "c", "create": true}}
+  - name: mode-only
+    before: printf 'c\n' >f; chmod 644 f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", mode = "0600")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "mode": "0600"}}
+  - name: keeps-mode
+    before: printf 'a\n' >f; chmod 640 f; chown nobody f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: match
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a=9", match = "^a=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a=9", "regexp": "^a="}}
+  - name: match-already
+    before: printf 'a=1\nb=2\na=9\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a=9", match = "^a=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a=9", "regexp": "^a="}}
+  - name: match-already-first
+    before: printf 'a=9\nb=2\na=1\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a=9", match = "^a=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a=9", "regexp": "^a="}}
+  - name: match-none
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c=9", match = "^c=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c=9", "regexp": "^c="}}
+  - name: match-none-but-there
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "b=2", match = "^c=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "b=2", "regexp": "^c="}}
+  - name: match-last-line-no-newline
+    before: printf 'b=2\na=1' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a=9", match = "^a=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a=9", "regexp": "^a="}}
+  - name: match-crlf
+    before: printf 'a=1\r\nb=2\r\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a=9", match = "^a=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a=9", "regexp": "^a="}}
+  - name: match-end-of-line
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "b=9", match = "2$")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "b=9", "regexp": "2$"}}
+  - name: match-dollar-in-line
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "b=$1", match = "^b=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "b=$1", "regexp": "^b="}}
+  - name: match-backslash-in-line
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "b=\\1", match = "^b=")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "b=\\1", "regexp": "^b="}}
+  - name: after
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", after = "^b")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "insertafter": "^b"}}
+  - name: after-last-match
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", after = "^a")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "insertafter": "^a"}}
+  - name: after-none
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", after = "^z")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "insertafter": "^z"}}
+  - name: after-but-there
+    before: printf 'c\na\nb\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", after = "^b")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "insertafter": "^b"}}
+  - name: after-the-last-no-newline
+    before: printf 'a\nb' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", after = "^b")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "insertafter": "^b"}}
+  - name: before
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", before = "^b")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "insertbefore": "^b"}}
+  - name: before-first-of-two
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", before = "^a")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "insertbefore": "^a", "firstmatch": true}}
+  - name: before-none
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", before = "^z")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "insertbefore": "^z"}}
+  - name: match-and-after
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c=1", match = "^c=", after = "^b")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c=1", "regexp": "^c=", "insertafter": "^b"}}
+  - name: absent
+    before: printf 'a\nb\na\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a", state = "absent")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a", "state": "absent"}}
+  - name: absent-none
+    before: printf 'b\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a", state = "absent")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a", "state": "absent"}}
+  - name: absent-the-only-line
+    before: printf 'a\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a", state = "absent")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a", "state": "absent"}}
+  - name: absent-last-no-newline
+    before: printf 'b\na' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a", state = "absent")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a", "state": "absent"}}
+  - name: absent-crlf
+    before: printf 'a\r\nb\r\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "a", state = "absent")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a", "state": "absent"}}
+  - name: absent-match
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "", match = "^a=", state = "absent")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "regexp": "^a=", "state": "absent"}}
+  - name: absent-missing-file
+    sidera: file.line(h, path = "/srv/case/f", line = "a", state = "absent")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "a", "state": "absent"}}
+  - name: symlink
+    before: printf 'a\n' >real; ln -s real f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: directory
+    before: mkdir f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: read-only-file
+    before: printf 'a\n' >f; chmod 400 f
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: hard-link
+    before: printf 'a\n' >f; ln f g
+    sidera: file.line(h, path = "/srv/case/f", line = "c")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c"}}
+  - name: bad-expression
+    before: printf 'a=1\nb=2\na=3\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", match = "(")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "regexp": "("}}
+  - name: two-lines
+    before: printf 'a\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c\nd")
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c\nd"}}
+  - name: validate
+    before: printf 'a\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", validate = ["grep", "-q", "c", "{}"])
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "validate": "grep -q c %s"}}
+  - name: validate-refuses
+    before: printf 'a\n' >f
+    sidera: file.line(h, path = "/srv/case/f", line = "c", validate = ["grep", "-q", "z", "{}"])
+    ansible: {"lineinfile": {"path": "/srv/case/f", "line": "c", "validate": "grep -q z %s"}}

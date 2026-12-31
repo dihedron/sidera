@@ -1,0 +1,124 @@
+# file.unpack, file.stat, file.find, file.read and cmd, against unarchive, stat, find,
+# slurp, command and shell
+cases:
+  - name: unpacked
+    before: mkdir d
+    sidera: file.unpack(h, src = "a.tar.gz", dest = "/srv/case/d", creates = "/srv/case/d/top/a")
+    ansible: {"unarchive": {"src": "/work/files/a.tar.gz", "dest": "/srv/case/d", "creates": "/srv/case/d/top/a"}}
+  - name: unpacked-tar
+    before: mkdir d
+    sidera: file.unpack(h, src = "a.tar", dest = "/srv/case/d", creates = "/srv/case/d/top/a")
+    ansible: {"unarchive": {"src": "/work/files/a.tar", "dest": "/srv/case/d", "creates": "/srv/case/d/top/a"}}
+  - name: unpacked-zip
+    before: mkdir d
+    sidera: file.unpack(h, src = "a.zip", dest = "/srv/case/d", creates = "/srv/case/d/top/a")
+    ansible: {"unarchive": {"src": "/work/files/a.zip", "dest": "/srv/case/d", "creates": "/srv/case/d/top/a"}}
+  - name: unpacked-already
+    before: mkdir -p d/top; echo old >d/top/a
+    sidera: file.unpack(h, src = "a.tar.gz", dest = "/srv/case/d", creates = "/srv/case/d/top/a")
+    ansible: {"unarchive": {"src": "/work/files/a.tar.gz", "dest": "/srv/case/d", "creates": "/srv/case/d/top/a"}}
+  - name: unpacked-strip
+    before: mkdir d
+    sidera: file.unpack(h, src = "a.tar.gz", dest = "/srv/case/d", creates = "/srv/case/d/a", strip = 1)
+    ansible: {"unarchive": {"src": "/work/files/a.tar.gz", "dest": "/srv/case/d", "creates": "/srv/case/d/a", "extra_opts": ["--strip-components=1"]}}
+  - name: unpacked-no-directory
+    sidera: file.unpack(h, src = "a.tar.gz", dest = "/srv/case/d", creates = "/srv/case/d/top/a")
+    ansible: {"unarchive": {"src": "/work/files/a.tar.gz", "dest": "/srv/case/d", "creates": "/srv/case/d/top/a"}}
+  - name: unpacked-over-other-files
+    before: mkdir -p d/top; echo old >d/top/mine
+    sidera: file.unpack(h, src = "a.tar.gz", dest = "/srv/case/d", creates = "/srv/case/d/top/a")
+    ansible: {"unarchive": {"src": "/work/files/a.tar.gz", "dest": "/srv/case/d", "creates": "/srv/case/d/top/a"}}
+  - name: unpacked-no-archive
+    before: mkdir d
+    sidera: file.unpack(h, src = "hello.txt", dest = "/srv/case/d", creates = "/srv/case/d/top/a")
+    ansible: {"unarchive": {"src": "/work/files/hello.txt", "dest": "/srv/case/d", "creates": "/srv/case/d/top/a"}}
+  - name: stat-file
+    before: printf 'abc' >f; chmod 4750 f; chown nobody f
+    sidera: file.stat(h, path = "/srv/case/f")
+    ansible: {"stat": {"path": "/srv/case/f"}}
+    value: {"sidera": "r.out.mode + ' ' + r.out.owner + ' ' + str(r.out.size)", "ansible": "r.stat.mode + ' ' + r.stat.pw_name + ' ' + r.stat.size|string"}
+  - name: stat-nothing
+    sidera: file.stat(h, path = "/srv/case/f")
+    ansible: {"stat": {"path": "/srv/case/f"}}
+    value: {"sidera": "r.out.exists", "ansible": "r.stat.exists"}
+  - name: stat-directory
+    before: mkdir f; chmod 1777 f
+    sidera: file.stat(h, path = "/srv/case/f")
+    ansible: {"stat": {"path": "/srv/case/f"}}
+    value: {"sidera": "r.out.type == 'directory' and r.out.mode", "ansible": "r.stat.isdir and r.stat.mode"}
+  - name: stat-dangling-link
+    before: ln -s nowhere f
+    sidera: file.stat(h, path = "/srv/case/f")
+    ansible: {"stat": {"path": "/srv/case/f"}}
+    value: {"sidera": "str(r.out.exists) + ' ' + r.out.type", "ansible": "r.stat.exists|string + ' ' + ('link' if r.stat.islnk else '')"}
+  - name: stat-checksum
+    before: printf 'abc' >f
+    sidera: file.stat(h, path = "/srv/case/f", checksum = True)
+    ansible: {"stat": {"path": "/srv/case/f", "checksum_algorithm": "sha256"}}
+    value: {"sidera": "r.out.sha256", "ansible": "r.stat.checksum"}
+  - name: find-by-name
+    before: "mkdir -p d/e; : >d/a.log; : >d/e/b.log; : >d/c.txt; ln -s a.log d/l.log"
+    sidera: file.find(h, root = "/srv/case/d", glob = "*.log")
+    ansible: {"find": {"paths": "/srv/case/d", "patterns": "*.log", "recurse": true, "file_type": "file"}}
+    value: {"sidera": "','.join(r.out.paths)", "ansible": "r.files|map(attribute='path')|sort|join(',')"}
+  - name: find-hidden
+    before: "mkdir d; : >d/.a; : >d/b"
+    sidera: file.find(h, root = "/srv/case/d")
+    ansible: {"find": {"paths": "/srv/case/d", "recurse": true, "hidden": true}}
+    value: {"sidera": "','.join(r.out.paths)", "ansible": "r.files|map(attribute='path')|sort|join(',')"}
+  - name: find-directories
+    before: "mkdir -p d/e/f; : >d/a"
+    sidera: file.find(h, root = "/srv/case/d", type = "directory")
+    ansible: {"find": {"paths": "/srv/case/d", "recurse": true, "file_type": "directory"}}
+    value: {"sidera": "','.join(r.out.paths)", "ansible": "r.files|map(attribute='path')|sort|join(',')"}
+  - name: find-large
+    before: mkdir d; printf 12345 >d/a; printf 1234 >d/b
+    sidera: file.find(h, root = "/srv/case/d", min_size = 5)
+    ansible: {"find": {"paths": "/srv/case/d", "recurse": true, "size": "5"}}
+    value: {"sidera": "','.join(r.out.paths)", "ansible": "r.files|map(attribute='path')|sort|join(',')"}
+  - name: find-old
+    before: "mkdir d; : >d/a; : >d/b; touch -d '2020-01-01 00:00:00' d/a"
+    sidera: file.find(h, root = "/srv/case/d", older_than_days = 2)
+    ansible: {"find": {"paths": "/srv/case/d", "recurse": true, "age": "2d"}}
+    value: {"sidera": "','.join(r.out.paths)", "ansible": "r.files|map(attribute='path')|sort|join(',')"}
+  - name: find-no-directory
+    sidera: file.find(h, root = "/srv/case/d")
+    ansible: {"find": {"paths": "/srv/case/d", "recurse": true}}
+    value: {"sidera": "','.join(r.out.paths)", "ansible": "r.files|map(attribute='path')|sort|join(',')"}
+  - name: read
+    before: printf 'caffè\n' >f
+    sidera: file.read(h, path = "/srv/case/f")
+    ansible: {"slurp": {"src": "/srv/case/f"}}
+    value: {"sidera": "r.out.text", "ansible": "r.content|b64decode"}
+  - name: read-nothing
+    sidera: file.read(h, path = "/srv/case/f")
+    ansible: {"slurp": {"src": "/srv/case/f"}}
+  - name: creates
+    sidera: cmd.ensure(h, check = "test -e /srv/case/f", script = "echo x >/srv/case/f")
+    ansible: {"shell": {"cmd": "echo x >/srv/case/f", "creates": "/srv/case/f"}}
+  - name: creates-already
+    before: ": >f"
+    sidera: cmd.ensure(h, check = "test -e /srv/case/f", script = "echo x >/srv/case/f")
+    ansible: {"shell": {"cmd": "echo x >/srv/case/f", "creates": "/srv/case/f"}}
+  - name: fails
+    sidera: cmd.ensure(h, check = "test -e /srv/case/f", script = "exit 3")
+    ansible: {"shell": {"cmd": "exit 3", "creates": "/srv/case/f"}}
+  - name: command
+    sidera: cmd.run(h, argv = ["cp", "/etc/hostname", "/srv/case/a b"])
+    ansible: {"command": {"argv": ["cp", "/etc/hostname", "/srv/case/a b"]}}
+  - name: command-output
+    sidera: cmd.run(h, argv = ["printf", "a\\n\\n"])
+    ansible: {"command": {"argv": ["printf", "a\\n\\n"]}}
+    value: {"sidera": "r.out.stdout", "ansible": "r.stdout"}
+  - name: command-fails
+    sidera: cmd.run(h, argv = ["false"])
+    ansible: {"command": {"argv": ["false"]}}
+  - name: command-not-there
+    sidera: cmd.run(h, argv = ["nosuch"])
+    ansible: {"command": {"argv": ["nosuch"]}}
+  - name: shell-pipe
+    sidera: cmd.sh(h, script = "false | true; echo x >/srv/case/f")
+    ansible: {"shell": {"cmd": "false | true; echo x >/srv/case/f"}}
+  - name: shell-fails-in-the-middle
+    sidera: cmd.sh(h, script = "false; echo x >/srv/case/f")
+    ansible: {"shell": {"cmd": "false; echo x >/srv/case/f"}}

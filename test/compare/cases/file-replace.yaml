@@ -1,0 +1,89 @@
+# file.replace and replace
+cases:
+  - name: all
+    before: printf 'foo bar\nfoo\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo", "replace": "x"}}
+  - name: none
+    before: printf 'a\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo", "replace": "x"}}
+  - name: removed
+    before: printf 'foo bar\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo ")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo "}}
+  - name: group
+    before: printf 'k=1\nk=2\n' >f
+    sidera: 'file.replace(h, path = "/srv/case/f", regex = "k=([0-9])", repl = "n: $1")'
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "k=([0-9])", "replace": "n: \\1"}}
+  - name: named-group
+    before: printf 'k=1\n' >f
+    sidera: 'file.replace(h, path = "/srv/case/f", regex = "k=(?P<v>[0-9])", repl = "n: ${v}")'
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "k=(?P<v>[0-9])", "replace": "n: \\g<v>"}}
+  - name: line-start
+    before: printf 'ab\nab\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "^a", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "^a", "replace": "x"}}
+  - name: line-end
+    before: printf 'ab\nab\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "b$", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "b$", "replace": "x"}}
+  - name: line-end-no-newline
+    before: printf 'ab\nab' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "b$", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "b$", "replace": "x"}}
+  - name: over-lines
+    before: printf 'a\nb\nc\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "a\nb", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "a\nb", "replace": "x"}}
+  - name: whole-lines-away
+    before: printf 'a\nfoo\nb\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "^foo\n")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "^foo\n"}}
+  - name: dot-is-one-line
+    before: printf 'a1\na2\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "a.+", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "a.+", "replace": "x"}}
+  - name: crlf
+    before: printf 'ab\r\nab\r\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "a", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "a", "replace": "x"}}
+  - name: crlf-line-end
+    before: printf 'ab\r\nab\r\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "b$", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "b$", "replace": "x"}}
+  - name: latin1
+    before: printf 'caff\350 foo\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo", "replace": "x"}}
+  - name: utf8
+    before: printf 'caffè foo\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "caff.", repl = "tè")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "caff.", "replace": "tè"}}
+  - name: dollar
+    before: printf 'foo\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo", repl = "$$5")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo", "replace": "$5"}}
+  - name: changes-its-own-result
+    before: printf 'foo\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo", repl = "foofoo")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo", "replace": "foofoo"}}
+  - name: empty-match
+    before: printf 'ab\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "x*", repl = "-")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "x*", "replace": "-"}}
+  - name: same-text
+    before: printf 'foo\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo", repl = "foo")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo", "replace": "foo"}}
+  - name: missing-file
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo", "replace": "x"}}
+  - name: bad-expression
+    before: printf 'a\n' >f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "(", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "(", "replace": "x"}}
+  - name: symlink
+    before: printf 'foo\n' >real; ln -s real f
+    sidera: file.replace(h, path = "/srv/case/f", regex = "foo", repl = "x")
+    ansible: {"replace": {"path": "/srv/case/f", "regexp": "foo", "replace": "x"}}

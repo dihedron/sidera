@@ -1,0 +1,146 @@
+# user.user and user.group, against user and group
+state: [users]
+cases:
+  - name: group
+    sidera: user.group(h, name = "shop")
+    ansible: {"group": {"name": "shop"}}
+  - name: group-there
+    before: groupadd shop 2>/dev/null || addgroup shop
+    sidera: user.group(h, name = "shop")
+    ansible: {"group": {"name": "shop"}}
+  - name: group-gid
+    sidera: user.group(h, name = "shop", gid = 4321)
+    ansible: {"group": {"name": "shop", "gid": 4321}}
+  - name: group-other-gid
+    before: groupadd -g 4000 shop 2>/dev/null || addgroup -g 4000 shop
+    sidera: user.group(h, name = "shop", gid = 4321)
+    ansible: {"group": {"name": "shop", "gid": 4321}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: group-gid-taken
+    before: groupadd -g 4321 other 2>/dev/null || addgroup -g 4321 other
+    sidera: user.group(h, name = "shop", gid = 4321)
+    ansible: {"group": {"name": "shop", "gid": 4321}}
+  - name: group-system
+    sidera: user.group(h, name = "shop", system = True)
+    ansible: {"group": {"name": "shop", "system": true}}
+  - name: group-absent
+    before: groupadd shop 2>/dev/null || addgroup shop
+    sidera: user.group(h, name = "shop", state = "absent")
+    ansible: {"group": {"name": "shop", "state": "absent"}}
+  - name: group-absent-none
+    sidera: user.group(h, name = "shop", state = "absent")
+    ansible: {"group": {"name": "shop", "state": "absent"}}
+  - name: group-absent-primary
+    before: useradd -m shop 2>/dev/null || adduser -D shop
+    sidera: user.group(h, name = "shop", state = "absent")
+    ansible: {"group": {"name": "shop", "state": "absent"}}
+  - name: user
+    sidera: user.user(h, name = "shop")
+    ansible: {"user": {"name": "shop"}}
+  - name: user-there
+    before: useradd -m shop 2>/dev/null || adduser -D shop
+    sidera: user.user(h, name = "shop")
+    ansible: {"user": {"name": "shop"}}
+  - name: user-uid
+    sidera: user.user(h, name = "shop", uid = 4321)
+    ansible: {"user": {"name": "shop", "uid": 4321}}
+  - name: user-uid-taken
+    before: useradd -u 4321 -m other 2>/dev/null || adduser -D -u 4321 other
+    sidera: user.user(h, name = "shop", uid = 4321)
+    ansible: {"user": {"name": "shop", "uid": 4321}}
+  - name: user-everything
+    before: groupadd -g 4000 crew 2>/dev/null || addgroup -g 4000 crew
+    sidera: user.user(h, name = "shop", uid = 4321, group = "crew", shell = "/bin/sh", home = "/srv/shop", comment = "The Shop")
+    ansible: {"user": {"name": "shop", "uid": 4321, "group": "crew", "shell": "/bin/sh", "home": "/srv/shop", "comment": "The Shop"}}
+  - name: user-whose-group-is-there
+    before: groupadd shop 2>/dev/null || addgroup shop
+    sidera: user.user(h, name = "shop")
+    ansible: {"user": {"name": "shop"}}
+  - name: user-whose-group-is-there-named
+    before: groupadd shop 2>/dev/null || addgroup shop
+    sidera: user.user(h, name = "shop", group = "shop")
+    ansible: {"user": {"name": "shop", "group": "shop"}}
+  - name: user-home-is-there
+    before: mkdir /home/shop; echo x >/home/shop/x
+    sidera: user.user(h, name = "shop")
+    ansible: {"user": {"name": "shop"}}
+  - name: user-no-home
+    sidera: user.user(h, name = "shop", create_home = False)
+    ansible: {"user": {"name": "shop", "create_home": false}}
+  - name: user-system
+    sidera: user.user(h, name = "shop", system = True)
+    ansible: {"user": {"name": "shop", "system": true}}
+  - name: user-system-no-home
+    sidera: user.user(h, name = "shop", system = True, create_home = False)
+    ansible: {"user": {"name": "shop", "system": true, "create_home": false}}
+  - name: user-groups
+    before: groupadd one 2>/dev/null || addgroup one; groupadd two 2>/dev/null || addgroup two
+    sidera: user.user(h, name = "shop", groups = ["one", "two"])
+    ansible: {"user": {"name": "shop", "groups": ["one", "two"]}}
+  - name: user-groups-missing
+    sidera: user.user(h, name = "shop", groups = ["nosuch"])
+    ansible: {"user": {"name": "shop", "groups": ["nosuch"]}}
+  - name: user-group-missing
+    sidera: user.user(h, name = "shop", group = "nosuch")
+    ansible: {"user": {"name": "shop", "group": "nosuch"}}
+  - name: user-group-added
+    before: groupadd one; groupadd two; useradd -m -G one shop
+    sidera: user.user(h, name = "shop", groups = ["two"], append = True)
+    ansible: {"user": {"name": "shop", "groups": ["two"], "append": true}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-groups-replaced
+    before: groupadd one; groupadd two; useradd -m -G one shop
+    sidera: user.user(h, name = "shop", groups = ["two"])
+    ansible: {"user": {"name": "shop", "groups": ["two"]}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-groups-emptied
+    before: groupadd one; useradd -m -G one shop
+    sidera: user.user(h, name = "shop", groups = [])
+    ansible: {"user": {"name": "shop", "groups": []}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-groups-with-the-primary
+    before: groupadd one; useradd -m -G one shop
+    sidera: user.user(h, name = "shop", groups = ["one", "shop"])
+    ansible: {"user": {"name": "shop", "groups": ["one", "shop"]}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-shell-changed
+    before: useradd -m -s /bin/bash shop
+    sidera: user.user(h, name = "shop", shell = "/bin/sh")
+    ansible: {"user": {"name": "shop", "shell": "/bin/sh"}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-uid-changed
+    before: useradd -m -u 4000 shop; echo x >/home/shop/x; chown shop /home/shop/x
+    sidera: user.user(h, name = "shop", uid = 4321)
+    ansible: {"user": {"name": "shop", "uid": 4321}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-comment-changed
+    before: useradd -m -c old shop
+    sidera: user.user(h, name = "shop", comment = "new")
+    ansible: {"user": {"name": "shop", "comment": "new"}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-comment-emptied
+    before: useradd -m -c old shop
+    sidera: user.user(h, name = "shop", comment = "")
+    ansible: {"user": {"name": "shop", "comment": ""}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-home-changed
+    before: useradd -m shop; echo x >/home/shop/x
+    sidera: user.user(h, name = "shop", home = "/home/other")
+    ansible: {"user": {"name": "shop", "home": "/home/other"}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-primary-group-changed
+    before: groupadd one; useradd -m shop
+    sidera: user.user(h, name = "shop", group = "one")
+    ansible: {"user": {"name": "shop", "group": "one"}}
+    on: [debian, ubuntu, alma, alma10]
+  - name: user-absent
+    before: useradd -m shop 2>/dev/null || adduser -D shop
+    sidera: user.user(h, name = "shop", state = "absent")
+    ansible: {"user": {"name": "shop", "state": "absent"}}
+  - name: user-absent-and-home
+    before: useradd -m shop 2>/dev/null || adduser -D shop
+    sidera: user.user(h, name = "shop", state = "absent", remove_home = True)
+    ansible: {"user": {"name": "shop", "state": "absent", "remove": true}}
+  - name: user-absent-none
+    sidera: user.user(h, name = "shop", state = "absent")
+    ansible: {"user": {"name": "shop", "state": "absent"}}

@@ -57,6 +57,15 @@ clean: ## clean the binary directory
 lab: ## run the engine against real targets in containers (Debian, Ubuntu, AlmaLinux, Alpine); needs docker
 	@go test -count=1 -tags lab -v -timeout 15m ./internal/lab
 
+# CASE is a part of the names of the cases that make compare runs, such as
+# file-line/; SYSTEM is one of the systems, such as debian
+CASE ?=
+SYSTEM ?=
+
+.PHONY: compare
+compare: ## compare the operations with the modules of Ansible, all cases or CASE=... on all systems or SYSTEM=..., then random cases; needs docker
+	@CASE=$(CASE) SYSTEM=$(SYSTEM) go test -count=1 -tags lab -timeout 40m $(if $(CASE),-run TestCompare) ./test/compare
+
 .PHONY: lab-vms
 lab-vms: ## run the engine against the virtual machines of test/lab, restarts included; needs LXD and "test/lab/lab.sh up"
 	@test/lab/lab.sh test

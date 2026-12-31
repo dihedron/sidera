@@ -1,0 +1,265 @@
+# Where sidera and Ansible are meant to differ, for people who come from
+# Ansible: the manual's chapter "Coming from Ansible" is made from this file
+# (go test ./docs -update). "cases" has the cases that show it, with the kinds of
+# differences as verdict_test.go names them; make compare fails if another one
+# appears, and if one of these is gone. "open" says that it is not decided yet:
+# the manual leaves it out.
+- title: All operations on files
+  operations: [file.line, file.block, file.replace, file.content, file.attrs, file.directory]
+  modules: [lineinfile, blockinfile, replace, copy, file]
+  differences:
+    - why: >-
+        An operation that writes does not follow a symbolic link at its path: it
+        fails and names the link. Give the path of the file itself. Ansible changes
+        the file that the link leads to, or puts a file in the place of the link.
+      cases:
+        file-line/symlink: [simulation, failure, state, again]
+        file-block/symlink: [simulation, failure, state, again]
+        file-replace/symlink: [simulation, failure, state, again]
+        file-write/over-a-link: [simulation, failure, state, again]
+        file-write/over-a-dangling-link: [simulation, failure, state, again]
+        file-write/attrs-link: [simulation, failure, state, again]
+        file-write/directory-link-mode: [simulation, failure, state, again]
+        file-write/directory-over-a-link: [failure, again]
+    - why: >-
+        Files are bytes. A file that is not UTF-8 is changed like any other, where
+        Ansible fails.
+      cases:
+        file-line/latin1: [simulation, failure, state, again]
+        file-replace/latin1: [simulation, failure, state, again]
+    - why: >-
+        Directories above the path are made only with `parents = True`, and they get
+        the usual mode. Ansible makes those above a directory without being asked,
+        with the mode of the last one.
+      cases:
+        file-line/create-no-directory: [failure, state, again]
+        file-write/directory-no-parent: [failure, state, again]
+        file-write/directory-parents: [state]
+    - why: >-
+        A simulation that finds something in the way gives a warning and goes on,
+        as an earlier step of the course may put it right. The run fails. Ansible's
+        check mode fails at once.
+      cases:
+        file-line/missing-file: [simulation]
+        file-line/directory: [simulation]
+        file-block/missing-file: [simulation]
+        file-replace/missing-file: [simulation]
+        file-write/over-a-directory: [simulation]
+        file-write/directory-over-a-file: [simulation]
+        file-write/link-over-a-file: [simulation]
+        file-write/link-over-a-full-directory: [simulation]
+        file-write/attrs-nothing: [simulation]
+        files-other/read-nothing: [simulation]
+    - open: true
+      why: Lines that end with CR and LF. sidera keeps them, but takes the CR for a part of the line.
+      cases:
+        file-line/crlf: [state]
+        file-line/crlf-there: [simulation, changed, state]
+        file-line/match-crlf: [state]
+        file-line/absent-crlf: [simulation, changed, state]
+        file-replace/crlf: [state]
+        file-replace/crlf-line-end: [simulation, changed, state]
+- title: Lines
+  operations: [file.line]
+  modules: [lineinfile]
+  differences:
+    - why: >-
+        A line that is there already stays as it is, also if it is the last one and
+        has no newline. Ansible adds the newline and reports a change.
+      cases:
+        file-line/no-newline-there: [simulation, changed, state]
+    - why: >-
+        A line that goes after the last one, which has no newline, becomes a line of
+        its own. Ansible joins them, and adds the line again with each run.
+      cases:
+        file-line/after-the-last-no-newline: [state, again]
+    - why: >-
+        `line` is one line: a text with a newline in it is refused, as the next run
+        would not find it. Use `file.block`.
+      cases:
+        file-line/two-lines: [simulation, failure, state, again]
+    - open: true
+      why: state = "absent" fails if the file is not there. For Ansible there is nothing to do.
+      cases:
+        file-line/absent-missing-file: [failure, again]
+- title: Blocks
+  operations: [file.block]
+  modules: [blockinfile]
+  differences:
+    - why: >-
+        A block whose last marker is the end of the file, without a newline, is
+        found. Ansible adds the block a second time.
+      cases:
+        file-block/replaced-at-the-end-no-newline: [state]
+        file-block/there-no-newline: [simulation, changed, state]
+    - why: >-
+        If one marker is missing or they are in the wrong order, the operation fails,
+        as nobody can say which lines are the block. Ansible adds another block, or
+        replaces what is between the markers.
+      cases:
+        file-block/only-the-first-marker: [simulation, failure, state, again]
+        file-block/only-the-last-marker: [simulation, failure, state, again]
+        file-block/markers-in-the-wrong-order: [simulation, failure, state, again]
+    - why: >-
+        `before` puts a new block before the first line that matches. Ansible's
+        `insertbefore` takes the last one.
+      cases:
+        file-block/before-first-of-two: [state]
+    - why: >-
+        An empty block means that there is none, so `create` makes no file for it.
+        Ansible makes an empty file.
+      cases:
+        file-block/create-empty: [simulation, changed, state]
+    - open: true
+      why: If the block is in the file twice, sidera changes the first one and Ansible the last.
+      cases:
+        file-block/twice: [state]
+- title: Expressions
+  operations: [file.replace]
+  modules: [replace]
+  differences:
+    - why: >-
+        An expression that still matches after the replacement is refused, as each run
+        would change the file again. So is one that matches the empty text. Ansible
+        changes the file with every run.
+      cases:
+        file-replace/changes-its-own-result: [simulation, failure, state, again]
+        file-replace/empty-match: [simulation, failure, state, again]
+- title: Files, directories and links
+  operations: [file.content, file.copy, file.directory, file.link, file.absent, file.attrs]
+  modules: [copy, file]
+  differences:
+    - why: >-
+        Nothing is left behind when the owner or the group does not exist. Ansible
+        fails too, but the new file is there already, and belongs to root.
+      cases:
+        file-write/owner-that-is-not-there: [state]
+    - why: >-
+        A link may lead to something that does not exist yet. Ansible wants `force`
+        for it.
+      cases:
+        file-write/link-to-nothing: [simulation, failure, state, again]
+    - why: >-
+        A link never takes the place of a directory, not even of an empty one with
+        `force = True`: remove the directory with `file.absent` first.
+      cases:
+        file-write/link-over-an-empty-directory: [simulation, failure, state, again]
+    - why: >-
+        A directory that has something in it is removed only with `recurse = True`.
+        Ansible's `state: absent` removes it with all that is in it.
+      cases:
+        file-write/absent-full-directory: [failure, state, again]
+    - why: >-
+        `file.attrs` with `recurse` leaves symbolic links alone. Ansible gives the
+        links themselves another owner.
+      cases:
+        file-write/attrs-tree: [state]
+- title: Archives and searching
+  operations: [file.unpack, file.find]
+  modules: [unarchive, find]
+  differences:
+    - why: >-
+        A simulation says that an archive would be unpacked, and fails for a file
+        that is no archive. Ansible's check mode skips the task or passes it.
+      cases:
+        files-other/unpacked: [simulation]
+        files-other/unpacked-tar: [simulation]
+        files-other/unpacked-strip: [simulation]
+        files-other/unpacked-over-other-files: [simulation]
+        files-other/unpacked-no-archive: [simulation]
+    - why: >-
+        `file.unpack` makes the directory it unpacks into. Ansible wants it to be
+        there.
+      cases:
+        files-other/unpacked-no-directory: [simulation, failure, state, again]
+    - why: >-
+        `file.find` with `type = "directory"` has the directory where it begins in
+        its answer too.
+      cases:
+        files-other/find-directories: [value]
+    - why: >-
+        Searching a directory that does not exist fails. Ansible finds nothing.
+      cases:
+        files-other/find-no-directory: [failure, again]
+- title: Commands
+  operations: [cmd.run, cmd.sh]
+  modules: [command, shell]
+  differences:
+    - why: >-
+        In a simulation a command counts as a change, as nobody knows what it does.
+        Ansible's check mode skips it. For a command that only reads there is
+        `cmd.query`, which runs in a simulation too.
+      cases:
+        files-other/command: [simulation]
+        files-other/command-output: [simulation]
+        files-other/command-fails: [simulation]
+        files-other/command-not-there: [simulation]
+        files-other/shell-pipe: [simulation]
+        files-other/shell-fails-in-the-middle: [simulation]
+    - why: >-
+        `stdout` is what the command printed, with the newline at its end. Use
+        `.strip()` where it is in the way.
+      cases:
+        files-other/command-output: [value]
+    - why: >-
+        `cmd.sh` stops at the first command that fails, as with `set -e`. For Ansible
+        only the last one counts.
+      cases:
+        files-other/shell-fails-in-the-middle: [failure, state, again]
+- title: Users
+  operations: [user.user]
+  modules: [user]
+  differences:
+    - why: >-
+        `home` for a user that exists changes the entry of the user only. Ansible
+        makes the new directory as well; neither moves the files. Use
+        `file.directory` for it.
+      on: [debian, ubuntu, alma, alma10]
+      cases:
+        users/user-home-changed: [state]
+    - why: >-
+        If there is a group with the name of a new user, it becomes the user's
+        primary group. On Alpine, Ansible fails.
+      on: [alpine]
+      cases:
+        users/user-whose-group-is-there: [failure, state, again]
+- title: Packages
+  operations: [pkg.package]
+  modules: [package]
+  differences:
+    - why: >-
+        A simulation does not know whether the repositories have a package, as it does
+        not refresh their lists: it predicts that it is installed. Ansible's check mode
+        fails if the lists on the host do not have it.
+      cases:
+        packages/unknown: [simulation]
+        packages/one-of-two-unknown: [simulation]
+    - why: >-
+        With dnf, removing a package also removes what was installed only for it, as
+        `dnf remove` does. Ansible leaves that, unless it gets `autoremove`.
+      on: [alma, alma10]
+      cases:
+        packages/removed-with-what-needs-it: [state]
+- title: Services
+  operations: [service.service]
+  modules: [service, systemd_service]
+  differences:
+    - why: >-
+        A simulation predicts a change for a service that does not exist, with a
+        warning: an earlier step of the course may bring it.
+      on: [debian, ubuntu, alma, alma10]
+      cases:
+        services/unknown-started: [simulation]
+        services/unknown-stopped: [simulation]
+        services/unknown-disabled: [simulation]
+    - why: >-
+        `masked = True` also disables the service. If the mask is taken away, it does
+        not start at boot until the course enables it.
+      cases:
+        services/masked-while-enabled: [state]
+    - open: true
+      why: On Alpine, stopping or disabling a service that does not exist fails. For Ansible there is nothing to do.
+      on: [alpine]
+      cases:
+        services/unknown-stopped: [simulation, failure, again]
+        services/unknown-disabled: [simulation, failure, again]

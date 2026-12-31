@@ -1,0 +1,52 @@
+== Coming from Ansible
+
+This chapter is for people who know Ansible: which thing of sidera is which of theirs, which operation stands for which module, and where the two do not do the same.
+
+=== The words
+
+[cols="1,1,3"]
+|===
+| Ansible | sidera | What is different
+
+| playbook | course | A program in Starlark, not a list of tasks. Loops and conditions are those of the language.
+| inventory | fleet | Hosts and groups, in `fleet.star` or in an inventory of Ansible, YAML or INI. The course says which hosts it wants.
+| task | operation call | It returns a result: `r.changed`, `r.out`. Nothing has to be registered.
+| role, collection | module | A file with functions, loaded with `load()`.
+| variables | parameters and arguments | They have types, and one place where they come from. There is no order of precedence.
+| facts | `facts.gather` | Only when the course asks for them.
+| handler | `if r.changed:` | The course calls what has to follow, where it has to.
+| `become` | `_become = True` | An argument of the call, or the setting of the host.
+| check mode | `sidera course simulate` | Values that only the run can know are Unknown.
+| `ignore_errors`, `rescue` | `attempt()` | It returns the error as a value.
+| vault | secrets | References to a source, such as a file, a variable of the environment, OpenBao or SOPS.
+|===
+
+=== The modules
+
+[cols="1,2"]
+|===
+| Module | Operation
+
+| `command`, `shell`, `script` | `cmd.run`, `cmd.sh`; `cmd.query` for what only reads, `cmd.ensure` for a script that says whether it changed something
+| `raw` | `cmd.raw`
+| `copy`, `template` | `file.copy`, `file.tree`, `file.content`, with `template.render` for a template
+| `file` | `file.directory`, `file.link`, `file.absent`, `file.attrs`
+| `lineinfile`, `blockinfile`, `replace` | `file.line`, `file.block`, `file.replace`
+| `fetch`, `slurp` | `file.fetch`, `file.read`
+| `stat`, `find`, `tempfile` | `file.stat`, `file.find`, `file.tempdir`
+| `get_url`, `unarchive` | `file.download`, `file.unpack`
+| `user`, `group` | `user.user`, `user.group`
+| `package` | `pkg.package`
+| `service`, `systemd_service`, `sysvinit` | `service.service`, `service.restart`, `service.reload`
+| `setup`, `package_facts`, `service_facts`, `mount_facts` | `facts.gather` with its `subsets`
+| `getent` | `facts.getent`
+| `ping`, `reboot`, `hostname` | `conn.ping`, `system.reboot`, `system.hostname`
+| `uri` | `http.request`, from the controller
+| `wait_for`, `wait_for_connection` | `wait_for`
+|===
+
+Modules for one distribution or one product, such as `apt_repository`, `cron` or `pip`, have their counterparts in https://github.com/dihedron/sidera-module-library[sidera's module library].
+
+=== What they do differently
+
+sidera's operations are compared with Ansible's modules: the same case is run through both on two hosts that are the same, on Debian, Ubuntu, AlmaLinux 9 and 10, and Alpine, and then the hosts are compared. In most of the cases both do the same. The differences below are meant.

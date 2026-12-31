@@ -1,0 +1,135 @@
+# file.block and blockinfile
+cases:
+  - name: added
+    before: printf 'a\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k\nl", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k\nl", "marker": "# {mark} x"}}
+  - name: newline-at-the-end-of-the-block
+    before: printf 'a\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k\n", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k\n", "marker": "# {mark} x"}}
+  - name: newlines-at-the-end-of-the-block
+    before: printf 'a\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k\n\n", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k\n\n", "marker": "# {mark} x"}}
+  - name: newline-at-the-start-of-the-block
+    before: printf 'a\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "\nk", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "\nk", "marker": "# {mark} x"}}
+  - name: spaces
+    before: printf 'a\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "  k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "  k", "marker": "# {mark} x"}}
+  - name: there
+    before: printf 'a\n# BEGIN x\nk\n# END x\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}
+  - name: replaced
+    before: printf 'a\n# BEGIN x\nk\n# END x\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "l\nm", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "l\nm", "marker": "# {mark} x"}}
+  - name: replaced-at-the-end-no-newline
+    before: printf 'a\n# BEGIN x\nk\n# END x' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "l", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "l", "marker": "# {mark} x"}}
+  - name: there-no-newline
+    before: printf 'a\n# BEGIN x\nk\n# END x' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}
+  - name: no-newline
+    before: printf 'a' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}
+  - name: empty-file
+    before: ": >f"
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}
+  - name: emptied
+    before: printf 'a\n# BEGIN x\nk\n# END x\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "", "marker": "# {mark} x"}}
+  - name: empty-none-there
+    before: printf 'a\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "", "marker": "# {mark} x"}}
+  - name: removed
+    before: printf 'a\n# BEGIN x\nk\n# END x\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "state": "absent", "marker": "# {mark} x"}}
+  - name: removed-all-there-is
+    before: printf '# BEGIN x\nk\n# END x\n' >f
+    sidera: file.block(h, path = "/srv/case/f", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "state": "absent", "marker": "# {mark} x"}}
+  - name: after
+    before: printf 'a\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", after = "^a", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "insertafter": "^a", "marker": "# {mark} x"}}
+  - name: after-last-match
+    before: printf 'a1\na2\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", after = "^a", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "insertafter": "^a", "marker": "# {mark} x"}}
+  - name: after-none
+    before: printf 'a\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", after = "^z", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "insertafter": "^z", "marker": "# {mark} x"}}
+  - name: before
+    before: printf 'a\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", before = "^b", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "insertbefore": "^b", "marker": "# {mark} x"}}
+  - name: before-first-of-two
+    before: printf 'a\nb1\nb2\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", before = "^b", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "insertbefore": "^b", "marker": "# {mark} x"}}
+  - name: before-none
+    before: printf 'a\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", before = "^z", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "insertbefore": "^z", "marker": "# {mark} x"}}
+  - name: there-elsewhere
+    before: printf '# BEGIN x\nk\n# END x\na\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", after = "^b", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "insertafter": "^b", "marker": "# {mark} x"}}
+  - name: only-the-first-marker
+    before: printf 'a\n# BEGIN x\nk\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "l", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "l", "marker": "# {mark} x"}}
+  - name: only-the-last-marker
+    before: printf 'a\nk\n# END x\nb\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "l", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "l", "marker": "# {mark} x"}}
+  - name: markers-in-the-wrong-order
+    before: printf '# END x\nk\n# BEGIN x\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "l", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "l", "marker": "# {mark} x"}}
+  - name: twice
+    before: printf '# BEGIN x\nk\n# END x\na\n# BEGIN x\nk\n# END x\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "l", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "l", "marker": "# {mark} x"}}
+  - name: crlf
+    before: printf 'a\r\nb\r\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}
+  - name: crlf-markers
+    before: printf '# BEGIN x\r\nk\r\n# END x\r\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}
+  - name: missing-file
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}
+  - name: create
+    sidera: file.block(h, path = "/srv/case/f", block = "k", create = True, marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "create": true, "marker": "# {mark} x"}}
+  - name: create-empty
+    sidera: file.block(h, path = "/srv/case/f", block = "", create = True, marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "", "create": true, "marker": "# {mark} x"}}
+  - name: html-marker
+    before: printf '<p>\n' >f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "<!-- {mark} y -->")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "<!-- {mark} y -->"}}
+  - name: symlink
+    before: printf 'a\n' >real; ln -s real f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}
+  - name: keeps-mode
+    before: printf 'a\n' >f; chmod 640 f; chown nobody f
+    sidera: file.block(h, path = "/srv/case/f", block = "k", marker = "# {mark} x")
+    ansible: {"blockinfile": {"path": "/srv/case/f", "block": "k", "marker": "# {mark} x"}}

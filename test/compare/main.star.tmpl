@@ -1,0 +1,32 @@
+"""Runs a case on each host. Made by the test: do not keep it."""
+
+load("@op//cmd", "cmd")
+load("@op//facts", "facts")
+load("@op//file", "file")
+load("@op//pkg", "pkg")
+load("@op//service", "service")
+load("@op//system", "system")
+load("@op//user", "user")
+
+# the outputs of a simulation may be unknown
+PARAMS = params(real = param.bool())
+
+REQUIRES = requires(sidera = "[0.27.0,)")
+TOOLS = tools(optional = ["cp", "nosuch"], provides = provides(packages = ["tree", "patch", "nosuch-package"]))
+{{range .}}
+def {{.Func}}(h, real):
+    r = {{.Call}}
+    return {"ok": True, "changed": r.changed, "value": {{if .Value}}{{.Value}} if real else ""{{else}}""{{end}}}
+{{end}}
+CASES = { {{range .}}
+    "{{.Host}}": {{.Func}},{{end}}
+}
+
+def one(h, real):
+    o = attempt(CASES[h.name], h, real)
+    return o.value if o.ok else {"ok": False, "msg": o.error.kind + ": " + o.error.message}
+
+def main(ctx):
+    hosts = ctx.fleet.all()
+    res = parallel(hosts, lambda h: one(h, ctx.params.real))
+    return {h.name: res[h].value for h in hosts}
