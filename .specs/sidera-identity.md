@@ -1,6 +1,6 @@
 # Identity of runs, and SSH certificates
 
-Status: **proposed**, 2026-12-31. Backlog B-3 and B-26. It answers the open question of `sidera-core-engine.md` §14 on workload identity, and replaces its §15.
+Status: **approved**, 2026-12-31. Backlog B-3 and B-26. It answers the open question of `sidera-core-engine.md` §14 on workload identity, and replaces its §15.
 
 ## 1. Why
 
@@ -13,9 +13,11 @@ After this:
 
 - On the command line, sidera proves to the store that it runs for user X on controller Y, through SPIRE. Neither a token of the store nor an SSH key lies on the disk.
 - sidera makes an SSH key in memory for each run, and the store signs a certificate for it that is good for minutes.
-- In `sidera serve`, a run proves which project, voyage and commit it is, and who asked for it. The store decides what this voyage may read.
+- In `sidera serve`, a run proves which voyage of which project it is, through SPIRE too. The store decides what this voyage may read.
 
-The command line comes first (section 9).
+All of it is opt-in. Without SPIRE, sidera and `sidera serve` work as before, with a token or an AppRole for the store and with key files for the hosts.
+
+The command line comes first (section 8).
 
 ### Three ways to the hosts
 
@@ -91,6 +93,8 @@ plugins:
 
 `jwt` is new in the plugin, beside `token` and `approle`. A course can use `secret("identity:AUDIENCE")` wherever a secret may go. The value is a secret like all others: masked, never written down. It is not kept for the run as other secrets are, but asked for again when it has ended.
 
+If SPIRE gives the process several identities, sidera refuses to guess: `identity.id` names the one to ask for.
+
 The token is good for minutes and a run may take hours, so the plugin renews the token that the store gave it for as long as the run lasts, and revokes it at the end. The role in the store sets the limit (`token_max_ttl`).
 
 ### On the command line: user X, controller Y, program sidera
@@ -101,7 +105,7 @@ The token is good for minutes and a run may take hours, so the plugin renews the
 4. The plugin signs in to the store with the token. The role there accepts this subject (`bound_subject`) and this audience only, and its policy allows one path, such as `ssh/sign/deploy`.
 5. The signing role limits the accounts and the time. It can also tie the certificate to the address of Y (`source-address`), with one role for each controller. A host behind a jump host sees the address of the jump host, so that one has to be in the role.
 
-The store has to know the public keys of SPIRE, which change by themselves. The module `spire` of the library therefore learns to install SPIRE's OIDC discovery provider, and the store reads the keys there.
+The store has to know the public keys of SPIRE, which change by themselves. The module `spire` of the library therefore learns to install SPIRE's OIDC discovery provider, and the store reads the keys there. It runs on the host of an agent and gets the keys from it: on the server's host it would use the socket that can issue any identity.
 
 The path is enough, without a hash of the program, if only root can write to it: a package puts sidera in `/usr/bin`. A hash would change with each release.
 
@@ -118,46 +122,51 @@ The manual has both, with the entries of SPIRE, the roles of the store and the r
 
 ### In `sidera serve`: the voyage
 
-`sidera serve` signs a token for a run when the run asks for one, as the pipelines of GitHub and GitLab do:
+On a server all voyages run as the same user, on the same machine, with the same program. For SPIRE they are one workload. `sidera serve` is a runtime, as Kubernetes or a container engine is, and is treated as SPIRE treats those: a **workload attestor**, a plugin of the SPIRE agent, asks the runtime what a process is.
 
-| Claim | Example |
+1. Each run is a process of its own, which its worker started. It asks the agent for a token, with the code that the command line uses.
+2. The agent gives the process ID to the attestor `sidera`. The attestor asks the worker, on a local socket, which run that process is.
+3. The worker takes the answer from its database and from the processes that it started, never from the course. For any other process it answers that it is none of its own, and the attestor then gives no selectors.
+4. An entry in SPIRE turns selectors into an identity.
+
+| Selector | Example |
 | --- | --- |
-| `iss` | `https://sidera.example.org`, the `public_url` |
-| `sub` | `project:shop:voyage:deploy:mode:apply` |
-| `aud` | what the course or the configuration names, such as `openbao` |
-| `project`, `voyage`, `course`, `mode` | `shop`, `deploy`, `main.star:main`, `apply` |
-| `commit` | the approved commit that runs; missing for a project that is a directory |
-| `asked_by`, `schedule` | who asked, or which schedule |
-| `run`, `run_id`, `jti` | the run, and a number of its own for the token |
-| `iat`, `nbf`, `exp` | five minutes, never more |
+| `sidera:project` | `sidera:project:shop` |
+| `sidera:voyage` | `sidera:voyage:shop/deploy`, as two projects may have a voyage of the same name |
+| `sidera:mode` | `sidera:mode:apply`, or `simulate` |
+| `sidera:approved` | `sidera:approved:true` for a project from Git at an approved commit; `false` for a directory |
+| `sidera:trigger` | `sidera:trigger:person`, `schedule` or `program` |
+| `sidera:group` | `sidera:group:ops`, one for each group of who asked; none for a schedule |
 
-The store checks the signature with the public keys of sidera, at `/.well-known/openid-configuration` and the address it names. Its role says which claims it wants: the policy `shop-db` for `project` = `shop` and `voyage` = `deploy`, for example. Clouds accept such tokens too, so the plugins B-55 to B-59 can sign in without a key that lasts.
+By default an identity stands for a voyage and a mode: `spiffe://example.org/sidera/shop/deploy/apply`. A group goes into an entry only where it should change what a voyage may read: a scheduled run has no person, and somebody in two groups would get two identities, which sidera refuses.
 
-A run in the server always gets the token of the server, as only that one names the voyage. `identity.spiffe` in the project's file does not count there. On the command line there is no such token: a program that signs its own on somebody's laptop proves nothing.
+```yaml
+# in the configuration of the server: opt-in
+identity:
+  spiffe: unix:///run/spire/agent/public/api.sock
+  attest: /run/sidera/attest.sock      # where the attestor asks the worker
+```
 
-## 4. Why not as proposed before
+- Without `identity`, the worker opens no socket, and `identity:` in a run is refused with a message that says so. `identity.spiffe` in the file of a project does not count in a server: the administrator decides.
+- The attestor is sidera's own binary, started by the agent with a command of its own, so that nothing else has to be installed. The module `spire` configures it on request.
+- Only root can connect to the worker's socket: the SPIRE agent runs as root.
+- With several workers, each machine has an agent, and the entries hold on all of them.
 
-§15 of the core specification would give each pair of program and host a SPIFFE identity, through SPIRE's Delegated Identity API, and hand it to the scripts on the hosts.
+**The entries.** SPIRE needs one for each voyage and mode that wants an identity. `sidera serve` does not write them: whoever may write entries can give any identity of the trust domain, to anybody. The page of a voyage shows the entry that it needs, as YAML for the file that the module `spire` applies, and people review that file as all others.
 
-- With that API, whoever is a delegate can have the identity of any workload of the agent. The worker would be one, for a gain that a token with claims gives too.
-- An entry in SPIRE for each program, changed with each commit, is work that nobody would keep up. A rule on claims is written once for a voyage.
-- Software on a host gets its identity from SPIRE by itself, with the library's modules `spire` and `spire-lxd`. It needs nothing from sidera.
-- A script that needs a token on a host gets it as every secret, on its standard input: `secret("identity:AUDIENCE")`.
+## 4. What was considered
 
-So operations get no `wants_identity`, and §15 becomes a pointer to this file.
+**Tokens that `sidera serve` signs itself**, as GitHub and GitLab do, with the voyage, the commit and the person as claims. It needs no SPIRE. But the server would have a key that can pose as every voyage, from anywhere once it is stolen, which has to be kept, sealed and replaced; and the store would have to trust two signers. It can come later for servers without SPIRE.
 
-## 5. Keys of the server
+**A plugin of the SPIRE server**, such as a node attestor. Those prove machines. It would fit voyages that run in a virtual machine of their own, each with an agent.
 
-- A key pair (ES256, which OpenBao, Vault and the clouds all accept) is made by the first worker that starts, and sealed in the database with the key that seals the runs (`state.key`). The pages read the public half only.
-- **Only the worker signs, never the process of the run.** The run asks its worker over the pipe that they have already, and gives the audience. The worker takes all claims from the row of the run in the database.
-- A new key every 90 days. The old public key stays published for a day, so that no token becomes invalid early. An administrator can have a new one made at once, which is in the audit log.
-- Each token is in the audit log: run, audience, `jti`. Never the token.
+**An identity for each pair of program and host**, as §15 of the core specification proposed, through SPIRE's Delegated Identity API, handed to the scripts on the hosts. Whoever is a delegate can have the identity of any workload of the agent. Software on a host gets its identity from SPIRE by itself, and a script that needs a token gets it as every secret, on its standard input: `secret("identity:AUDIENCE")`. So operations get no `wants_identity`, and §15 becomes a pointer to this file.
 
-## 6. Threat model
+## 5. Threat model
 
 | Threat | Mitigation | What remains |
 | --- | --- | --- |
-| Somebody copies a key from the controller | There is none for the hosts, nor for the store | The CA in the store, which never leaves it, and the server's signing key, sealed in the database |
+| Somebody copies a key from the controller | There is none for the hosts, nor for the store | The CA in the store, which never leaves it |
 | Another user or another machine asks for a certificate | SPIRE gives them another identity or none, and the role accepts one subject | Root on the controller, and whoever controls the SPIRE server |
 | X uses the token without sidera | The strict way of section 3 | The simple way does not stop it. It stays X on Y who gets the token |
 | X runs a course that nobody has read | The strict way: a list of courses that belong to root; or `sidera serve` | The simple way does not stop it |
@@ -166,46 +175,47 @@ So operations get no `wants_identity`, and §15 becomes a pointer to this file.
 | A key or password read from the store is copied | The store logs who read it | It works until it is changed: use a certificate |
 | A host that was taken over collects a password | One password per host | The password of that host |
 | SPIRE or its discovery provider is down | The run fails before it changes anything, and the error names the socket or the store | As for the store below |
-| A voyage reads secrets of another | The store gives them by the claims, which the worker takes from the database, not from the course | A role in the store with too wide a rule. The manual shows rules that name project and voyage |
-| A course is changed to get more | Courses from Git run at approved commits only; the claim `commit` allows a stricter rule | Whoever approves a commit without reading it |
-| A project that is a directory has no approval | It has no `commit` claim, so a rule can refuse it | |
-| A simulation uses secrets of a real run | `mode` is a claim and a part of `sub` | |
+| A voyage reads secrets of another | The store gives them by the identity, which comes from what the worker says of the process, not from the course | An entry with too wide selectors. The page of the voyage shows the right one |
+| A course is changed to get more | Courses from Git run at approved commits only, and an entry can want `sidera:approved:true` | Whoever approves a commit without reading it |
+| A simulation uses secrets of a real run | `sidera:mode` | An entry without it |
+| A run takes the identity of another | The kernel names the process that asks; the worker knows which it started, and the agent notices a process ID that was used again | Runs of one worker have the same user, so a plugin that attacks the process of another run at the same time can use its identity, as it can read its memory today. Voyages that must not trust each other belong on different workers |
+| Somebody else asks the worker which run a process is | The socket is for root only, and the answer holds names, no secret | |
 | A token is stolen on its way | Five minutes, one audience, TLS only, masked in all output | Whoever has it within that time can use it at that one service |
 | A service that gets a token uses it elsewhere | `aud` is mandatory and has no default | Two services that accept the same audience |
-| The server is taken over | Its key signs for every voyage: protect the worker like a CA. Another key can be made at once, and the store has its own log | Until that is done, all that the roles allow |
-| A plugin in the process of a run asks for tokens | Only plugins that the administrator allowed start; every token is in the audit log with its audience | A bad plugin has the identity of the runs that load it, as it has their secrets today |
+| The server is taken over | It has no signing key, and can have only the identities of the voyages with an entry on that machine; SPIRE can ban its agent | Until then, all that those voyages may do |
+| Whoever may write entries gives themselves an identity | `sidera serve` has no right to; the file of entries is reviewed | The SPIRE server, which is to be guarded as a CA |
 | The store signs for more than was asked | The engine checks principal, key and times, and refuses the certificate | |
 | A certificate is used after its run | Minutes; its key was in memory only | Memory of the worker's machine |
 | The store is down | The run fails before it changes anything: certificates are asked for at the first connection, and the error names the store. No way back to an old key by itself | A way in for emergencies, which the manual asks for: a key kept offline |
 | `sshca` locks everybody out | It tries the new way in before it ends, and never removes keys in the same step | |
 | The clocks differ | `nbf` and the certificate begin a minute early | More than a minute apart: the error says so |
 
-## 7. What changes for others
+## 6. What changes for others
 
 - The plugin protocol gets a service. Older plugins go on working, and a rule that names a backend without it is refused before the run starts.
 - The plugin `vault` gets `jwt` and `Sign`, in a release of its own, after sidera's.
 - The library gets the discovery provider in `spire`, and the module `sshca`.
 - `identity` is a new section of `sidera.yaml`. The engine uses `go-spiffe`, the library of the SPIFFE project, for the Workload API.
-- New tables for the keys in `sidera serve`. The pages get the two addresses for the public keys, which need no sign-in.
+- The configuration of `sidera serve` gets `identity`, and the page of a voyage its entry. The database does not change.
 
-## 8. Tests
+## 7. Tests
 
 - **Certificates:** a CA in the test, `sshd` in the containers of `make lab`: right, wrong principal, ended, not valid yet, another key, one for hosts; renewal in a long run; a jump host; a resumed run.
 - **The command line, for real:** SPIRE and OpenBao on lab machines, with two controllers. X on Y gets in. Refused are another user on Y, X on another controller, another program of X on Y, another audience, and a certificate used from another address. Also a run that is longer than the token, new keys in SPIRE during a run, and the strict way with `sudo`: X tries a course that is not on the list, another configuration, and a debugger.
 - **The three ways:** the same course with a certificate, a key from the store and a password from the store, with the same sign-in.
-- **Tokens:** each claim against the row of the run; an audience that is missing; a run that tries to give claims; two keys at once during the change; fuzzing of what the process of a run sends to its worker.
-- **The server, for real:** OpenBao in a container, with a role that lets one voyage read and refuses another; two workers.
+- **The attestor:** each selector against the row of the run; a process that is no run, a child of a run, one that has ended; a socket that is asked by another user; fuzzing of what the attestor and the worker send each other; a server without `identity`.
+- **The server, for real:** OpenBao in a container, with a role that lets one voyage read and refuses another, and a simulation; SPIRE with the attestor; two workers.
 - **`sshca`** on machines of all systems that the library supports, with a broken `sshd_config` among the cases.
 
-## 9. Steps
+## 8. Steps
 
 1. **Sign-in from the command line:** `identity:` through SPIFFE in the engine, `jwt` in the plugin `vault`, the discovery provider in the module `spire`. The key and the password in the store then work without a token on the disk.
 2. **Certificates:** `ssh.certificates` and the protocol, `Sign` in the plugin `vault`, the module `sshca`.
-3. **Tokens of `sidera serve`**, behind the same `identity:`.
+3. **`sidera serve`:** the attestor, the worker's socket, the entry on the page of a voyage, and the attestor in the module `spire`.
 
 Each step is a release that is useful without the next.
 
-## 10. Left out
+## 9. Left out
 
 - Certificates **of the hosts**. sidera accepts them already (`@cert-authority` in `known_hosts`).
 - X.509-SVIDs, and `sidera serve` as a SPIFFE trust domain of its own.
@@ -215,11 +225,13 @@ Each step is a release that is useful without the next.
 - SPIFFE on a controller with Windows.
 - A signer other than OpenBao or Vault. The protocol leaves room for one.
 
-## 11. To decide
+## 10. Decided
 
-1. **The command line first,** in the order of section 9: the sign-in, then certificates, then `sidera serve`.
+On 2026-12-31:
+
+1. **The command line first,** in the order of section 8: the sign-in, then certificates, then `sidera serve`.
 2. **Both ways to set it up** (section 3): the simple one with X's own account, the strict one with an account of its own. The first is no wall against X, and the manual says so.
 3. **The certificate is the main way to the hosts.** A key in the store is the second, a password for the first contact and for `sudo` (section 1).
 4. **Certificates through a new service of the plugin protocol**; the private key stays in the engine (section 2).
 5. **No way back:** a host with a certificate rule is never tried with another key, and the store has to answer (section 2).
-6. **In `sidera serve` the server vouches for the voyage, by claims.** §15 of the core specification is dropped (sections 3 and 4).
+6. **In `sidera serve` SPIRE vouches for the voyage,** through a workload attestor that asks the worker; sidera signs nothing itself. All of SPIRE is opt-in.
