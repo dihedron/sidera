@@ -61,6 +61,21 @@ Every setting of `sidera.yaml`, with its type and its default. A duration is wri
 | `prefer`
 | `require` refuses a host whose SSH server has no post-quantum key exchange.
 
+| `identity`
+| record
+|
+| Who vouches for a run (<<Who runs sidera>>).
+
+| `identity.spiffe`
+| string
+|
+| The socket of a SPIFFE agent on this machine, such as `unix:///run/spire/agent/public/api.sock`.
+
+| `identity.id`
+| string
+|
+| The SPIFFE ID to ask for, if the agent has several for sidera.
+
 | `modules`
 | record
 |

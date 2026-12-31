@@ -64,6 +64,9 @@
 | `internal/fleet`
 | Package fleet is the engine's model of the hosts it acts on (spec §5): hosts, groups and their variables, merged by one explicit rule at build time, then frozen.
 
+| `internal/identity`
+| Package identity asks for tokens that say who runs sidera (.specs/sidera-identity.md §3).
+
 | `internal/lang`
 | Package lang is the language runtime of spec §3 and §4: modules in standard Starlark, loaded once and frozen; the engine types (context, fleet, host, hostset, secret, outcome, perhost, future, records); and the builtins, with the concurrency builtins bridged to the scheduler.
 
@@ -95,7 +98,7 @@
 | Package sched is the scheduler of spec §7: tasks, fan-outs over host sets (parallel, serial), futures (spawn, join), failure policies, the global `--forks` limit, the per-host operation lock, cooperative cancellation and the deadlines per operation and per run.
 
 | `internal/secret`
-| Package secret holds secret references (spec §4): a backend and a location, such as env:DB_PASSWORD, file:keys/db.pass, vault:kv/db#password or sops:secrets.yaml#db.password.
+| Package secret holds secret references (spec §4): a backend and a location, such as env:DB_PASSWORD, file:keys/db.pass, vault:kv/db#password or sops:secrets.yaml#db.password, or identity:openbao.
 
 | `internal/serve/api`
 | Package api serves programs (.specs/sidera-serve-api.md): JSON over HTTP under /api/v1.

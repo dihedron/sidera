@@ -107,7 +107,7 @@ func (c *Channels) add(ctx context.Context, conf Config) error {
 	}
 	resolver := secret.Resolver{Root: filepath.Dir(c.o.File)}
 	s, err := n.Settings(ctx, conf.Kind, conf.Settings, c.o.File, conf.At+".settings", func(ctx context.Context, r secret.Ref) ([]byte, error) {
-		if !secret.Builtin(r.Backend) {
+		if !secret.Local(r.Backend) {
 			return nil, fmt.Errorf("secret %s: want env:NAME or file:PATH", r)
 		}
 		v, err := resolver.Resolve(ctx, r)

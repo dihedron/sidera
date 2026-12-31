@@ -3,6 +3,7 @@ package secret
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,12 +14,13 @@ import (
 
 func TestParse(t *testing.T) {
 	for in, want := range map[string]Ref{
-		"env:DB_PASSWORD":           {"env", "DB_PASSWORD"},
-		"file:keys/db.pass":         {"file", "keys/db.pass"},
-		"vault:kv/db#password":      {"vault", "kv/db#password"},
-		"sops:secrets.yaml#db.pass": {"sops", "secrets.yaml#db.pass"},
-		"vault:kv/a:b":              {"vault", "kv/a:b"},
-		"toy2:x":                    {"toy2", "x"},
+		"env:DB_PASSWORD":                  {"env", "DB_PASSWORD"},
+		"file:keys/db.pass":                {"file", "keys/db.pass"},
+		"vault:kv/db#password":             {"vault", "kv/db#password"},
+		"sops:secrets.yaml#db.pass":        {"sops", "secrets.yaml#db.pass"},
+		"vault:kv/a:b":                     {"vault", "kv/a:b"},
+		"toy2:x":                           {"toy2", "x"},
+		"identity:https://bao.example.org": {"identity", "https://bao.example.org"},
 	} {
 		r, err := Parse(in)
 		if err != nil || r != want || r.String() != in {
@@ -26,17 +28,19 @@ func TestParse(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{
-		"":                                   "want backend:location",
-		"env":                                "want backend:location",
-		"env:":                               "want backend:location",
-		"env:1X":                             "invalid environment variable name",
-		"file:a\x00b":                        "invalid path",
-		"Aws:x":                              "invalid backend",
-		"a-b:x":                              "invalid backend",
-		"abcdefghijklmnopq:x":                "invalid backend",
-		"vault:a\nb":                         "invalid location",
-		"vault:a\x00b":                       "invalid location",
-		"vault:" + strings.Repeat("x", 1025): "location longer than 1024 bytes",
+		"":                                      "want backend:location",
+		"env":                                   "want backend:location",
+		"env:":                                  "want backend:location",
+		"env:1X":                                "invalid environment variable name",
+		"file:a\x00b":                           "invalid path",
+		"Aws:x":                                 "invalid backend",
+		"a-b:x":                                 "invalid backend",
+		"abcdefghijklmnopq:x":                   "invalid backend",
+		"vault:a\nb":                            "invalid location",
+		"identity:a b":                          "invalid audience",
+		"identity:" + strings.Repeat("x", 1025): "invalid audience",
+		"vault:a\x00b":                          "invalid location",
+		"vault:" + strings.Repeat("x", 1025):    "location longer than 1024 bytes",
 	} {
 		if _, err := Parse(in); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("Parse(%q) err = %v, want %q", in, err, want)
@@ -179,8 +183,40 @@ func TestRunSettings(t *testing.T) {
 		t.Fatalf("env: %q, %v", v, err)
 	}
 	r, _ = Parse("vault:kv/t#token")
-	if _, err := run.Settings(context.Background(), r); err == nil || err.Error() != "secret vault:kv/t#token: a plugin's settings take env: and file: secrets only" {
+	if _, err := run.Settings(context.Background(), r); err == nil || err.Error() != "secret vault:kv/t#token: a plugin's settings take env:, file: and identity: secrets only" {
 		t.Fatalf("vault: %v", err)
+	}
+}
+
+// A token ends before the run may: each use asks for a new one, which is masked
+// as every secret, and a plugin's settings may have it.
+func TestIdentity(t *testing.T) {
+	n := 0
+	var protected []string
+	run := &Run{Protect: func(s string) { protected = append(protected, s) }}
+	r, _ := Parse("identity:openbao")
+	if _, err := run.Settings(t.Context(), r); err == nil || !strings.Contains(err.Error(), "set identity.spiffe") {
+		t.Fatalf("nobody vouches: %v", err)
+	}
+	run.Builtin.Token = func(_ context.Context, audience string) ([]byte, error) {
+		if n++; n == 3 {
+			return nil, errors.New("no entry")
+		}
+		return fmt.Appendf(nil, "%s-%d", audience, n), nil
+	}
+	for _, want := range []string{"openbao-1", "openbao-2"} {
+		if v, err := run.Settings(t.Context(), r); err != nil || string(v) != want {
+			t.Fatalf("%q, %v, want %s", v, err, want)
+		}
+	}
+	if strings.Join(protected, ",") != "openbao-1,openbao-2" {
+		t.Fatalf("protected %q", protected)
+	}
+	if _, err := run.Resolve(t.Context(), r); err == nil || err.Error() != "secret identity:openbao: no entry" {
+		t.Fatalf("%v", err)
+	}
+	if err := CheckBackend(Identity); err == nil {
+		t.Error("a plugin may serve identity")
 	}
 }
 

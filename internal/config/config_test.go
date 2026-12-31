@@ -124,6 +124,9 @@ func TestLoad(t *testing.T) {
 	if _, err := load(t, "ssh: {post_quantum: always}"); err == nil || !strings.Contains(err.Error(), "ssh.post_quantum") {
 		t.Errorf("post_quantum: %v", err)
 	}
+	if c, err := load(t, "identity: {spiffe: 'unix:///run/a.sock', id: 'spiffe://a/b'}"); err != nil || c.Identity.Socket != "unix:///run/a.sock" || c.Identity.ID != "spiffe://a/b" {
+		t.Errorf("identity: %+v, %v", c, err)
+	}
 	if !c.State.Migrate || c.State.Keep != 7*24*time.Hour || c.State.URL != "" || c.State.Key != nil {
 		t.Errorf("state by default: %+v", c.State)
 	}
@@ -208,6 +211,9 @@ func TestRefuses(t *testing.T) {
 		"modules:\n  urls: {github.com/a/b: 'https://u:p@x/y'}": "with a password",
 		"modules:\n  urls: {x/y: https://x/y}":                  "modules.urls: invalid repository",
 		"state: {key: vault:kv/x}":                              "state.key: want env:NAME or file:PATH",
+		"state: {key: identity:x}":                              "state.key: want env:NAME or file:PATH",
+		"identity: {spiffe: /run/a.sock}":                       "yaml: identity.spiffe",
+		"identity: {id: 'spiffe://a/b'}":                        "identity.id needs identity.spiffe",
 		"state: {keep: x}":                                      "invalid duration",
 		"modules:\n  timeout: x":                                "invalid duration",
 	} {

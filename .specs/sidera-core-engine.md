@@ -912,6 +912,8 @@ ssh:
   known_hosts: [known_hosts]      # default: ~/.ssh/known_hosts, /etc/ssh/ssh_known_hosts
   connect_timeout: 15s
   post_quantum: prefer            # or require (sidera-post-quantum.md)
+identity:                         # who vouches for a run (sidera-identity.md)
+  spiffe: unix:///run/spire/agent/public/api.sock
 plugins:                          # settings each plugin declares
   openstack: {ca_file: ca.pem}
 sources:                          # settings of plugins as fleet sources

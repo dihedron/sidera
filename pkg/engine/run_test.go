@@ -336,6 +336,24 @@ func TestSecretInResult(t *testing.T) {
 	}
 }
 
+// Whoever embeds the engine may say who runs; without that, and without an
+// agent, a token of the identity is refused.
+func TestToken(t *testing.T) {
+	const token = "signed-for-the-shop"
+	var sent string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { sent = r.Header.Get("X-Token") }))
+	defer srv.Close()
+	p := open(t)
+	spec := Run{File: filepath.Join(p.Root(), "main.star"), Entry: "proves", Params: map[string]string{"who": srv.URL}}
+	if _, err := p.Run(t.Context(), spec); err == nil || !strings.Contains(err.Error(), "set identity.spiffe in sidera.yaml") || sent != "" {
+		t.Errorf("nobody says who runs: %v, sent %q", err, sent)
+	}
+	p.o.Token = func(_ context.Context, audience string) ([]byte, error) { return []byte(token + "-" + audience), nil }
+	if _, err := p.Run(t.Context(), spec); err != nil || sent != token+"-shop" {
+		t.Errorf("%v, sent %q", err, sent)
+	}
+}
+
 // memory is a logbook that is no files.
 type memory struct {
 	types  []string

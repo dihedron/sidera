@@ -40,7 +40,7 @@ func SecretSource(t testing.TB, p *sdk.Plugin, root string, cases []SecretCase) 
 			t.Fatal(err)
 		}
 		o.Root, o.Config = root, cfg
-		o.Secret = (&secret.Run{Builtin: secret.Resolver{Root: root}, Protect: red.Add}).Settings
+		o.Secret = (&secret.Run{Builtin: secret.Resolver{Root: root, Token: cfg.Identity.Source()}, Protect: red.Add}).Settings
 	}
 	set, err := plugin.Embed(t.Context(), p, o)
 	if err != nil {

@@ -1,6 +1,6 @@
 // Package secret holds secret references (spec §4): a backend and a location,
 // such as env:DB_PASSWORD, file:keys/db.pass, vault:kv/db#password or
-// sops:secrets.yaml#db.password. A reference is not a secret: it can be
+// sops:secrets.yaml#db.password, or identity:openbao. A reference is not a secret: it can be
 // printed, logged and stored; the value it names is resolved by the engine
 // only when it is sent to a field typed secret, and registered with the
 // redactor at that moment.
@@ -29,13 +29,21 @@ const maxLocation = 1024
 
 var (
 	envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-	// backendName is a backend: env and file are built in, any other is
-	// served by a plugin (.specs/sidera-secret-sources.md).
+	// backendName is a backend: env and file are built in, as
+	// identity is, and any other is served by a plugin (.specs/sidera-secret-sources.md).
 	backendName = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
 )
 
+// Identity is the backend whose secrets are tokens that say who runs sidera,
+// for the audience that is their location (.specs/sidera-identity.md §3).
+const Identity = "identity"
+
 // Builtin tells whether the engine resolves backend itself.
-func Builtin(backend string) bool { return backend == "env" || backend == "file" }
+func Builtin(backend string) bool { return Local(backend) || backend == Identity }
+
+// Local tells whether backend needs nothing but this machine: neither a plugin
+// nor somebody who vouches for the run.
+func Local(backend string) bool { return backend == "env" || backend == "file" }
 
 // CheckBackend checks the name of a backend a plugin serves.
 func CheckBackend(name string) error {
@@ -69,6 +77,10 @@ func Parse(s string) (Ref, error) {
 	case "file":
 		if strings.ContainsRune(location, 0) {
 			return Ref{}, fmt.Errorf("secret reference %q: invalid path", s)
+		}
+	case Identity:
+		if len(location) > maxLocation || strings.ContainsFunc(location, func(r rune) bool { return r <= ' ' || r == 0x7f }) {
+			return Ref{}, errors.New("secret reference identity:...: invalid audience: want the name of a service, such as identity:openbao")
 		}
 	default:
 		if !backendName.MatchString(backend) {
@@ -131,13 +143,16 @@ type Env func(name string) (string, bool)
 type Resolver struct {
 	Root   string
 	LookUp Env
+	// Token gives the tokens of identity references; nil where nobody vouches
+	// for the run.
+	Token func(ctx context.Context, audience string) ([]byte, error)
 }
 
 // ErrPlugin says the backend is served by a plugin.
 var ErrPlugin = errors.New("backend served by a plugin")
 
 // Resolve returns the value r names. Values are never part of an error.
-func (res Resolver) Resolve(_ context.Context, r Ref) ([]byte, error) {
+func (res Resolver) Resolve(ctx context.Context, r Ref) ([]byte, error) {
 	switch r.Backend {
 	case "env":
 		look := res.LookUp
@@ -167,6 +182,15 @@ func (res Resolver) Resolve(_ context.Context, r Ref) ([]byte, error) {
 			return nil, fmt.Errorf("secret %s: larger than %d bytes", r, MaxSize)
 		}
 		return bytes.TrimSuffix(b, []byte("\n")), nil
+	case Identity:
+		if res.Token == nil {
+			return nil, fmt.Errorf("secret %s: nobody here says who runs sidera: set identity.spiffe in sidera.yaml", r)
+		}
+		v, err := res.Token(ctx, r.Location)
+		if err != nil {
+			return nil, fmt.Errorf("secret %s: %w", r, err)
+		}
+		return v, nil
 	default:
 		return nil, fmt.Errorf("secret %s: %w", r, ErrPlugin)
 	}
@@ -178,7 +202,8 @@ type Source func(context.Context, Ref) (value []byte, lease string, err error)
 
 // Run resolves the secrets of one run: the built-in backends itself, the
 // others through Source, each reference at most once, the value cached in
-// memory for the run and registered with Protect before anyone gets it.
+// memory for the run and registered with Protect before anyone gets it. Only
+// the token of an identity is asked for each time: it ends after minutes.
 type Run struct {
 	Builtin Resolver
 	Source  Source       // nil until the plugins are open
@@ -243,8 +268,12 @@ func (run *Run) resolve(ctx context.Context, r Ref, res *resolution) {
 	}
 	run.mu.Lock()
 	defer run.mu.Unlock()
+	if res.err != nil || r.Backend == Identity {
+		// a failure is not kept, so that a later call tries again, nor is a
+		// token, which ends before the run may
+		delete(run.values, r)
+	}
 	if res.err != nil {
-		delete(run.values, r) // a failure is not kept: a later call tries again
 		return
 	}
 	if run.Protect != nil {
@@ -262,7 +291,7 @@ func (run *Run) resolve(ctx context.Context, r Ref, res *resolution) {
 // so that no secret source depends on another, or on itself.
 func (run *Run) Settings(ctx context.Context, r Ref) ([]byte, error) {
 	if !Builtin(r.Backend) {
-		return nil, fmt.Errorf("secret %s: a plugin's settings take env: and file: secrets only", r)
+		return nil, fmt.Errorf("secret %s: a plugin's settings take env:, file: and identity: secrets only", r)
 	}
 	return run.Resolve(ctx, r)
 }

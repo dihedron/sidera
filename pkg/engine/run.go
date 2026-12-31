@@ -279,7 +279,11 @@ func (r *running) run(ctx context.Context, bus *event.Bus, red *redact.Redactor,
 	cfg, root := r.cfg, r.root
 	// every secret the engine reads is masked before anything uses it, and
 	// read once per run (.specs/sidera-secret-sources.md §3)
-	secrets := &secret.Run{Builtin: secret.Resolver{Root: root}, Protect: red.Add}
+	token := r.o.Token
+	if token == nil {
+		token = cfg.Identity.Source()
+	}
+	secrets := &secret.Run{Builtin: secret.Resolver{Root: root, Token: token}, Protect: red.Add}
 	reveal := secrets.Resolve
 	hosts, err := remote.New(remote.Options{
 		RunID: r.id, User: cfg.SSH.User, Identities: cfg.SSH.Identities, KnownHosts: cfg.SSH.KnownHosts,

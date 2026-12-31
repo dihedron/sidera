@@ -43,6 +43,9 @@ type Options struct {
 	// StatePassword and StateKey stand in for all of state in sidera.yaml.
 	StateKey      []byte
 	StatePassword string
+	// Token gives the token of a secret("identity:AUDIENCE"), which says who
+	// runs, in place of the agent that identity.spiffe of sidera.yaml names.
+	Token func(ctx context.Context, audience string) ([]byte, error)
 }
 
 // Project is a directory with courses, and with sidera.yaml and sidera.lock.

@@ -100,7 +100,7 @@ func (c *Show) Execute([]string) error {
 func list(b *inv.Builder, root string, cfg *config.Config, name string) error {
 	ctx := context.Background()
 	red := redact.New()
-	plugins, err := plugin.Open(ctx, plugin.Options{Root: root, Config: cfg, Secret: secretResolver(root, red)})
+	plugins, err := plugin.Open(ctx, plugin.Options{Root: root, Config: cfg, Secret: secretResolver(root, cfg, red)})
 	if err != nil {
 		return redactErr(red, err)
 	}
@@ -110,8 +110,8 @@ func list(b *inv.Builder, root string, cfg *config.Config, name string) error {
 
 // secretResolver reads the secrets of plugins' settings: built-in backends
 // only, each masked before it is used.
-func secretResolver(root string, red *redact.Redactor) func(context.Context, secret.Ref) ([]byte, error) {
-	run := &secret.Run{Builtin: secret.Resolver{Root: root}, Protect: red.Add}
+func secretResolver(root string, cfg *config.Config, red *redact.Redactor) func(context.Context, secret.Ref) ([]byte, error) {
+	run := &secret.Run{Builtin: secret.Resolver{Root: root, Token: cfg.Identity.Source()}, Protect: red.Add}
 	return run.Settings
 }
 

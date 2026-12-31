@@ -27,3 +27,8 @@ def calls(ctx):
 def tells(ctx):
     r = http.get(url = ctx.params.who, secret_headers = {"X-Token": secret("env:ENGINE_TOKEN")})
     return {"said": r.out.body}
+
+
+def proves(ctx):
+    """Shows a service who runs the course."""
+    http.get(url = ctx.params.who, secret_headers = {"X-Token": secret("identity:shop")})

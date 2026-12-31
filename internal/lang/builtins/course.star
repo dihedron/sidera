@@ -355,8 +355,9 @@ def secret(ref):
 
     Args:
       ref (string): where the secret is: "env:NAME" for a variable of the
-        environment, "file:PATH" for a file, or the scheme of a plugin, such as
-        "vault:kv/db#password". It is given by position.
+        environment, "file:PATH" for a file, "identity:AUDIENCE" for a token that
+        proves to the service AUDIENCE who runs sidera, or the scheme of a
+        plugin, such as "vault:kv/db#password". It is given by position.
 
     Returns:
       secret: the reference.
