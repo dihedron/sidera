@@ -24,7 +24,7 @@ type userIn struct {
 	Append     bool       `sidera:"append" doc:"keep the other supplementary groups of the user"`
 	Shell      string     `sidera:"shell" doc:"its login shell (default: the host's)"`
 	Home       sdk.Path   `sidera:"home" doc:"its home directory (default: the host's)"`
-	Comment    string     `sidera:"comment" doc:"the comment of its entry in /etc/passwd"`
+	Comment    *string    `sidera:"comment" doc:"the comment of its entry in /etc/passwd; an empty one removes it (default: none for a new user, unchanged for another)"`
 	Password   sdk.Secret `sidera:"password_hash" doc:"the password as /etc/shadow has it, never in clear"`
 	System     bool       `sidera:"system" doc:"make a system user"`
 	CreateHome bool       `sidera:"create_home,default=true" doc:"make the home directory of a new user"`
@@ -132,7 +132,11 @@ func userScript(in userIn) (s sdk.Script, err error) {
 		}
 		groups = strings.Join(*in.Groups, " ")
 	}
-	for what, v := range map[string]string{"shell": in.Shell, "home": string(in.Home), "comment": in.Comment} {
+	comment := ""
+	if in.Comment != nil {
+		comment = *in.Comment
+	}
+	for what, v := range map[string]string{"shell": in.Shell, "home": string(in.Home), "comment": comment} {
 		if err := clean(what, v); err != nil {
 			return s, err
 		}
@@ -142,8 +146,8 @@ func userScript(in userIn) (s sdk.Script, err error) {
 	}
 	return sdk.Script{
 		Name: "user", Text: text("keep_out", "user"), Stdin: []byte(string(in.Password) + "\n"),
-		Args: []string{in.Name, in.State, uid, in.Group, groups, flag(in.Append), in.Shell, string(in.Home), in.Comment,
-			flag(in.System), flag(in.CreateHome), flag(in.RemoveHome)},
+		Args: []string{in.Name, in.State, uid, in.Group, groups, flag(in.Append), in.Shell, string(in.Home), comment,
+			flag(in.System), flag(in.CreateHome), flag(in.RemoveHome), flag(in.Comment != nil)},
 	}, nil
 }
 
