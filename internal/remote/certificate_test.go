@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -188,6 +189,41 @@ func TestCertificateRefused(t *testing.T) {
 	}
 	p, _ = b.pool(t, func(o *Options) { o.NoLease, o.Certificates = true, []CertificateRule{rule(t, "")} })
 	if _, err := run(p, b.host(), "true"); err == nil || !strings.Contains(err.Error(), "nobody signs any here") {
+		t.Errorf("%v", err)
+	}
+}
+
+// A store that does not answer is waited for once, by all hosts together.
+func TestCertificateNoAnswer(t *testing.T) {
+	was := signTimeout
+	t.Cleanup(func() { signTimeout = was }) // after the pool has ended
+	signTimeout = 200 * time.Millisecond
+	b := newBed(t)
+	var asked atomic.Int32
+	p, _ := b.pool(t, func(o *Options) {
+		o.NoLease, o.Certificates = true, []CertificateRule{rule(t, "")}
+		o.Sign = func(ctx context.Context, _ *pluginv1.SignRequest) (string, error) {
+			asked.Add(1)
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+	})
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			if _, err := run(p, b.host(), "true"); err == nil || !strings.Contains(err.Error(), "no answer within 200ms") {
+				t.Errorf("%v", err)
+			}
+		})
+	}
+	wg.Wait()
+	if n := asked.Load(); n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+	// a host that gives up earlier does not wait for the store
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := p.Exec(ctx, b.host(), "", &pluginv1.ExecRequest{Script: "true"}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("%v", err)
 	}
 }

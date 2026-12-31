@@ -19,9 +19,10 @@ import (
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
 )
 
+// signTimeout bounds one request for a certificate. Tests shorten it.
+var signTimeout = 30 * time.Second
+
 const (
-	// signTimeout bounds one request for a certificate.
-	signTimeout = 30 * time.Second
 	// freshFor is what a certificate must have left for a new connection.
 	freshFor = time.Minute
 	// clockSlack is how much longer than asked a certificate may be good for:
@@ -127,6 +128,9 @@ func (p *Pool) sign(ctx context.Context, rule int, login string) (ssh.Signer, *s
 		Backend: r.Signer.Backend, Location: r.Signer.Location, PublicKey: string(ssh.MarshalAuthorizedKey(key.PublicKey())),
 		Principal: login, TtlSeconds: int64(r.TTL / time.Second), KeyId: p.o.KeyID,
 	})
+	if ctx.Err() == context.DeadlineExceeded {
+		err = fmt.Errorf("no answer within %s", signTimeout)
+	}
 	if err != nil {
 		return nil, nil, fail(err)
 	}
