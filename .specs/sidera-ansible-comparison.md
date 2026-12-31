@@ -1,6 +1,6 @@
 # Comparison with Ansible
 
-Status: **proposed**, 2026-12-31. Backlog B-27.
+Status: **approved**, 2026-12-31. Backlog B-27.
 
 ## 1. Why
 
@@ -89,7 +89,7 @@ Some 120 cases to begin with: for each argument that both have, its usual value,
 - Modules outside `ansible.builtin`, though `sidera-ansible-gaps.md` covers some of them (`mount`, `sysctl`, LVM, SELinux).
 - The BSDs, and the sidera library's modules.
 
-## 10. To approve
+## 10. Approved on 2026-12-31
 
 1. The comparison as in sections 2 to 4: five systems, some 120 cases, and the four generators.
 2. The rule about Ansible's source and examples (section 5).
