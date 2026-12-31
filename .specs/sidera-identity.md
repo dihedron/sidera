@@ -138,7 +138,7 @@ On a server all voyages run as the same user, on the same machine, with the same
 | `sidera:mode` | `sidera:mode:apply`, or `simulate` |
 | `sidera:approved` | `sidera:approved:true` for a project from Git at an approved commit; `false` for a directory |
 | `sidera:trigger` | `sidera:trigger:person`, `schedule` or `program` |
-| `sidera:group` | `sidera:group:ops`, one for each group of who asked; none for a schedule |
+| `sidera:group` | `sidera:group:directory/ops`, one for each group of who asked, after the name of its provider, as an administrator of sidera can make a local group with the name of one of the directory; none for a schedule. A run that somebody else resumed has the groups that both are in |
 
 By default an identity stands for a voyage and a mode: `spiffe://example.org/sidera/shop/deploy/apply`. A group goes into an entry only where it should change what a voyage may read: a scheduled run has no person, and somebody in two groups would get two identities, which sidera refuses.
 
@@ -150,9 +150,10 @@ identity:
 ```
 
 - Without `identity`, the worker opens no socket, and `identity:` in a run is refused with a message that says so. `identity.spiffe` in the file of a project does not count in a server: the administrator decides.
-- The attestor is sidera's own binary, started by the agent with a command of its own, so that nothing else has to be installed. The module `spire` configures it on request.
+- The attestor is sidera's own binary, started by the agent as `sidera serve --attest SOCKET`, so that nothing else has to be installed. The module `spire` configures it on request.
 - Only root can connect to the worker's socket: the SPIRE agent runs as root.
 - With several workers, each machine has an agent, and the entries hold on all of them.
+- The voyages of a project share its `sidera.yaml`, and so the role in the store. The role therefore accepts all identities of the project and has no policy. In OpenBao and Vault, an entity for each voyage has the policies, with the SPIFFE ID as its alias.
 
 **The entries.** SPIRE needs one for each voyage and mode that wants an identity. `sidera serve` does not write them: whoever may write entries can give any identity of the trust domain, to anybody. The page of a voyage shows the entry that it needs, as YAML for the file that the module `spire` applies, and people review that file as all others.
 
@@ -180,7 +181,7 @@ identity:
 | A voyage reads secrets of another | The store gives them by the identity, which comes from what the worker says of the process, not from the course | An entry with too wide selectors. The page of the voyage shows the right one |
 | A course is changed to get more | Courses from Git run at approved commits only, and an entry can want `sidera:approved:true` | Whoever approves a commit without reading it |
 | A simulation uses secrets of a real run | `sidera:mode` | An entry without it |
-| A run takes the identity of another | The kernel names the process that asks; the worker knows which it started, and the agent notices a process ID that was used again | Runs of one worker have the same user, so a plugin that attacks the process of another run at the same time can use its identity, as it can read its memory today. Voyages that must not trust each other belong on different workers |
+| A run takes the identity of another | The kernel names the process that asks; the worker knows which it started, and the agent notices a process ID that was used again | Runs of one worker have the same user, which is also the worker's. A plugin that attacks the process of another run can use its identity, as it can read its memory today, and one that takes the place of the worker's socket can pass for each voyage with an entry on that machine. Voyages that must not trust each other belong on different workers |
 | Somebody else asks the worker which run a process is | The socket is for root only, and the answer holds names, no secret | |
 | A token is stolen on its way | Five minutes, one audience, TLS only, masked in all output | Whoever has it within that time can use it at that one service |
 | A service that gets a token uses it elsewhere | `aud` is mandatory and has no default | Two services that accept the same audience |

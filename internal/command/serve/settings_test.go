@@ -31,6 +31,7 @@ import (
 	"github.com/dihedron/sidera/internal/durability/dbos/dbostest"
 	"github.com/dihedron/sidera/internal/exitcode"
 	"github.com/dihedron/sidera/internal/plugin"
+	"github.com/dihedron/sidera/internal/serve/attest"
 	"github.com/dihedron/sidera/internal/serve/store"
 )
 
@@ -73,6 +74,15 @@ func TestLoad(t *testing.T) {
 	if !set.web || !set.worker || set.development || set.publicURL != "https://sidera.example.org" || set.listen != "127.0.0.1:7433" || set.password != "pw" || len(set.key) != 32 ||
 		set.runs != 4 || set.events != 90*24*time.Hour || set.syslog != "/dev/log" || set.directory != "/var/lib/sidera" {
 		t.Errorf("%+v", set)
+	}
+	if set.agent != "" || set.attest != "" {
+		t.Errorf("an identity that nobody asked for: %q, %q", set.agent, set.attest)
+	}
+	if runtime.GOOS == "linux" {
+		set, err := load(t.Context(), conf(t, map[string]string{"identity": "identity: {spiffe: 'unix:///run/x.sock'}"}), "")
+		if err != nil || set.agent != "unix:///run/x.sock" || set.attest != "/run/sidera/attest.sock" {
+			t.Errorf("%+v, %v", set, err)
+		}
 	}
 	for _, x := range []struct {
 		p  plugin.Pin
@@ -123,6 +133,10 @@ func TestLoad(t *testing.T) {
 		`kind "teams": sidera has`:     {"channels": "channels: [{name: a, kind: teams}]"},
 		`kind "smtp" is sidera's own`:  {"channels": "channels: [{name: a, kind: smtp, plugin: lxd 0.7.0}]"},
 		`plugin "teams 0.1.0": want`:   {"channels": "channels: [{name: a, kind: teams, plugin: teams 0.1.0}]"},
+		"identity.attest needs":        {"identity": "identity: {attest: /run/x.sock}"},
+		"identity.spiffe: \"/run/x":    {"identity": "identity: {spiffe: /run/x.sock}"},
+		`identity.attest "x.sock"`:     {"identity": "identity: {spiffe: 'unix:///run/x.sock', attest: x.sock}"},
+		"field id not found":           {"identity": "identity: {id: 'spiffe://example.org/a'}"},
 	} {
 		_, err := load(t.Context(), conf(t, change), "")
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -277,6 +291,13 @@ func TestProduction(t *testing.T) {
 		"syslog": "syslog: " + socket, "directory": "directory: " + dir, "listen": "listen: 127.0.0.1:0",
 		"tls": fmt.Sprintf("tls: {certificate: %s/tls.crt, key: %s/tls.key}", dir, dir),
 	}
+	attests := filepath.Join(dir, "attest.sock")
+	if attest.Supported {
+		if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // others may not write there
+			t.Fatal(err)
+		}
+		base["identity"] = fmt.Sprintf("identity: {spiffe: 'unix:///nobody/has/this.sock', attest: %s}", attests)
+	}
 	write := func(user string) string {
 		base["state"] = fmt.Sprintf(`state: {url: %q, key: "env:SERVE_KEY", web_user: sidera_web}`, dbURL(user))
 		return conf(t, base)
@@ -310,6 +331,11 @@ func TestProduction(t *testing.T) {
 	}
 	start(worker)
 	wait("the worker", errs, "a worker without pages starts")
+	if attest.Supported && os.Getuid() != 0 {
+		if _, err := attest.Ask(ctx, attests, os.Getpid()); err == nil || !strings.Contains(err.Error(), "only root may ask") {
+			t.Errorf("somebody who is not root asks the worker: %v", err)
+		}
+	}
 	set, err := web.settings(ctx)
 	if err != nil {
 		t.Fatal(err)

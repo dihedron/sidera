@@ -51,7 +51,9 @@ type Options struct {
 	Version   string
 	// Source is where the source code of this version is, for AGPL-3.0 §13.
 	Source string
-	Log    *slog.Logger
+	// Identity: runs can have one, and a voyage shows the entry that it needs.
+	Identity bool
+	Log      *slog.Logger
 }
 
 type server struct {

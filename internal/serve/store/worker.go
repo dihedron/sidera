@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -86,6 +87,25 @@ type Job struct {
 	// and FleetURL, at the commits of the run.
 	Directory, FleetDir string
 	URL, FleetURL       string
+	// ProjectName, Trigger and Groups say to a store of secrets what the run
+	// is (.specs/sidera-identity.md §3). Groups are those of everybody who asked
+	// for it, each as PROVIDER/NAME; none if a schedule did.
+	ProjectName string
+	Trigger     string
+	Groups      []string
+}
+
+// What asked for a run, as the selector sidera:trigger names it.
+const (
+	ByPerson   = "person"
+	BySchedule = "schedule"
+	ByProgram  = "program"
+)
+
+// Approved says whether all files of the run come from commits that somebody
+// approved: its project, and that of its fleet.
+func (j *Job) Approved() bool {
+	return j.URL != "" && (j.Fleet.Project == nil || j.FleetURL != "")
 }
 
 // Take gives the worker the oldest run that waits, or nil. The rights of who
@@ -161,18 +181,51 @@ func (s *Store) prepare(ctx context.Context, account string, j *Job) (err error)
 	if err := s.answerer(ctx, account, &j.Run, j.Course.object()); err != nil {
 		return err
 	}
-	if err := s.pool.QueryRow(ctx, `SELECT p.directory, p.url, f.id, f.name, f.project_id, f.source, coalesce(q.directory, ''), coalesce(q.url, '') FROM projects p
+	if err := s.pool.QueryRow(ctx, `SELECT p.name, p.directory, p.url, f.id, f.name, f.project_id, f.source, coalesce(q.directory, ''), coalesce(q.url, '') FROM projects p
 		JOIN fleets f ON f.account = p.account AND f.id = $3 LEFT JOIN projects q ON q.account = f.account AND q.id = f.project_id
 		WHERE p.account = $1 AND p.id = $2`, account, j.Course.Project, j.Course.Fleet).
-		Scan(&j.Directory, &j.URL, &j.Fleet.ID, &j.Fleet.Name, &j.Fleet.Project, &j.Fleet.Source, &j.FleetDir, &j.FleetURL); err != nil {
+		Scan(&j.ProjectName, &j.Directory, &j.URL, &j.Fleet.ID, &j.Fleet.Name, &j.Fleet.Project, &j.Fleet.Source, &j.FleetDir, &j.FleetURL); err != nil {
 		return known(err)
 	}
 	if s.o.GitOnly && (j.Directory != "" || j.FleetDir != "") {
 		return fmt.Errorf("a project that is a directory of the machine runs in development mode only: %w", ErrDenied)
 	}
+	if err := s.asked(ctx, account, j); err != nil {
+		return err
+	}
 	if j.Fleet.Project == nil {
 		j.Hosts, err = s.hostsOf(ctx, account, j)
 	}
+	return err
+}
+
+// asked fills in what asked for a run. A run that somebody else resumed has
+// the groups that all of them are in: nobody gets it more than they have
+// themselves, nor more than who began it. The provider is part of a group's
+// name, since whoever administers sidera can make a local group with the name
+// of one of the directory.
+func (s *Store) asked(ctx context.Context, account string, j *Job) error {
+	if j.ScheduleID != nil {
+		j.Trigger = BySchedule
+		return nil
+	}
+	var program bool
+	if err := s.pool.QueryRow(ctx, `SELECT provider = $3 FROM users WHERE account = $1 AND id = $2`, account, j.AskedBy, Program).Scan(&program); err != nil {
+		return known(err)
+	}
+	j.Trigger = ByPerson
+	if program {
+		j.Trigger = ByProgram
+	}
+	all := append([]int64{j.AskedBy}, j.Askers...)
+	slices.Sort(all)
+	all = slices.Compact(all)
+	rows, err := s.pool.Query(ctx, `SELECT g.provider || '/' || g.name FROM members m JOIN groups g ON g.account = m.account AND g.id = m.group_id
+		WHERE m.account = $1 AND m.user_id = ANY ($2) GROUP BY g.id, g.provider, g.name HAVING count(DISTINCT m.user_id) = $3 ORDER BY 1`, account, all, len(all))
+	if err != nil {
+		return err
+	}
+	j.Groups, err = pgx.CollectRows(rows, pgx.RowTo[string])
 	return err
 }
 

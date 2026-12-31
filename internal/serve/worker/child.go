@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dihedron/sidera/internal/identity"
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/serve/store"
 	"github.com/dihedron/sidera/pkg/engine"
@@ -29,6 +30,7 @@ type spec struct {
 	State    string
 	Password string
 	Key      []byte
+	Agent    string // the socket of the SPIFFE agent; "" for none
 }
 
 // line is what a child writes, one JSON value for each event, then its end.
@@ -151,10 +153,17 @@ func (s *spec) run(ctx context.Context, events func(context.Context, engine.Even
 // that waits.
 const untimed = -1
 
-// noToken refuses secret("identity:AUDIENCE"). An agent of this machine would
-// say that the server runs, and give all voyages the same identity.
-func noToken(context.Context, string) ([]byte, error) {
-	return nil, errors.New("sidera serve gives runs no identity yet, and identity.spiffe is for the command line")
+// token is where the run has its identity from: the agent that the
+// configuration of the server names, which asks the worker what this process
+// is. What the project says of an agent does not count here.
+func (s *spec) token() identity.Source {
+	if s.Agent == "" {
+		return func(context.Context, string) ([]byte, error) {
+			return nil, errors.New("this server gives runs no identity: its configuration has no identity.spiffe, and that of a project is for the command line")
+		}
+	}
+	who := fmt.Sprintf("the voyage %s in the mode %s", voyage(s.Job), s.Job.Mode)
+	return identity.SPIFFE{Socket: s.Agent, Who: who}.Source()
 }
 
 // start runs the course, or resumes it. A run may be asked to resume before
@@ -162,7 +171,7 @@ func noToken(context.Context, string) ([]byte, error) {
 // waited for, as a worker that was lost may take a while to let go.
 func (s *spec) start(ctx context.Context, events func(context.Context, engine.Event) error) (*engine.Result, error) {
 	j := s.Job
-	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key, Token: noToken, Purpose: "voyage " + j.Voyage}
+	o := engine.Options{State: s.State, StatePassword: s.Password, StateKey: s.Key, Token: s.token(), Purpose: "voyage " + voyage(j)}
 	p, err := engine.Open(j.Directory, o)
 	if err != nil {
 		return nil, err

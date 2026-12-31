@@ -29,6 +29,7 @@ import (
 	"github.com/dihedron/sidera/internal/durability/dbos"
 	"github.com/dihedron/sidera/internal/exitcode"
 	"github.com/dihedron/sidera/internal/plugin"
+	"github.com/dihedron/sidera/internal/serve/attest"
 	"github.com/dihedron/sidera/internal/serve/notice"
 	"github.com/dihedron/sidera/internal/serve/store"
 	"github.com/dihedron/sidera/internal/serve/syslog"
@@ -55,6 +56,7 @@ type Serve struct {
 	Listen      string `long:"listen" value-name:"ADDRESS" default:"127.0.0.1:7433" description:"With --dev: address of the pages, on this machine only"`
 	Runs        int    `long:"runs" value-name:"N" default:"4" description:"With --dev: runs that go on at once"`
 	Child       bool   `long:"child" hidden:"yes" description:"Do the run that the standard input describes"`
+	Attest      string `long:"attest" value-name:"SOCKET" description:"Be the workload attestor sidera of a SPIRE agent, which starts this: ask the worker at SOCKET which run a process is"`
 }
 
 func usage(text string) error { return exitcode.With(exitcode.Usage, errors.New(text)) }
@@ -66,6 +68,10 @@ func (c *Serve) Execute(args []string) error {
 	}
 	if len(args) > 0 {
 		return usage("unexpected argument " + args[0])
+	}
+	if c.Attest != "" {
+		attest.Main(c.Attest)
+		return nil
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -183,12 +189,24 @@ func (c *Serve) serve(ctx context.Context, set *settings) error {
 		}
 		defer channels.Close()
 	}
+	var processes *worker.Processes
+	if set.worker && set.agent != "" {
+		l, err := attest.Listen(set.attest)
+		if err != nil {
+			return fmt.Errorf("identity.attest: %w", err)
+		}
+		defer func() { _ = l.Close() }()
+		processes = &worker.Processes{}
+		answers := &attest.Server{Of: processes.Of, Log: log}
+		go answers.Serve(l)
+	}
 	done := make(chan error, 1)
 	work := func() {
 		done <- worker.Run(ctx, worker.Options{
 			Store: s, Account: store.DefaultAccount, Command: []string{self, "serve", "--child"}, AtOnce: set.runs,
 			State: set.url, Password: set.password, Key: set.key, Dir: set.directory, Log: log, Stderr: Stderr,
 			Allow: set.allow(), Keep: set.events, Notices: channels,
+			Agent: set.agent, Processes: processes,
 		})
 	}
 	if !set.web {
@@ -268,7 +286,7 @@ func (set *settings) server(ctx context.Context, s *store.Store, log *slog.Logge
 	if metadata.GitTag != "" {
 		source, version = repository+"/tree/"+metadata.GitTag, metadata.GitTag
 	}
-	pages, err := web.New(web.Options{Store: s, Account: store.DefaultAccount, Development: set.development, Proxy: set.proxy, PublicURL: set.publicURL, Providers: set.providers, NoLocal: set.noLocal, Emergency: set.emergency, Version: version, Source: source, Log: log})
+	pages, err := web.New(web.Options{Store: s, Account: store.DefaultAccount, Development: set.development, Proxy: set.proxy, PublicURL: set.publicURL, Providers: set.providers, NoLocal: set.noLocal, Emergency: set.emergency, Version: version, Source: source, Identity: set.agent != "", Log: log})
 	if err != nil {
 		return nil, nil, err
 	}
