@@ -650,11 +650,10 @@ func (p *Plugin) Disconnect(ctx context.Context, id string) error {
 const releaseTimeout = 30 * time.Second
 
 // sourceOf is the plugin that serves a backend of secrets, or nil.
-func (s *Set) sourceOf(backend string) *Plugin {
-	name, ok := s.SecretBackends()[backend]
-	if !ok {
-		return nil
-	}
+func (s *Set) sourceOf(backend string) *Plugin { return s.named(s.SecretBackends()[backend]) }
+
+// named is the plugin with a name, or nil.
+func (s *Set) named(name string) *Plugin {
 	for _, p := range s.plugins {
 		if p.manifest.GetName() == name {
 			return p
@@ -672,17 +671,51 @@ func (s *Set) ResolveSecret(ctx context.Context, r secret.Ref) ([]byte, string, 
 	}
 	res, err := pluginv1.NewSecretSourceClient(p.conn).Resolve(ctx, &pluginv1.ResolveRequest{Backend: r.Backend, Location: r.Location, RunId: s.o.RunID})
 	if err != nil {
-		settle(ctx, err)
-		if ctx.Err() != nil {
-			return nil, "", fmt.Errorf("plugin %s: %w", p.manifest.GetName(), ctx.Err())
-		}
-		var e *sdk.Error
-		if errors.As(sdk.FromStatus(err), &e) && e.Kind != "" {
-			return nil, "", fmt.Errorf("plugin %s: %s: %s", p.manifest.GetName(), e.Kind, e.Message)
-		}
-		return nil, "", fmt.Errorf("plugin %s: %w", p.manifest.GetName(), rpc(err))
+		return nil, "", p.refusal(ctx, err)
 	}
 	return res.GetValue(), res.GetLease(), nil
+}
+
+// refusal is the error of a call to a source of p, with the name of the plugin
+// and the kind that the source gave.
+func (p *Plugin) refusal(ctx context.Context, err error) error {
+	settle(ctx, err)
+	if ctx.Err() != nil {
+		return fmt.Errorf("plugin %s: %w", p.manifest.GetName(), ctx.Err())
+	}
+	var e *sdk.Error
+	if errors.As(sdk.FromStatus(err), &e) && e.Kind != "" {
+		return fmt.Errorf("plugin %s: %s: %s", p.manifest.GetName(), e.Kind, e.Message)
+	}
+	return fmt.Errorf("plugin %s: %w", p.manifest.GetName(), rpc(err))
+}
+
+// CheckSigner says whether a plugin signs SSH certificates for backend, before
+// any is needed.
+func (s *Set) CheckSigner(backend string) error {
+	if s.CertificateBackends()[backend] != "" {
+		return nil
+	}
+	if p := s.SecretBackends()[backend]; p != "" {
+		return fmt.Errorf("plugin %s resolves secrets of %q, but this version of it signs no SSH certificates", p, backend)
+	}
+	return fmt.Errorf("no plugin in %s signs SSH certificates for %q; install one that does, such as sidera-vault-plugin", Lockfile, backend)
+}
+
+// Sign asks the plugin that serves the backend of r for an SSH certificate
+// (.specs/sidera-identity.md §2). It is the Sign of a remote.Pool, which checks
+// what comes back.
+func (s *Set) Sign(ctx context.Context, r *pluginv1.SignRequest) (string, error) {
+	if err := s.CheckSigner(r.GetBackend()); err != nil {
+		return "", err
+	}
+	p := s.named(s.CertificateBackends()[r.GetBackend()])
+	r.RunId = s.o.RunID
+	res, err := pluginv1.NewCertificateSourceClient(p.conn).Sign(ctx, r)
+	if err != nil {
+		return "", p.refusal(ctx, err)
+	}
+	return res.GetCertificate(), nil
 }
 
 // ReleaseSecrets lets the plugins go of a run's leases, by backend, with a

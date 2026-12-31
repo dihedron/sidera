@@ -1,8 +1,9 @@
 // The plugin protocol of spec §9, version 1. The engine starts a plugin with
 // HashiCorp go-plugin (gRPC mode) and calls Provider and, for plugins that
-// list hosts, FleetSource, and, for plugins that resolve secrets,
-// SecretSource, and, for plugins that send notices, Notifier. Plugins call back Executor and Events, which
-// the engine serves on the go-plugin broker under ConfigureRequest.callback_id.
+// list hosts, FleetSource, for plugins that resolve secrets, SecretSource, for
+// plugins that sign SSH certificates, CertificateSource, and, for plugins that
+// send notices, Notifier. Plugins call back Executor and Events, which the
+// engine serves on the go-plugin broker under ConfigureRequest.callback_id.
 //
 // Regenerate with "make proto".
 
@@ -846,9 +847,12 @@ type Manifest struct {
 	// the versions of sidera the plugin works with, such as "[0.13.0,)"; required
 	Sidera string `protobuf:"bytes,8,opt,name=sidera,proto3" json:"sidera,omitempty"`
 	// the kinds of channels for notices; set if the plugin implements Notifier
-	Channels      []*Channel `protobuf:"bytes,9,rep,name=channels,proto3" json:"channels,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Channels []*Channel `protobuf:"bytes,9,rep,name=channels,proto3" json:"channels,omitempty"`
+	// the backends that sign SSH certificates, such as "vault"; set if the plugin
+	// implements CertificateSource
+	CertificateBackends []string `protobuf:"bytes,10,rep,name=certificate_backends,json=certificateBackends,proto3" json:"certificate_backends,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Manifest) Reset() {
@@ -940,6 +944,13 @@ func (x *Manifest) GetSidera() string {
 func (x *Manifest) GetChannels() []*Channel {
 	if x != nil {
 		return x.Channels
+	}
+	return nil
+}
+
+func (x *Manifest) GetCertificateBackends() []string {
+	if x != nil {
+		return x.CertificateBackends
 	}
 	return nil
 }
@@ -1588,6 +1599,142 @@ func (*ReleaseResponse) Descriptor() ([]byte, []int) {
 	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{17}
 }
 
+type SignRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Backend       string                 `protobuf:"bytes,1,opt,name=backend,proto3" json:"backend,omitempty"`                          // one of the manifest's certificate_backends
+	Location      string                 `protobuf:"bytes,2,opt,name=location,proto3" json:"location,omitempty"`                        // the signer after "backend:", such as ssh/sign/deploy
+	PublicKey     string                 `protobuf:"bytes,3,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`     // a line as in authorized_keys
+	Principal     string                 `protobuf:"bytes,4,opt,name=principal,proto3" json:"principal,omitempty"`                      // the login user, the only name the certificate is for
+	TtlSeconds    int64                  `protobuf:"varint,5,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"` // at most
+	KeyId         string                 `protobuf:"bytes,6,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`                 // what sshd logs; a store may put its own in place
+	RunId         string                 `protobuf:"bytes,7,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignRequest) Reset() {
+	*x = SignRequest{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignRequest) ProtoMessage() {}
+
+func (x *SignRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignRequest.ProtoReflect.Descriptor instead.
+func (*SignRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SignRequest) GetBackend() string {
+	if x != nil {
+		return x.Backend
+	}
+	return ""
+}
+
+func (x *SignRequest) GetLocation() string {
+	if x != nil {
+		return x.Location
+	}
+	return ""
+}
+
+func (x *SignRequest) GetPublicKey() string {
+	if x != nil {
+		return x.PublicKey
+	}
+	return ""
+}
+
+func (x *SignRequest) GetPrincipal() string {
+	if x != nil {
+		return x.Principal
+	}
+	return ""
+}
+
+func (x *SignRequest) GetTtlSeconds() int64 {
+	if x != nil {
+		return x.TtlSeconds
+	}
+	return 0
+}
+
+func (x *SignRequest) GetKeyId() string {
+	if x != nil {
+		return x.KeyId
+	}
+	return ""
+}
+
+func (x *SignRequest) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+type SignResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Certificate   string                 `protobuf:"bytes,1,opt,name=certificate,proto3" json:"certificate,omitempty"` // a line as in FILE-cert.pub
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignResponse) Reset() {
+	*x = SignResponse{}
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignResponse) ProtoMessage() {}
+
+func (x *SignResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignResponse.ProtoReflect.Descriptor instead.
+func (*SignResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SignResponse) GetCertificate() string {
+	if x != nil {
+		return x.Certificate
+	}
+	return ""
+}
+
 type Operation struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
@@ -1616,7 +1763,7 @@ type Operation struct {
 
 func (x *Operation) Reset() {
 	*x = Operation{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[18]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1628,7 +1775,7 @@ func (x *Operation) String() string {
 func (*Operation) ProtoMessage() {}
 
 func (x *Operation) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[18]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1641,7 +1788,7 @@ func (x *Operation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Operation.ProtoReflect.Descriptor instead.
 func (*Operation) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{18}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Operation) GetNamespace() string {
@@ -1754,7 +1901,7 @@ type ConfigureRequest struct {
 
 func (x *ConfigureRequest) Reset() {
 	*x = ConfigureRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[19]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1766,7 +1913,7 @@ func (x *ConfigureRequest) String() string {
 func (*ConfigureRequest) ProtoMessage() {}
 
 func (x *ConfigureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[19]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1779,7 +1926,7 @@ func (x *ConfigureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigureRequest.ProtoReflect.Descriptor instead.
 func (*ConfigureRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{19}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ConfigureRequest) GetRunId() string {
@@ -1818,7 +1965,7 @@ type ConfigureResponse struct {
 
 func (x *ConfigureResponse) Reset() {
 	*x = ConfigureResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[20]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1830,7 +1977,7 @@ func (x *ConfigureResponse) String() string {
 func (*ConfigureResponse) ProtoMessage() {}
 
 func (x *ConfigureResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[20]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1843,7 +1990,7 @@ func (x *ConfigureResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigureResponse.ProtoReflect.Descriptor instead.
 func (*ConfigureResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{20}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{22}
 }
 
 type CallRequest struct {
@@ -1869,7 +2016,7 @@ type CallRequest struct {
 
 func (x *CallRequest) Reset() {
 	*x = CallRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[21]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1881,7 +2028,7 @@ func (x *CallRequest) String() string {
 func (*CallRequest) ProtoMessage() {}
 
 func (x *CallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[21]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1894,7 +2041,7 @@ func (x *CallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallRequest.ProtoReflect.Descriptor instead.
 func (*CallRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{21}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CallRequest) GetOperation() string {
@@ -1976,7 +2123,7 @@ type CallResponse struct {
 
 func (x *CallResponse) Reset() {
 	*x = CallResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[22]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1988,7 +2135,7 @@ func (x *CallResponse) String() string {
 func (*CallResponse) ProtoMessage() {}
 
 func (x *CallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[22]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2001,7 +2148,7 @@ func (x *CallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallResponse.ProtoReflect.Descriptor instead.
 func (*CallResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{22}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CallResponse) GetChanged() bool {
@@ -2051,7 +2198,7 @@ type Error struct {
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[23]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2063,7 +2210,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[23]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2076,7 +2223,7 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{23}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Error) GetKind() string {
@@ -2105,7 +2252,7 @@ type ConnectRequest struct {
 
 func (x *ConnectRequest) Reset() {
 	*x = ConnectRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[24]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2117,7 +2264,7 @@ func (x *ConnectRequest) String() string {
 func (*ConnectRequest) ProtoMessage() {}
 
 func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[24]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2130,7 +2277,7 @@ func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectRequest.ProtoReflect.Descriptor instead.
 func (*ConnectRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{24}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ConnectRequest) GetNamespace() string {
@@ -2170,7 +2317,7 @@ type ConnectResponse struct {
 
 func (x *ConnectResponse) Reset() {
 	*x = ConnectResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[25]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2182,7 +2329,7 @@ func (x *ConnectResponse) String() string {
 func (*ConnectResponse) ProtoMessage() {}
 
 func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[25]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2195,7 +2342,7 @@ func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectResponse.ProtoReflect.Descriptor instead.
 func (*ConnectResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{25}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ConnectResponse) GetError() *Error {
@@ -2214,7 +2361,7 @@ type DisconnectRequest struct {
 
 func (x *DisconnectRequest) Reset() {
 	*x = DisconnectRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[26]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2226,7 +2373,7 @@ func (x *DisconnectRequest) String() string {
 func (*DisconnectRequest) ProtoMessage() {}
 
 func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[26]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2239,7 +2386,7 @@ func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{26}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DisconnectRequest) GetEndpointId() string {
@@ -2257,7 +2404,7 @@ type DisconnectResponse struct {
 
 func (x *DisconnectResponse) Reset() {
 	*x = DisconnectResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[27]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2269,7 +2416,7 @@ func (x *DisconnectResponse) String() string {
 func (*DisconnectResponse) ProtoMessage() {}
 
 func (x *DisconnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[27]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2282,7 +2429,7 @@ func (x *DisconnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectResponse.ProtoReflect.Descriptor instead.
 func (*DisconnectResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{27}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{29}
 }
 
 type ShutdownRequest struct {
@@ -2293,7 +2440,7 @@ type ShutdownRequest struct {
 
 func (x *ShutdownRequest) Reset() {
 	*x = ShutdownRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[28]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2305,7 +2452,7 @@ func (x *ShutdownRequest) String() string {
 func (*ShutdownRequest) ProtoMessage() {}
 
 func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[28]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2318,7 +2465,7 @@ func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownRequest.ProtoReflect.Descriptor instead.
 func (*ShutdownRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{28}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{30}
 }
 
 type ShutdownResponse struct {
@@ -2329,7 +2476,7 @@ type ShutdownResponse struct {
 
 func (x *ShutdownResponse) Reset() {
 	*x = ShutdownResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[29]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2341,7 +2488,7 @@ func (x *ShutdownResponse) String() string {
 func (*ShutdownResponse) ProtoMessage() {}
 
 func (x *ShutdownResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[29]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2354,7 +2501,7 @@ func (x *ShutdownResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownResponse.ProtoReflect.Descriptor instead.
 func (*ShutdownResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{29}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{31}
 }
 
 type ListRequest struct {
@@ -2367,7 +2514,7 @@ type ListRequest struct {
 
 func (x *ListRequest) Reset() {
 	*x = ListRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[30]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2379,7 +2526,7 @@ func (x *ListRequest) String() string {
 func (*ListRequest) ProtoMessage() {}
 
 func (x *ListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[30]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2392,7 +2539,7 @@ func (x *ListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
 func (*ListRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{30}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListRequest) GetConfig() *Map {
@@ -2419,7 +2566,7 @@ type ListResponse struct {
 
 func (x *ListResponse) Reset() {
 	*x = ListResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[31]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2431,7 +2578,7 @@ func (x *ListResponse) String() string {
 func (*ListResponse) ProtoMessage() {}
 
 func (x *ListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[31]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2444,7 +2591,7 @@ func (x *ListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResponse.ProtoReflect.Descriptor instead.
 func (*ListResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{31}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListResponse) GetGroups() []*Group {
@@ -2471,7 +2618,7 @@ type Group struct {
 
 func (x *Group) Reset() {
 	*x = Group{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[32]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2483,7 +2630,7 @@ func (x *Group) String() string {
 func (*Group) ProtoMessage() {}
 
 func (x *Group) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[32]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2496,7 +2643,7 @@ func (x *Group) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Group.ProtoReflect.Descriptor instead.
 func (*Group) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{32}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Group) GetName() string {
@@ -2546,7 +2693,7 @@ type Host struct {
 
 func (x *Host) Reset() {
 	*x = Host{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[33]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2558,7 +2705,7 @@ func (x *Host) String() string {
 func (*Host) ProtoMessage() {}
 
 func (x *Host) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[33]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2571,7 +2718,7 @@ func (x *Host) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Host.ProtoReflect.Descriptor instead.
 func (*Host) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{33}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Host) GetName() string {
@@ -2684,7 +2831,7 @@ type ExecRequest struct {
 
 func (x *ExecRequest) Reset() {
 	*x = ExecRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[34]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2696,7 +2843,7 @@ func (x *ExecRequest) String() string {
 func (*ExecRequest) ProtoMessage() {}
 
 func (x *ExecRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[34]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2709,7 +2856,7 @@ func (x *ExecRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecRequest.ProtoReflect.Descriptor instead.
 func (*ExecRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{34}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ExecRequest) GetHandle() string {
@@ -2781,7 +2928,7 @@ type ExecResponse struct {
 
 func (x *ExecResponse) Reset() {
 	*x = ExecResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[35]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2793,7 +2940,7 @@ func (x *ExecResponse) String() string {
 func (*ExecResponse) ProtoMessage() {}
 
 func (x *ExecResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[35]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2806,7 +2953,7 @@ func (x *ExecResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecResponse.ProtoReflect.Descriptor instead.
 func (*ExecResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{35}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ExecResponse) GetExitCode() int32 {
@@ -2856,7 +3003,7 @@ type Record struct {
 
 func (x *Record) Reset() {
 	*x = Record{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[36]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2868,7 +3015,7 @@ func (x *Record) String() string {
 func (*Record) ProtoMessage() {}
 
 func (x *Record) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[36]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2881,7 +3028,7 @@ func (x *Record) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Record.ProtoReflect.Descriptor instead.
 func (*Record) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{36}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *Record) GetType() string {
@@ -2918,7 +3065,7 @@ type PutRequest struct {
 
 func (x *PutRequest) Reset() {
 	*x = PutRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[37]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2930,7 +3077,7 @@ func (x *PutRequest) String() string {
 func (*PutRequest) ProtoMessage() {}
 
 func (x *PutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[37]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2943,7 +3090,7 @@ func (x *PutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutRequest.ProtoReflect.Descriptor instead.
 func (*PutRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{37}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *PutRequest) GetPart() isPutRequest_Part {
@@ -2999,7 +3146,7 @@ type PutHeader struct {
 
 func (x *PutHeader) Reset() {
 	*x = PutHeader{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[38]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3011,7 +3158,7 @@ func (x *PutHeader) String() string {
 func (*PutHeader) ProtoMessage() {}
 
 func (x *PutHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[38]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3024,7 +3171,7 @@ func (x *PutHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutHeader.ProtoReflect.Descriptor instead.
 func (*PutHeader) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{38}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *PutHeader) GetHandle() string {
@@ -3063,7 +3210,7 @@ type PutResponse struct {
 
 func (x *PutResponse) Reset() {
 	*x = PutResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[39]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3075,7 +3222,7 @@ func (x *PutResponse) String() string {
 func (*PutResponse) ProtoMessage() {}
 
 func (x *PutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[39]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3088,7 +3235,7 @@ func (x *PutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutResponse.ProtoReflect.Descriptor instead.
 func (*PutResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{39}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{41}
 }
 
 type GetRequest struct {
@@ -3101,7 +3248,7 @@ type GetRequest struct {
 
 func (x *GetRequest) Reset() {
 	*x = GetRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[40]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3113,7 +3260,7 @@ func (x *GetRequest) String() string {
 func (*GetRequest) ProtoMessage() {}
 
 func (x *GetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[40]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3126,7 +3273,7 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
 func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{40}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetRequest) GetHandle() string {
@@ -3152,7 +3299,7 @@ type GetResponse struct {
 
 func (x *GetResponse) Reset() {
 	*x = GetResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[41]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3164,7 +3311,7 @@ func (x *GetResponse) String() string {
 func (*GetResponse) ProtoMessage() {}
 
 func (x *GetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[41]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3177,7 +3324,7 @@ func (x *GetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResponse.ProtoReflect.Descriptor instead.
 func (*GetResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{41}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *GetResponse) GetChunk() []byte {
@@ -3197,7 +3344,7 @@ type FeaturesRequest struct {
 
 func (x *FeaturesRequest) Reset() {
 	*x = FeaturesRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[42]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3209,7 +3356,7 @@ func (x *FeaturesRequest) String() string {
 func (*FeaturesRequest) ProtoMessage() {}
 
 func (x *FeaturesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[42]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3222,7 +3369,7 @@ func (x *FeaturesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeaturesRequest.ProtoReflect.Descriptor instead.
 func (*FeaturesRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{42}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *FeaturesRequest) GetHandle() string {
@@ -3249,7 +3396,7 @@ type FeaturesResponse struct {
 
 func (x *FeaturesResponse) Reset() {
 	*x = FeaturesResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[43]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3261,7 +3408,7 @@ func (x *FeaturesResponse) String() string {
 func (*FeaturesResponse) ProtoMessage() {}
 
 func (x *FeaturesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[43]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3274,7 +3421,7 @@ func (x *FeaturesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FeaturesResponse.ProtoReflect.Descriptor instead.
 func (*FeaturesResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{43}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *FeaturesResponse) GetFeatures() map[string]string {
@@ -3296,7 +3443,7 @@ type EmitRequest struct {
 
 func (x *EmitRequest) Reset() {
 	*x = EmitRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[44]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3308,7 +3455,7 @@ func (x *EmitRequest) String() string {
 func (*EmitRequest) ProtoMessage() {}
 
 func (x *EmitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[44]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3321,7 +3468,7 @@ func (x *EmitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitRequest.ProtoReflect.Descriptor instead.
 func (*EmitRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{44}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *EmitRequest) GetHandle() string {
@@ -3360,7 +3507,7 @@ type EmitResponse struct {
 
 func (x *EmitResponse) Reset() {
 	*x = EmitResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[45]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3372,7 +3519,7 @@ func (x *EmitResponse) String() string {
 func (*EmitResponse) ProtoMessage() {}
 
 func (x *EmitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[45]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3385,7 +3532,7 @@ func (x *EmitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmitResponse.ProtoReflect.Descriptor instead.
 func (*EmitResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{45}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{47}
 }
 
 type ReportRequest struct {
@@ -3412,7 +3559,7 @@ type ReportRequest struct {
 
 func (x *ReportRequest) Reset() {
 	*x = ReportRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[46]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3424,7 +3571,7 @@ func (x *ReportRequest) String() string {
 func (*ReportRequest) ProtoMessage() {}
 
 func (x *ReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[46]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3437,7 +3584,7 @@ func (x *ReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportRequest.ProtoReflect.Descriptor instead.
 func (*ReportRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{46}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ReportRequest) GetHandle() string {
@@ -3560,7 +3707,7 @@ type ReportResponse struct {
 
 func (x *ReportResponse) Reset() {
 	*x = ReportResponse{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[47]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3572,7 +3719,7 @@ func (x *ReportResponse) String() string {
 func (*ReportResponse) ProtoMessage() {}
 
 func (x *ReportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[47]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3585,7 +3732,7 @@ func (x *ReportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportResponse.ProtoReflect.Descriptor instead.
 func (*ReportResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{47}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{49}
 }
 
 type HTTPRequest struct {
@@ -3603,7 +3750,7 @@ type HTTPRequest struct {
 
 func (x *HTTPRequest) Reset() {
 	*x = HTTPRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[48]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3615,7 +3762,7 @@ func (x *HTTPRequest) String() string {
 func (*HTTPRequest) ProtoMessage() {}
 
 func (x *HTTPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[48]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3628,7 +3775,7 @@ func (x *HTTPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPRequest.ProtoReflect.Descriptor instead.
 func (*HTTPRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{48}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *HTTPRequest) GetMethod() string {
@@ -3701,7 +3848,7 @@ type GRPCRequest struct {
 
 func (x *GRPCRequest) Reset() {
 	*x = GRPCRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[49]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3713,7 +3860,7 @@ func (x *GRPCRequest) String() string {
 func (*GRPCRequest) ProtoMessage() {}
 
 func (x *GRPCRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[49]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3726,7 +3873,7 @@ func (x *GRPCRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GRPCRequest.ProtoReflect.Descriptor instead.
 func (*GRPCRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{49}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GRPCRequest) GetTarget() string {
@@ -3830,7 +3977,7 @@ type TextRequest struct {
 
 func (x *TextRequest) Reset() {
 	*x = TextRequest{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[50]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3842,7 +3989,7 @@ func (x *TextRequest) String() string {
 func (*TextRequest) ProtoMessage() {}
 
 func (x *TextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[50]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3855,7 +4002,7 @@ func (x *TextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextRequest.ProtoReflect.Descriptor instead.
 func (*TextRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{50}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *TextRequest) GetRequest() string {
@@ -3882,7 +4029,7 @@ type Header struct {
 
 func (x *Header) Reset() {
 	*x = Header{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[51]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3894,7 +4041,7 @@ func (x *Header) String() string {
 func (*Header) ProtoMessage() {}
 
 func (x *Header) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[51]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3907,7 +4054,7 @@ func (x *Header) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Header.ProtoReflect.Descriptor instead.
 func (*Header) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{51}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *Header) GetName() string {
@@ -3935,7 +4082,7 @@ type Body struct {
 
 func (x *Body) Reset() {
 	*x = Body{}
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[52]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3947,7 +4094,7 @@ func (x *Body) String() string {
 func (*Body) ProtoMessage() {}
 
 func (x *Body) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[52]
+	mi := &file_pkg_plugin_v1_plugin_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3960,7 +4107,7 @@ func (x *Body) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Body.ProtoReflect.Descriptor instead.
 func (*Body) Descriptor() ([]byte, []int) {
-	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{52}
+	return file_pkg_plugin_v1_plugin_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *Body) GetContentType() string {
@@ -4020,7 +4167,7 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x11known_after_apply\x18\x05 \x01(\bR\x0fknownAfterApply\x12\x10\n" +
 	"\x03doc\x18\x06 \x01(\tR\x03doc\x12!\n" +
 	"\fproject_file\x18\a \x01(\bR\vprojectFile\"\x14\n" +
-	"\x12GetManifestRequest\"\xe1\x02\n" +
+	"\x12GetManifestRequest\"\x94\x03\n" +
 	"\bManifest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x10\n" +
@@ -4032,7 +4179,9 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x05fleet\x18\x06 \x01(\v2\x18.sidera.plugin.v1.SchemaR\x05fleet\x12'\n" +
 	"\x0fsecret_backends\x18\a \x03(\tR\x0esecretBackends\x12\x16\n" +
 	"\x06sidera\x18\b \x01(\tR\x06sidera\x125\n" +
-	"\bchannels\x18\t \x03(\v2\x19.sidera.plugin.v1.ChannelR\bchannels\"e\n" +
+	"\bchannels\x18\t \x03(\v2\x19.sidera.plugin.v1.ChannelR\bchannels\x121\n" +
+	"\x14certificate_backends\x18\n" +
+	" \x03(\tR\x13certificateBackends\"e\n" +
 	"\aChannel\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
 	"\x03doc\x18\x02 \x01(\tR\x03doc\x124\n" +
@@ -4082,7 +4231,19 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"ttlSeconds\"(\n" +
 	"\x0eReleaseRequest\x12\x16\n" +
 	"\x06leases\x18\x01 \x03(\tR\x06leases\"\x11\n" +
-	"\x0fReleaseResponse\"\x9e\x04\n" +
+	"\x0fReleaseResponse\"\xcf\x01\n" +
+	"\vSignRequest\x12\x18\n" +
+	"\abackend\x18\x01 \x01(\tR\abackend\x12\x1a\n" +
+	"\blocation\x18\x02 \x01(\tR\blocation\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x03 \x01(\tR\tpublicKey\x12\x1c\n" +
+	"\tprincipal\x18\x04 \x01(\tR\tprincipal\x12\x1f\n" +
+	"\vttl_seconds\x18\x05 \x01(\x03R\n" +
+	"ttlSeconds\x12\x15\n" +
+	"\x06key_id\x18\x06 \x01(\tR\x05keyId\x12\x15\n" +
+	"\x06run_id\x18\a \x01(\tR\x05runId\"0\n" +
+	"\fSignResponse\x12 \n" +
+	"\vcertificate\x18\x01 \x01(\tR\vcertificate\"\x9e\x04\n" +
 	"\tOperation\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x123\n" +
@@ -4340,7 +4501,9 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\x04List\x12\x1d.sidera.plugin.v1.ListRequest\x1a\x1e.sidera.plugin.v1.ListResponse2\xae\x01\n" +
 	"\fSecretSource\x12N\n" +
 	"\aResolve\x12 .sidera.plugin.v1.ResolveRequest\x1a!.sidera.plugin.v1.ResolveResponse\x12N\n" +
-	"\aRelease\x12 .sidera.plugin.v1.ReleaseRequest\x1a!.sidera.plugin.v1.ReleaseResponse2Q\n" +
+	"\aRelease\x12 .sidera.plugin.v1.ReleaseRequest\x1a!.sidera.plugin.v1.ReleaseResponse2Z\n" +
+	"\x11CertificateSource\x12E\n" +
+	"\x04Sign\x12\x1d.sidera.plugin.v1.SignRequest\x1a\x1e.sidera.plugin.v1.SignResponse2Q\n" +
 	"\bNotifier\x12E\n" +
 	"\x04Send\x12\x1d.sidera.plugin.v1.SendRequest\x1a\x1e.sidera.plugin.v1.SendResponse2\xb0\x02\n" +
 	"\bExecutor\x12E\n" +
@@ -4365,7 +4528,7 @@ func file_pkg_plugin_v1_plugin_proto_rawDescGZIP() []byte {
 }
 
 var file_pkg_plugin_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_pkg_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 63)
+var file_pkg_plugin_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 65)
 var file_pkg_plugin_v1_plugin_proto_goTypes = []any{
 	(Kind)(0),                  // 0: sidera.plugin.v1.Kind
 	(OperationKind)(0),         // 1: sidera.plugin.v1.OperationKind
@@ -4390,72 +4553,74 @@ var file_pkg_plugin_v1_plugin_proto_goTypes = []any{
 	(*ResolveResponse)(nil),    // 20: sidera.plugin.v1.ResolveResponse
 	(*ReleaseRequest)(nil),     // 21: sidera.plugin.v1.ReleaseRequest
 	(*ReleaseResponse)(nil),    // 22: sidera.plugin.v1.ReleaseResponse
-	(*Operation)(nil),          // 23: sidera.plugin.v1.Operation
-	(*ConfigureRequest)(nil),   // 24: sidera.plugin.v1.ConfigureRequest
-	(*ConfigureResponse)(nil),  // 25: sidera.plugin.v1.ConfigureResponse
-	(*CallRequest)(nil),        // 26: sidera.plugin.v1.CallRequest
-	(*CallResponse)(nil),       // 27: sidera.plugin.v1.CallResponse
-	(*Error)(nil),              // 28: sidera.plugin.v1.Error
-	(*ConnectRequest)(nil),     // 29: sidera.plugin.v1.ConnectRequest
-	(*ConnectResponse)(nil),    // 30: sidera.plugin.v1.ConnectResponse
-	(*DisconnectRequest)(nil),  // 31: sidera.plugin.v1.DisconnectRequest
-	(*DisconnectResponse)(nil), // 32: sidera.plugin.v1.DisconnectResponse
-	(*ShutdownRequest)(nil),    // 33: sidera.plugin.v1.ShutdownRequest
-	(*ShutdownResponse)(nil),   // 34: sidera.plugin.v1.ShutdownResponse
-	(*ListRequest)(nil),        // 35: sidera.plugin.v1.ListRequest
-	(*ListResponse)(nil),       // 36: sidera.plugin.v1.ListResponse
-	(*Group)(nil),              // 37: sidera.plugin.v1.Group
-	(*Host)(nil),               // 38: sidera.plugin.v1.Host
-	(*ExecRequest)(nil),        // 39: sidera.plugin.v1.ExecRequest
-	(*ExecResponse)(nil),       // 40: sidera.plugin.v1.ExecResponse
-	(*Record)(nil),             // 41: sidera.plugin.v1.Record
-	(*PutRequest)(nil),         // 42: sidera.plugin.v1.PutRequest
-	(*PutHeader)(nil),          // 43: sidera.plugin.v1.PutHeader
-	(*PutResponse)(nil),        // 44: sidera.plugin.v1.PutResponse
-	(*GetRequest)(nil),         // 45: sidera.plugin.v1.GetRequest
-	(*GetResponse)(nil),        // 46: sidera.plugin.v1.GetResponse
-	(*FeaturesRequest)(nil),    // 47: sidera.plugin.v1.FeaturesRequest
-	(*FeaturesResponse)(nil),   // 48: sidera.plugin.v1.FeaturesResponse
-	(*EmitRequest)(nil),        // 49: sidera.plugin.v1.EmitRequest
-	(*EmitResponse)(nil),       // 50: sidera.plugin.v1.EmitResponse
-	(*ReportRequest)(nil),      // 51: sidera.plugin.v1.ReportRequest
-	(*ReportResponse)(nil),     // 52: sidera.plugin.v1.ReportResponse
-	(*HTTPRequest)(nil),        // 53: sidera.plugin.v1.HTTPRequest
-	(*GRPCRequest)(nil),        // 54: sidera.plugin.v1.GRPCRequest
-	(*TextRequest)(nil),        // 55: sidera.plugin.v1.TextRequest
-	(*Header)(nil),             // 56: sidera.plugin.v1.Header
-	(*Body)(nil),               // 57: sidera.plugin.v1.Body
-	nil,                        // 58: sidera.plugin.v1.Map.FieldsEntry
-	nil,                        // 59: sidera.plugin.v1.SendRequest.SecretsEntry
-	nil,                        // 60: sidera.plugin.v1.ConfigureRequest.SecretsEntry
-	nil,                        // 61: sidera.plugin.v1.CallRequest.SecretsEntry
-	nil,                        // 62: sidera.plugin.v1.CallResponse.SecretsEntry
-	nil,                        // 63: sidera.plugin.v1.ConnectRequest.SecretsEntry
-	nil,                        // 64: sidera.plugin.v1.ListRequest.SecretsEntry
-	nil,                        // 65: sidera.plugin.v1.ExecRequest.EnvEntry
-	nil,                        // 66: sidera.plugin.v1.FeaturesResponse.FeaturesEntry
-	nil,                        // 67: sidera.plugin.v1.EmitRequest.FieldsEntry
+	(*SignRequest)(nil),        // 23: sidera.plugin.v1.SignRequest
+	(*SignResponse)(nil),       // 24: sidera.plugin.v1.SignResponse
+	(*Operation)(nil),          // 25: sidera.plugin.v1.Operation
+	(*ConfigureRequest)(nil),   // 26: sidera.plugin.v1.ConfigureRequest
+	(*ConfigureResponse)(nil),  // 27: sidera.plugin.v1.ConfigureResponse
+	(*CallRequest)(nil),        // 28: sidera.plugin.v1.CallRequest
+	(*CallResponse)(nil),       // 29: sidera.plugin.v1.CallResponse
+	(*Error)(nil),              // 30: sidera.plugin.v1.Error
+	(*ConnectRequest)(nil),     // 31: sidera.plugin.v1.ConnectRequest
+	(*ConnectResponse)(nil),    // 32: sidera.plugin.v1.ConnectResponse
+	(*DisconnectRequest)(nil),  // 33: sidera.plugin.v1.DisconnectRequest
+	(*DisconnectResponse)(nil), // 34: sidera.plugin.v1.DisconnectResponse
+	(*ShutdownRequest)(nil),    // 35: sidera.plugin.v1.ShutdownRequest
+	(*ShutdownResponse)(nil),   // 36: sidera.plugin.v1.ShutdownResponse
+	(*ListRequest)(nil),        // 37: sidera.plugin.v1.ListRequest
+	(*ListResponse)(nil),       // 38: sidera.plugin.v1.ListResponse
+	(*Group)(nil),              // 39: sidera.plugin.v1.Group
+	(*Host)(nil),               // 40: sidera.plugin.v1.Host
+	(*ExecRequest)(nil),        // 41: sidera.plugin.v1.ExecRequest
+	(*ExecResponse)(nil),       // 42: sidera.plugin.v1.ExecResponse
+	(*Record)(nil),             // 43: sidera.plugin.v1.Record
+	(*PutRequest)(nil),         // 44: sidera.plugin.v1.PutRequest
+	(*PutHeader)(nil),          // 45: sidera.plugin.v1.PutHeader
+	(*PutResponse)(nil),        // 46: sidera.plugin.v1.PutResponse
+	(*GetRequest)(nil),         // 47: sidera.plugin.v1.GetRequest
+	(*GetResponse)(nil),        // 48: sidera.plugin.v1.GetResponse
+	(*FeaturesRequest)(nil),    // 49: sidera.plugin.v1.FeaturesRequest
+	(*FeaturesResponse)(nil),   // 50: sidera.plugin.v1.FeaturesResponse
+	(*EmitRequest)(nil),        // 51: sidera.plugin.v1.EmitRequest
+	(*EmitResponse)(nil),       // 52: sidera.plugin.v1.EmitResponse
+	(*ReportRequest)(nil),      // 53: sidera.plugin.v1.ReportRequest
+	(*ReportResponse)(nil),     // 54: sidera.plugin.v1.ReportResponse
+	(*HTTPRequest)(nil),        // 55: sidera.plugin.v1.HTTPRequest
+	(*GRPCRequest)(nil),        // 56: sidera.plugin.v1.GRPCRequest
+	(*TextRequest)(nil),        // 57: sidera.plugin.v1.TextRequest
+	(*Header)(nil),             // 58: sidera.plugin.v1.Header
+	(*Body)(nil),               // 59: sidera.plugin.v1.Body
+	nil,                        // 60: sidera.plugin.v1.Map.FieldsEntry
+	nil,                        // 61: sidera.plugin.v1.SendRequest.SecretsEntry
+	nil,                        // 62: sidera.plugin.v1.ConfigureRequest.SecretsEntry
+	nil,                        // 63: sidera.plugin.v1.CallRequest.SecretsEntry
+	nil,                        // 64: sidera.plugin.v1.CallResponse.SecretsEntry
+	nil,                        // 65: sidera.plugin.v1.ConnectRequest.SecretsEntry
+	nil,                        // 66: sidera.plugin.v1.ListRequest.SecretsEntry
+	nil,                        // 67: sidera.plugin.v1.ExecRequest.EnvEntry
+	nil,                        // 68: sidera.plugin.v1.FeaturesResponse.FeaturesEntry
+	nil,                        // 69: sidera.plugin.v1.EmitRequest.FieldsEntry
 }
 var file_pkg_plugin_v1_plugin_proto_depIdxs = []int32{
 	6,  // 0: sidera.plugin.v1.Value.list:type_name -> sidera.plugin.v1.List
 	7,  // 1: sidera.plugin.v1.Value.map:type_name -> sidera.plugin.v1.Map
 	5,  // 2: sidera.plugin.v1.List.items:type_name -> sidera.plugin.v1.Value
-	58, // 3: sidera.plugin.v1.Map.fields:type_name -> sidera.plugin.v1.Map.FieldsEntry
+	60, // 3: sidera.plugin.v1.Map.fields:type_name -> sidera.plugin.v1.Map.FieldsEntry
 	0,  // 4: sidera.plugin.v1.Type.kind:type_name -> sidera.plugin.v1.Kind
 	8,  // 5: sidera.plugin.v1.Type.elem:type_name -> sidera.plugin.v1.Type
 	9,  // 6: sidera.plugin.v1.Type.record:type_name -> sidera.plugin.v1.Schema
 	10, // 7: sidera.plugin.v1.Schema.fields:type_name -> sidera.plugin.v1.Field
 	8,  // 8: sidera.plugin.v1.Field.type:type_name -> sidera.plugin.v1.Type
 	5,  // 9: sidera.plugin.v1.Field.default:type_name -> sidera.plugin.v1.Value
-	23, // 10: sidera.plugin.v1.Manifest.operations:type_name -> sidera.plugin.v1.Operation
+	25, // 10: sidera.plugin.v1.Manifest.operations:type_name -> sidera.plugin.v1.Operation
 	9,  // 11: sidera.plugin.v1.Manifest.config:type_name -> sidera.plugin.v1.Schema
 	9,  // 12: sidera.plugin.v1.Manifest.fleet:type_name -> sidera.plugin.v1.Schema
 	13, // 13: sidera.plugin.v1.Manifest.channels:type_name -> sidera.plugin.v1.Channel
 	9,  // 14: sidera.plugin.v1.Channel.settings:type_name -> sidera.plugin.v1.Schema
 	7,  // 15: sidera.plugin.v1.SendRequest.settings:type_name -> sidera.plugin.v1.Map
-	59, // 16: sidera.plugin.v1.SendRequest.secrets:type_name -> sidera.plugin.v1.SendRequest.SecretsEntry
+	61, // 16: sidera.plugin.v1.SendRequest.secrets:type_name -> sidera.plugin.v1.SendRequest.SecretsEntry
 	16, // 17: sidera.plugin.v1.SendRequest.notice:type_name -> sidera.plugin.v1.Notice
-	28, // 18: sidera.plugin.v1.SendResponse.error:type_name -> sidera.plugin.v1.Error
+	30, // 18: sidera.plugin.v1.SendResponse.error:type_name -> sidera.plugin.v1.Error
 	17, // 19: sidera.plugin.v1.Notice.voyage:type_name -> sidera.plugin.v1.NoticeOf
 	17, // 20: sidera.plugin.v1.Notice.project:type_name -> sidera.plugin.v1.NoticeOf
 	18, // 21: sidera.plugin.v1.Notice.run:type_name -> sidera.plugin.v1.NoticeRun
@@ -4464,78 +4629,80 @@ var file_pkg_plugin_v1_plugin_proto_depIdxs = []int32{
 	9,  // 24: sidera.plugin.v1.Operation.output:type_name -> sidera.plugin.v1.Schema
 	2,  // 25: sidera.plugin.v1.Operation.effect:type_name -> sidera.plugin.v1.Effect
 	7,  // 26: sidera.plugin.v1.ConfigureRequest.config:type_name -> sidera.plugin.v1.Map
-	60, // 27: sidera.plugin.v1.ConfigureRequest.secrets:type_name -> sidera.plugin.v1.ConfigureRequest.SecretsEntry
+	62, // 27: sidera.plugin.v1.ConfigureRequest.secrets:type_name -> sidera.plugin.v1.ConfigureRequest.SecretsEntry
 	7,  // 28: sidera.plugin.v1.CallRequest.args:type_name -> sidera.plugin.v1.Map
-	61, // 29: sidera.plugin.v1.CallRequest.secrets:type_name -> sidera.plugin.v1.CallRequest.SecretsEntry
-	27, // 30: sidera.plugin.v1.CallRequest.plan:type_name -> sidera.plugin.v1.CallResponse
+	63, // 29: sidera.plugin.v1.CallRequest.secrets:type_name -> sidera.plugin.v1.CallRequest.SecretsEntry
+	29, // 30: sidera.plugin.v1.CallRequest.plan:type_name -> sidera.plugin.v1.CallResponse
 	7,  // 31: sidera.plugin.v1.CallResponse.output:type_name -> sidera.plugin.v1.Map
-	62, // 32: sidera.plugin.v1.CallResponse.secrets:type_name -> sidera.plugin.v1.CallResponse.SecretsEntry
-	28, // 33: sidera.plugin.v1.CallResponse.error:type_name -> sidera.plugin.v1.Error
+	64, // 32: sidera.plugin.v1.CallResponse.secrets:type_name -> sidera.plugin.v1.CallResponse.SecretsEntry
+	30, // 33: sidera.plugin.v1.CallResponse.error:type_name -> sidera.plugin.v1.Error
 	7,  // 34: sidera.plugin.v1.ConnectRequest.config:type_name -> sidera.plugin.v1.Map
-	63, // 35: sidera.plugin.v1.ConnectRequest.secrets:type_name -> sidera.plugin.v1.ConnectRequest.SecretsEntry
-	28, // 36: sidera.plugin.v1.ConnectResponse.error:type_name -> sidera.plugin.v1.Error
+	65, // 35: sidera.plugin.v1.ConnectRequest.secrets:type_name -> sidera.plugin.v1.ConnectRequest.SecretsEntry
+	30, // 36: sidera.plugin.v1.ConnectResponse.error:type_name -> sidera.plugin.v1.Error
 	7,  // 37: sidera.plugin.v1.ListRequest.config:type_name -> sidera.plugin.v1.Map
-	64, // 38: sidera.plugin.v1.ListRequest.secrets:type_name -> sidera.plugin.v1.ListRequest.SecretsEntry
-	37, // 39: sidera.plugin.v1.ListResponse.groups:type_name -> sidera.plugin.v1.Group
-	38, // 40: sidera.plugin.v1.ListResponse.hosts:type_name -> sidera.plugin.v1.Host
+	66, // 38: sidera.plugin.v1.ListRequest.secrets:type_name -> sidera.plugin.v1.ListRequest.SecretsEntry
+	39, // 39: sidera.plugin.v1.ListResponse.groups:type_name -> sidera.plugin.v1.Group
+	40, // 40: sidera.plugin.v1.ListResponse.hosts:type_name -> sidera.plugin.v1.Host
 	7,  // 41: sidera.plugin.v1.Group.vars:type_name -> sidera.plugin.v1.Map
 	7,  // 42: sidera.plugin.v1.Host.vars:type_name -> sidera.plugin.v1.Map
-	65, // 43: sidera.plugin.v1.ExecRequest.env:type_name -> sidera.plugin.v1.ExecRequest.EnvEntry
-	41, // 44: sidera.plugin.v1.ExecResponse.records:type_name -> sidera.plugin.v1.Record
-	43, // 45: sidera.plugin.v1.PutRequest.header:type_name -> sidera.plugin.v1.PutHeader
-	66, // 46: sidera.plugin.v1.FeaturesResponse.features:type_name -> sidera.plugin.v1.FeaturesResponse.FeaturesEntry
+	67, // 43: sidera.plugin.v1.ExecRequest.env:type_name -> sidera.plugin.v1.ExecRequest.EnvEntry
+	43, // 44: sidera.plugin.v1.ExecResponse.records:type_name -> sidera.plugin.v1.Record
+	45, // 45: sidera.plugin.v1.PutRequest.header:type_name -> sidera.plugin.v1.PutHeader
+	68, // 46: sidera.plugin.v1.FeaturesResponse.features:type_name -> sidera.plugin.v1.FeaturesResponse.FeaturesEntry
 	3,  // 47: sidera.plugin.v1.EmitRequest.level:type_name -> sidera.plugin.v1.Level
-	67, // 48: sidera.plugin.v1.EmitRequest.fields:type_name -> sidera.plugin.v1.EmitRequest.FieldsEntry
+	69, // 48: sidera.plugin.v1.EmitRequest.fields:type_name -> sidera.plugin.v1.EmitRequest.FieldsEntry
 	4,  // 49: sidera.plugin.v1.ReportRequest.type:type_name -> sidera.plugin.v1.RequestType
-	53, // 50: sidera.plugin.v1.ReportRequest.http:type_name -> sidera.plugin.v1.HTTPRequest
-	54, // 51: sidera.plugin.v1.ReportRequest.grpc:type_name -> sidera.plugin.v1.GRPCRequest
-	55, // 52: sidera.plugin.v1.ReportRequest.text:type_name -> sidera.plugin.v1.TextRequest
-	56, // 53: sidera.plugin.v1.HTTPRequest.request_headers:type_name -> sidera.plugin.v1.Header
-	57, // 54: sidera.plugin.v1.HTTPRequest.request:type_name -> sidera.plugin.v1.Body
-	56, // 55: sidera.plugin.v1.HTTPRequest.response_headers:type_name -> sidera.plugin.v1.Header
-	57, // 56: sidera.plugin.v1.HTTPRequest.response:type_name -> sidera.plugin.v1.Body
-	56, // 57: sidera.plugin.v1.GRPCRequest.request_metadata:type_name -> sidera.plugin.v1.Header
-	57, // 58: sidera.plugin.v1.GRPCRequest.requests:type_name -> sidera.plugin.v1.Body
-	57, // 59: sidera.plugin.v1.GRPCRequest.status_details:type_name -> sidera.plugin.v1.Body
-	56, // 60: sidera.plugin.v1.GRPCRequest.response_metadata:type_name -> sidera.plugin.v1.Header
-	57, // 61: sidera.plugin.v1.GRPCRequest.responses:type_name -> sidera.plugin.v1.Body
+	55, // 50: sidera.plugin.v1.ReportRequest.http:type_name -> sidera.plugin.v1.HTTPRequest
+	56, // 51: sidera.plugin.v1.ReportRequest.grpc:type_name -> sidera.plugin.v1.GRPCRequest
+	57, // 52: sidera.plugin.v1.ReportRequest.text:type_name -> sidera.plugin.v1.TextRequest
+	58, // 53: sidera.plugin.v1.HTTPRequest.request_headers:type_name -> sidera.plugin.v1.Header
+	59, // 54: sidera.plugin.v1.HTTPRequest.request:type_name -> sidera.plugin.v1.Body
+	58, // 55: sidera.plugin.v1.HTTPRequest.response_headers:type_name -> sidera.plugin.v1.Header
+	59, // 56: sidera.plugin.v1.HTTPRequest.response:type_name -> sidera.plugin.v1.Body
+	58, // 57: sidera.plugin.v1.GRPCRequest.request_metadata:type_name -> sidera.plugin.v1.Header
+	59, // 58: sidera.plugin.v1.GRPCRequest.requests:type_name -> sidera.plugin.v1.Body
+	59, // 59: sidera.plugin.v1.GRPCRequest.status_details:type_name -> sidera.plugin.v1.Body
+	58, // 60: sidera.plugin.v1.GRPCRequest.response_metadata:type_name -> sidera.plugin.v1.Header
+	59, // 61: sidera.plugin.v1.GRPCRequest.responses:type_name -> sidera.plugin.v1.Body
 	5,  // 62: sidera.plugin.v1.Map.FieldsEntry.value:type_name -> sidera.plugin.v1.Value
 	11, // 63: sidera.plugin.v1.Provider.GetManifest:input_type -> sidera.plugin.v1.GetManifestRequest
-	24, // 64: sidera.plugin.v1.Provider.Configure:input_type -> sidera.plugin.v1.ConfigureRequest
-	26, // 65: sidera.plugin.v1.Provider.Check:input_type -> sidera.plugin.v1.CallRequest
-	26, // 66: sidera.plugin.v1.Provider.Apply:input_type -> sidera.plugin.v1.CallRequest
-	29, // 67: sidera.plugin.v1.Provider.Connect:input_type -> sidera.plugin.v1.ConnectRequest
-	31, // 68: sidera.plugin.v1.Provider.Disconnect:input_type -> sidera.plugin.v1.DisconnectRequest
-	33, // 69: sidera.plugin.v1.Provider.Shutdown:input_type -> sidera.plugin.v1.ShutdownRequest
-	35, // 70: sidera.plugin.v1.FleetSource.List:input_type -> sidera.plugin.v1.ListRequest
+	26, // 64: sidera.plugin.v1.Provider.Configure:input_type -> sidera.plugin.v1.ConfigureRequest
+	28, // 65: sidera.plugin.v1.Provider.Check:input_type -> sidera.plugin.v1.CallRequest
+	28, // 66: sidera.plugin.v1.Provider.Apply:input_type -> sidera.plugin.v1.CallRequest
+	31, // 67: sidera.plugin.v1.Provider.Connect:input_type -> sidera.plugin.v1.ConnectRequest
+	33, // 68: sidera.plugin.v1.Provider.Disconnect:input_type -> sidera.plugin.v1.DisconnectRequest
+	35, // 69: sidera.plugin.v1.Provider.Shutdown:input_type -> sidera.plugin.v1.ShutdownRequest
+	37, // 70: sidera.plugin.v1.FleetSource.List:input_type -> sidera.plugin.v1.ListRequest
 	19, // 71: sidera.plugin.v1.SecretSource.Resolve:input_type -> sidera.plugin.v1.ResolveRequest
 	21, // 72: sidera.plugin.v1.SecretSource.Release:input_type -> sidera.plugin.v1.ReleaseRequest
-	14, // 73: sidera.plugin.v1.Notifier.Send:input_type -> sidera.plugin.v1.SendRequest
-	39, // 74: sidera.plugin.v1.Executor.Exec:input_type -> sidera.plugin.v1.ExecRequest
-	42, // 75: sidera.plugin.v1.Executor.Put:input_type -> sidera.plugin.v1.PutRequest
-	45, // 76: sidera.plugin.v1.Executor.Get:input_type -> sidera.plugin.v1.GetRequest
-	47, // 77: sidera.plugin.v1.Executor.Features:input_type -> sidera.plugin.v1.FeaturesRequest
-	49, // 78: sidera.plugin.v1.Events.Emit:input_type -> sidera.plugin.v1.EmitRequest
-	51, // 79: sidera.plugin.v1.Events.Report:input_type -> sidera.plugin.v1.ReportRequest
-	12, // 80: sidera.plugin.v1.Provider.GetManifest:output_type -> sidera.plugin.v1.Manifest
-	25, // 81: sidera.plugin.v1.Provider.Configure:output_type -> sidera.plugin.v1.ConfigureResponse
-	27, // 82: sidera.plugin.v1.Provider.Check:output_type -> sidera.plugin.v1.CallResponse
-	27, // 83: sidera.plugin.v1.Provider.Apply:output_type -> sidera.plugin.v1.CallResponse
-	30, // 84: sidera.plugin.v1.Provider.Connect:output_type -> sidera.plugin.v1.ConnectResponse
-	32, // 85: sidera.plugin.v1.Provider.Disconnect:output_type -> sidera.plugin.v1.DisconnectResponse
-	34, // 86: sidera.plugin.v1.Provider.Shutdown:output_type -> sidera.plugin.v1.ShutdownResponse
-	36, // 87: sidera.plugin.v1.FleetSource.List:output_type -> sidera.plugin.v1.ListResponse
-	20, // 88: sidera.plugin.v1.SecretSource.Resolve:output_type -> sidera.plugin.v1.ResolveResponse
-	22, // 89: sidera.plugin.v1.SecretSource.Release:output_type -> sidera.plugin.v1.ReleaseResponse
-	15, // 90: sidera.plugin.v1.Notifier.Send:output_type -> sidera.plugin.v1.SendResponse
-	40, // 91: sidera.plugin.v1.Executor.Exec:output_type -> sidera.plugin.v1.ExecResponse
-	44, // 92: sidera.plugin.v1.Executor.Put:output_type -> sidera.plugin.v1.PutResponse
-	46, // 93: sidera.plugin.v1.Executor.Get:output_type -> sidera.plugin.v1.GetResponse
-	48, // 94: sidera.plugin.v1.Executor.Features:output_type -> sidera.plugin.v1.FeaturesResponse
-	50, // 95: sidera.plugin.v1.Events.Emit:output_type -> sidera.plugin.v1.EmitResponse
-	52, // 96: sidera.plugin.v1.Events.Report:output_type -> sidera.plugin.v1.ReportResponse
-	80, // [80:97] is the sub-list for method output_type
-	63, // [63:80] is the sub-list for method input_type
+	23, // 73: sidera.plugin.v1.CertificateSource.Sign:input_type -> sidera.plugin.v1.SignRequest
+	14, // 74: sidera.plugin.v1.Notifier.Send:input_type -> sidera.plugin.v1.SendRequest
+	41, // 75: sidera.plugin.v1.Executor.Exec:input_type -> sidera.plugin.v1.ExecRequest
+	44, // 76: sidera.plugin.v1.Executor.Put:input_type -> sidera.plugin.v1.PutRequest
+	47, // 77: sidera.plugin.v1.Executor.Get:input_type -> sidera.plugin.v1.GetRequest
+	49, // 78: sidera.plugin.v1.Executor.Features:input_type -> sidera.plugin.v1.FeaturesRequest
+	51, // 79: sidera.plugin.v1.Events.Emit:input_type -> sidera.plugin.v1.EmitRequest
+	53, // 80: sidera.plugin.v1.Events.Report:input_type -> sidera.plugin.v1.ReportRequest
+	12, // 81: sidera.plugin.v1.Provider.GetManifest:output_type -> sidera.plugin.v1.Manifest
+	27, // 82: sidera.plugin.v1.Provider.Configure:output_type -> sidera.plugin.v1.ConfigureResponse
+	29, // 83: sidera.plugin.v1.Provider.Check:output_type -> sidera.plugin.v1.CallResponse
+	29, // 84: sidera.plugin.v1.Provider.Apply:output_type -> sidera.plugin.v1.CallResponse
+	32, // 85: sidera.plugin.v1.Provider.Connect:output_type -> sidera.plugin.v1.ConnectResponse
+	34, // 86: sidera.plugin.v1.Provider.Disconnect:output_type -> sidera.plugin.v1.DisconnectResponse
+	36, // 87: sidera.plugin.v1.Provider.Shutdown:output_type -> sidera.plugin.v1.ShutdownResponse
+	38, // 88: sidera.plugin.v1.FleetSource.List:output_type -> sidera.plugin.v1.ListResponse
+	20, // 89: sidera.plugin.v1.SecretSource.Resolve:output_type -> sidera.plugin.v1.ResolveResponse
+	22, // 90: sidera.plugin.v1.SecretSource.Release:output_type -> sidera.plugin.v1.ReleaseResponse
+	24, // 91: sidera.plugin.v1.CertificateSource.Sign:output_type -> sidera.plugin.v1.SignResponse
+	15, // 92: sidera.plugin.v1.Notifier.Send:output_type -> sidera.plugin.v1.SendResponse
+	42, // 93: sidera.plugin.v1.Executor.Exec:output_type -> sidera.plugin.v1.ExecResponse
+	46, // 94: sidera.plugin.v1.Executor.Put:output_type -> sidera.plugin.v1.PutResponse
+	48, // 95: sidera.plugin.v1.Executor.Get:output_type -> sidera.plugin.v1.GetResponse
+	50, // 96: sidera.plugin.v1.Executor.Features:output_type -> sidera.plugin.v1.FeaturesResponse
+	52, // 97: sidera.plugin.v1.Events.Emit:output_type -> sidera.plugin.v1.EmitResponse
+	54, // 98: sidera.plugin.v1.Events.Report:output_type -> sidera.plugin.v1.ReportResponse
+	81, // [81:99] is the sub-list for method output_type
+	63, // [63:81] is the sub-list for method input_type
 	63, // [63:63] is the sub-list for extension type_name
 	63, // [63:63] is the sub-list for extension extendee
 	0,  // [0:63] is the sub-list for field type_name
@@ -4555,11 +4722,11 @@ func file_pkg_plugin_v1_plugin_proto_init() {
 		(*Value_List)(nil),
 		(*Value_Map)(nil),
 	}
-	file_pkg_plugin_v1_plugin_proto_msgTypes[37].OneofWrappers = []any{
+	file_pkg_plugin_v1_plugin_proto_msgTypes[39].OneofWrappers = []any{
 		(*PutRequest_Header)(nil),
 		(*PutRequest_Chunk)(nil),
 	}
-	file_pkg_plugin_v1_plugin_proto_msgTypes[46].OneofWrappers = []any{
+	file_pkg_plugin_v1_plugin_proto_msgTypes[48].OneofWrappers = []any{
 		(*ReportRequest_Http)(nil),
 		(*ReportRequest_Grpc)(nil),
 		(*ReportRequest_Text)(nil),
@@ -4570,9 +4737,9 @@ func file_pkg_plugin_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_plugin_v1_plugin_proto_rawDesc), len(file_pkg_plugin_v1_plugin_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   63,
+			NumMessages:   65,
 			NumExtensions: 0,
-			NumServices:   6,
+			NumServices:   7,
 		},
 		GoTypes:           file_pkg_plugin_v1_plugin_proto_goTypes,
 		DependencyIndexes: file_pkg_plugin_v1_plugin_proto_depIdxs,

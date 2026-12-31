@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sync"
+	"time"
 
 	goplugin "github.com/hashicorp/go-plugin"
 	"google.golang.org/grpc"
@@ -116,6 +117,7 @@ type provider struct {
 	pluginv1.UnimplementedProviderServer
 	pluginv1.UnimplementedFleetSourceServer
 	pluginv1.UnimplementedSecretSourceServer
+	pluginv1.UnimplementedCertificateSourceServer
 	pluginv1.UnimplementedNotifierServer
 	p          *Plugin
 	manifest   *pluginv1.Manifest
@@ -150,7 +152,12 @@ func newProvider(p *Plugin) (*provider, error) {
 		}
 	}
 	if p.Secrets != nil {
-		if pr.manifest.SecretBackends, err = backends(p.Secrets); err != nil {
+		if pr.manifest.SecretBackends, err = backends("secrets", p.Secrets.Backends()); err != nil {
+			return nil, err
+		}
+	}
+	if p.Certificates != nil {
+		if pr.manifest.CertificateBackends, err = backends("certificates", p.Certificates.Backends()); err != nil {
 			return nil, err
 		}
 	}
@@ -193,8 +200,8 @@ func newProvider(p *Plugin) (*provider, error) {
 	return pr, nil
 }
 
-// register adds the services to s: those for a fleet, for secrets and for
-// notices only if the plugin has them.
+// register adds the services to s: those for a fleet, for secrets, for
+// certificates and for notices only if the plugin has them.
 func (pr *provider) register(s *grpc.Server) {
 	pluginv1.RegisterProviderServer(s, pr)
 	if pr.p.Fleet != nil {
@@ -203,28 +210,31 @@ func (pr *provider) register(s *grpc.Server) {
 	if pr.p.Secrets != nil {
 		pluginv1.RegisterSecretSourceServer(s, pr)
 	}
+	if pr.p.Certificates != nil {
+		pluginv1.RegisterCertificateSourceServer(s, pr)
+	}
 	if len(pr.p.Channels) > 0 {
 		pluginv1.RegisterNotifierServer(s, pr)
 	}
 }
 
-// backendName is the name of a backend of secrets.
+// backendName is the name of a backend of secrets or certificates.
 var backendName = regexp.MustCompile(`^[a-z][a-z0-9]{0,15}$`)
 
-// backends checks the names a secret source serves.
-func backends(s SecretSource) ([]string, error) {
-	names := s.Backends()
+// backends checks the names that a source of what, secrets or certificates,
+// serves.
+func backends(what string, names []string) ([]string, error) {
 	if len(names) == 0 {
-		return nil, errors.New("secrets: a secret source serves at least one backend")
+		return nil, fmt.Errorf("%s: a source serves at least one backend", what)
 	}
 	for i, b := range names {
 		switch {
 		case !backendName.MatchString(b):
-			return nil, fmt.Errorf("secrets: invalid backend %q: want %s", b, backendName)
-		case b == "env" || b == "file":
-			return nil, fmt.Errorf("secrets: backend %q is built in", b)
+			return nil, fmt.Errorf("%s: invalid backend %q: want %s", what, b, backendName)
+		case b == "env" || b == "file" || b == "identity":
+			return nil, fmt.Errorf("%s: backend %q is built in", what, b)
 		case slices.Contains(names[:i], b):
-			return nil, fmt.Errorf("secrets: backend %q named twice", b)
+			return nil, fmt.Errorf("%s: backend %q named twice", what, b)
 		}
 	}
 	return slices.Clone(names), nil
@@ -263,6 +273,22 @@ func (pr *provider) Release(ctx context.Context, r *pluginv1.ReleaseRequest) (_ 
 		return nil, failure(err)
 	}
 	return &pluginv1.ReleaseResponse{}, nil
+}
+
+// Sign serves CertificateSource.Sign.
+func (pr *provider) Sign(ctx context.Context, r *pluginv1.SignRequest) (_ *pluginv1.SignResponse, err error) {
+	defer guard(&err)
+	if !slices.Contains(pr.manifest.GetCertificateBackends(), r.GetBackend()) {
+		return nil, failure(Errorf("invalid_argument", "plugin %s signs no certificates for the backend %q", pr.p.Name, r.GetBackend()))
+	}
+	cert, err := pr.p.Certificates.Sign(ctx, CertificateRequest{
+		Backend: r.GetBackend(), Location: r.GetLocation(), PublicKey: r.GetPublicKey(), Principal: r.GetPrincipal(),
+		TTL: time.Duration(r.GetTtlSeconds()) * time.Second, KeyID: r.GetKeyId(), RunID: r.GetRunId(),
+	})
+	if err != nil {
+		return nil, failure(err)
+	}
+	return &pluginv1.SignResponse{Certificate: cert}, nil
 }
 
 // guard turns a panic in plugin code into an error: one broken operation
@@ -389,7 +415,7 @@ func (pr *provider) Disconnect(ctx context.Context, r *pluginv1.DisconnectReques
 }
 
 // Shutdown closes all the endpoints that are still open, and the source of
-// secrets if it can be closed.
+// secrets, or the one of certificates if there is no other, if it can be closed.
 func (pr *provider) Shutdown(ctx context.Context, _ *pluginv1.ShutdownRequest) (*pluginv1.ShutdownResponse, error) {
 	pr.mu.Lock()
 	var ids []string
@@ -402,7 +428,11 @@ func (pr *provider) Shutdown(ctx context.Context, _ *pluginv1.ShutdownRequest) (
 		_, err := pr.Disconnect(ctx, &pluginv1.DisconnectRequest{EndpointId: id})
 		errs = append(errs, err)
 	}
-	if c, ok := pr.p.Secrets.(interface{ Close(context.Context) error }); ok {
+	var source any = pr.p.Secrets
+	if pr.p.Secrets == nil {
+		source = pr.p.Certificates
+	}
+	if c, ok := source.(interface{ Close(context.Context) error }); ok {
 		errs = append(errs, c.Close(ctx))
 	}
 	return &pluginv1.ShutdownResponse{}, errors.Join(errs...)

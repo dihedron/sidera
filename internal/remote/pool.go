@@ -63,6 +63,12 @@ type Options struct {
 	PostQuantum    bool // refuse a host that has no post-quantum key exchange
 	NoLease        bool
 	Agent          string // socket of the ssh-agent
+	// Certificates are the rules for the hosts to sign in to with an SSH
+	// certificate; the first one that matches a host counts. Sign asks the
+	// plugin of a rule for one, whose key ID is to be KeyID.
+	Certificates []CertificateRule
+	Sign         func(context.Context, *pluginv1.SignRequest) (string, error)
+	KeyID        string
 	// Secret resolves a reference and registers the value with the redactor.
 	Secret func(context.Context, secret.Ref) ([]byte, error)
 	Events lang.Events // may be nil
@@ -73,6 +79,7 @@ type Options struct {
 type Pool struct {
 	o          Options
 	creds      *credentials
+	certs      *certificates
 	keys       *hostKeys
 	keysMu     sync.Mutex
 	controller string
@@ -145,7 +152,7 @@ func New(o Options) (*Pool, error) {
 		name = "unknown"
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	return &Pool{o: o, creds: creds, keys: k, controller: oddity.ReplaceAllString(u.Username+"@"+name, "_"), ctx: ctx, stop: stop, leaseDir: leaseDir, hosts: map[*fleet.Host]*conn{}, held: map[*fleet.Host]bool{}, holders: make(chan struct{}, maxHolders)}, nil
+	return &Pool{o: o, creds: creds, certs: &certificates{keys: map[int]ssh.Signer{}, have: map[certificateFor]*certificate{}}, keys: k, controller: oddity.ReplaceAllString(u.Username+"@"+name, "_"), ctx: ctx, stop: stop, leaseDir: leaseDir, hosts: map[*fleet.Host]*conn{}, held: map[*fleet.Host]bool{}, holders: make(chan struct{}, maxHolders)}, nil
 }
 
 // warn adds a warning about the host to the events of the run.
@@ -256,8 +263,8 @@ func (e *permanentError) Unwrap() error { return e.error }
 // dial opens an SSH connection to h, through its jump host if it has one, and
 // checks the host key: against the keys that the fleet gives, if any, or
 // against the known hosts. It logs in with the key that the fleet names for h
-// and no other, or else with the keys at hand, and then with the password that
-// the fleet names; that one is given only to a question
+// and no other, or with the certificate of the rule for h and nothing else, or
+// else with the keys at hand, and then with the password that the fleet names; that one is given only to a question
 // that is alone and does not echo the answer. The error tells the caller
 // whether to try again: with an earlyResetError the connection was cut before
 // the login, and a permanentError will not go away.
@@ -279,6 +286,14 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 		}
 		signers = func() ([]ssh.Signer, error) { return []ssh.Signer{key}, nil }
 		notes = []string{fmt.Sprintf("its ssh_key %s, %s, is the only key offered", h.SSHKey, ssh.FingerprintSHA256(key.PublicKey()))}
+	}
+	if rule := p.ruleOf(h); rule >= 0 {
+		c, err := p.certified(ctx, rule, login)
+		if err != nil {
+			return nil, err
+		}
+		signers = func() ([]ssh.Signer, error) { return []ssh.Signer{c.signer}, nil }
+		notes = []string{fmt.Sprintf("its certificate from %s, with the ID %q and good until %s, is all that was offered: the host has to trust the authority %s, with TrustedUserCAKeys", p.o.Certificates[rule].Signer, c.cert.KeyId, ends(c.cert).UTC().Format(time.RFC3339), ssh.FingerprintSHA256(c.cert.SignatureKey))}
 	}
 	auth := []ssh.AuthMethod{ssh.PublicKeysCallback(signers)}
 	if h.Password != (secret.Ref{}) {
@@ -321,6 +336,10 @@ func (p *Pool) dial(ctx context.Context, h *fleet.Host) (*ssh.Client, error) {
 	}
 	if err != nil {
 		if h.Jump != nil {
+			var closed *ssh.OpenChannelError
+			if errors.As(err, &closed) && closed.Reason == ssh.Prohibited && p.ruleOf(h.Jump) >= 0 {
+				err = fmt.Errorf("%w: the certificate for a jump host needs the extension permit-port-forwarding", err)
+			}
 			err = fmt.Errorf("%s through %s: %w", addr, h.Jump.Name, err)
 		}
 		if wasReset(err) {

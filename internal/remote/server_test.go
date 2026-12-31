@@ -17,7 +17,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func newSigner(t *testing.T) (ssh.Signer, ed25519.PrivateKey) {
+func newSigner(t testing.TB) (ssh.Signer, ed25519.PrivateKey) {
 	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -61,6 +61,8 @@ type server struct {
 	open  int
 	kex   []string // the key exchanges it has; none: the library's own
 	auths int      // tries to log in
+	// check decides about the keys in place of those given; nil: those do
+	check func(ssh.ConnMetadata, ssh.PublicKey) (*ssh.Permissions, error)
 }
 
 // serve starts a server; it accepts the keys and the password given.
@@ -74,7 +76,13 @@ func serve(t *testing.T, host ssh.Signer, password string, keys ...ssh.PublicKey
 	_, port, _ := net.SplitHostPort(s.addr)
 	s.port, _ = strconv.Atoi(port)
 	cfg := &ssh.ServerConfig{
-		PublicKeyCallback: func(_ ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) {
+		PublicKeyCallback: func(m ssh.ConnMetadata, k ssh.PublicKey) (*ssh.Permissions, error) {
+			s.mu.Lock()
+			check := s.check
+			s.mu.Unlock()
+			if check != nil {
+				return check(m, k)
+			}
 			for _, want := range keys {
 				if string(want.Marshal()) == string(k.Marshal()) {
 					return nil, nil

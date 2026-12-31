@@ -47,6 +47,8 @@ type Plugin struct {
 	Fleet FleetLister
 	// Secrets resolves secret references, if the plugin is a secret source.
 	Secrets SecretSource
+	// Certificates signs SSH certificates, if the plugin can.
+	Certificates CertificateSource
 	// Channels are the kinds of channels that the plugin sends notices of
 	// "sidera serve" through, if there are any. Such a plugin has no required
 	// setting of its own: a server gives settings to channels only.
@@ -69,6 +71,31 @@ type SecretSource interface {
 	Resolve(ctx context.Context, backend, location string) (value []byte, lease string, err error)
 	// Release lets go of a run's leases; one released before is no error.
 	Release(ctx context.Context, leases []string) error
+}
+
+// CertificateSource signs the SSH certificates that sidera signs in to hosts
+// with (.specs/sidera-identity.md §2), as ssh.certificates in sidera.yaml asks
+// for: vault:ssh/sign/deploy has the backend vault and the location
+// ssh/sign/deploy. The engine alone calls it, and gives it no private key. The
+// errors are as for a SecretSource, and one value may serve as both; a method
+// Close is called on the one in Secrets, or on this one if there is none.
+type CertificateSource interface {
+	// Backends are the names it serves, as for a SecretSource.
+	Backends() []string
+	// Sign returns the certificate, as the line of a FILE-cert.pub. The engine
+	// refuses one that is for another key, for other names, or good for longer
+	// than was asked.
+	Sign(ctx context.Context, r CertificateRequest) (certificate string, err error)
+}
+
+// CertificateRequest is what a CertificateSource is asked for.
+type CertificateRequest struct {
+	Backend, Location string
+	PublicKey         string // a line as in authorized_keys
+	Principal         string // the login user, and the only name to sign for
+	TTL               time.Duration
+	KeyID             string // what sshd logs; a store may put its own in place
+	RunID             string
 }
 
 // MaxSecret caps a value a secret source returns.

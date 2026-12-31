@@ -17,6 +17,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dihedron/sidera/internal/fleet"
 	"github.com/dihedron/sidera/internal/identity"
 	"github.com/dihedron/sidera/internal/lang"
 	"github.com/dihedron/sidera/internal/secret"
@@ -53,7 +54,23 @@ type SSH struct {
 	KnownHosts     []string
 	ConnectTimeout time.Duration
 	PostQuantum    bool // refuse a host without a post-quantum key exchange
+	Certificates   []Certificate
 }
+
+// Certificate is a rule: the hosts to sign in to with an SSH certificate, and
+// who signs it (.specs/sidera-identity.md §2).
+type Certificate struct {
+	Signer secret.Ref
+	Hosts  fleet.Expr // nil: all
+	TTL    time.Duration
+}
+
+// The limits of ssh.certificates.ttl: a new connection wants a minute left, and
+// what is good for days is a key.
+const (
+	minCertificate = 2 * time.Minute
+	maxCertificate = 24 * time.Hour
+)
 
 // Modules is where modules from Git come from (.specs/sidera-git-modules.md §6).
 type Modules struct {
@@ -106,6 +123,11 @@ func Schema() *pluginv1.Schema {
 		field("known_hosts", list, nil),
 		field("connect_timeout", duration, text("15s")),
 		field("post_quantum", &pluginv1.Type{Kind: pluginv1.Kind_KIND_ENUM, Values: []string{"prefer", "require"}}, text("prefer")),
+		field("certificates", &pluginv1.Type{Kind: pluginv1.Kind_KIND_LIST, Elem: &pluginv1.Type{Kind: pluginv1.Kind_KIND_RECORD, Record: &pluginv1.Schema{Fields: []*pluginv1.Field{
+			{Name: "signer", Type: str, Required: true},
+			field("hosts", str, nil),
+			field("ttl", duration, text("15m")),
+		}}}}, nil),
 	}}
 	return &pluginv1.Schema{Fields: []*pluginv1.Field{
 		field("fleet", list, nil),
@@ -250,12 +272,41 @@ func (c *Config) fill(m *pluginv1.Map, refs map[string]secret.Ref) error {
 			return fmt.Errorf("%s: %w", c.file, err)
 		}
 	}
+	for i, r := range ssh["certificates"].GetList().GetItems() {
+		rule, err := certificate(r.GetMap().GetFields())
+		if err != nil {
+			return fmt.Errorf("%s: ssh.certificates[%d]: %w", c.file, i, err)
+		}
+		c.SSH.Certificates = append(c.SSH.Certificates, rule)
+	}
 	for i, s := range c.Fleet {
 		if !strings.HasPrefix(s, lang.PluginSource) {
 			c.Fleet[i] = c.path(s)
 		}
 	}
 	return nil
+}
+
+// certificate reads a rule of ssh.certificates.
+func certificate(f map[string]*pluginv1.Value) (Certificate, error) {
+	var out Certificate
+	signer, err := secret.Parse(f["signer"].GetString_())
+	if err != nil || secret.Builtin(signer.Backend) {
+		return out, errors.New("signer: want the backend of a plugin and its path, such as vault:ssh/sign/deploy")
+	}
+	out.Signer = signer
+	if h, ok := f["hosts"].GetKind().(*pluginv1.Value_String_); ok {
+		if out.Hosts, err = fleet.Parse(h.String_); err != nil {
+			return out, fmt.Errorf("hosts: %w", err)
+		}
+	}
+	if out.TTL, err = lang.ParseDuration(f["ttl"].GetString_()); err != nil {
+		return out, fmt.Errorf("ttl: %w", err)
+	}
+	if out.TTL < minCertificate || out.TTL > maxCertificate {
+		return out, fmt.Errorf("ttl: %s is out of range (2m to 24h)", out.TTL)
+	}
+	return out, nil
 }
 
 // texts gives the strings of a list; nil when v is not a list.

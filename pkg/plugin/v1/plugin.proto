@@ -1,8 +1,9 @@
 // The plugin protocol of spec §9, version 1. The engine starts a plugin with
 // HashiCorp go-plugin (gRPC mode) and calls Provider and, for plugins that
-// list hosts, FleetSource, and, for plugins that resolve secrets,
-// SecretSource, and, for plugins that send notices, Notifier. Plugins call back Executor and Events, which
-// the engine serves on the go-plugin broker under ConfigureRequest.callback_id.
+// list hosts, FleetSource, for plugins that resolve secrets, SecretSource, for
+// plugins that sign SSH certificates, CertificateSource, and, for plugins that
+// send notices, Notifier. Plugins call back Executor and Events, which the
+// engine serves on the go-plugin broker under ConfigureRequest.callback_id.
 //
 // Regenerate with "make proto".
 syntax = "proto3";
@@ -45,6 +46,16 @@ service SecretSource {
   // Release lets go of the leases of a run, once, at its end; a lease
   // released before is accepted.
   rpc Release(ReleaseRequest) returns (ReleaseResponse);
+}
+
+// CertificateSource is implemented by plugins whose manifest lists
+// certificate_backends (.specs/sidera-identity.md §2). The engine alone calls
+// it, for the certificates that it signs in to hosts with. It keeps the private
+// key.
+service CertificateSource {
+  // Sign has a public key signed by the authority of a store. The engine checks
+  // the certificate, and refuses one that is for more than it asked.
+  rpc Sign(SignRequest) returns (SignResponse);
 }
 
 // Notifier is implemented by plugins whose manifest lists channels
@@ -168,6 +179,9 @@ message Manifest {
   string sidera = 8;
   // the kinds of channels for notices; set if the plugin implements Notifier
   repeated Channel channels = 9;
+  // the backends that sign SSH certificates, such as "vault"; set if the plugin
+  // implements CertificateSource
+  repeated string certificate_backends = 10;
 }
 
 // ---- Notices ----
@@ -241,6 +255,22 @@ message ReleaseRequest {
 }
 
 message ReleaseResponse {}
+
+// ---- Certificate sources ----
+
+message SignRequest {
+  string backend = 1;     // one of the manifest's certificate_backends
+  string location = 2;    // the signer after "backend:", such as ssh/sign/deploy
+  string public_key = 3;  // a line as in authorized_keys
+  string principal = 4;   // the login user, the only name the certificate is for
+  int64 ttl_seconds = 5;  // at most
+  string key_id = 6;      // what sshd logs; a store may put its own in place
+  string run_id = 7;
+}
+
+message SignResponse {
+  string certificate = 1; // a line as in FILE-cert.pub
+}
 
 enum OperationKind {
   OPERATION_KIND_UNSPECIFIED = 0;

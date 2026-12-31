@@ -52,6 +52,14 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 | It ends after minutes, is made for one audience, which has no default, and is masked as every secret; a new one is asked for at each use (`internal/identity`)
 | Whoever has it can use it at that service until it ends. The user who runs sidera can get their own
 
+| A key that opens the hosts is copied from the controller
+| With `ssh.certificates` there is none: a key in memory for the run, and a certificate for one login user that ends after minutes, signed by a store that decides who may ask (`internal/remote/certificate.go`)
+| Use of the certificate until it ends, if the memory of sidera is read; the role of the store can limit it to an address
+
+| The store signs for more than was asked
+| The engine refuses a certificate for other users, for another key or for a longer time
+| The authority itself: who has its key can open every host that trusts it
+
 | Someone stands between the controller and a host
 | Strict host keys, a host CA, or the keys of a fleet source read through another channel; no SHA-1 signatures or key exchanges; jump hosts only forward the encrypted session, and the agent is never forwarded (`internal/remote/auth.go`)
 | `--accept-new-hostkeys` trusts a host's first answer

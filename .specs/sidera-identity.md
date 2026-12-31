@@ -50,7 +50,7 @@ For a host that a rule matches, the first one counts, and sidera signs in with t
 ### What happens
 
 1. The engine makes an Ed25519 key in memory, one for each rule and run.
-2. It sends the **public** key to the plugin, with the name of the login user as the only principal, the time that it asks for, and a key ID: `sidera RUN_ID`, with the project and voyage in `sidera serve`.
+2. It sends the **public** key to the plugin, with the name of the login user as the only principal, the time that it asks for, and a key ID: `sidera RUN_ID`, with the voyage in `sidera serve`.
 3. The store signs it, and the engine checks the answer: it is a user certificate, for this key, for this principal, valid now, and for no longer than was asked.
 4. It signs in with it. Before a new connection it asks for another one if less than a minute is left. A connection that is open stays open when its certificate ends, as `sshd` checks it at the sign-in only.
 5. The key is gone with the process. A resumed run makes a new one.
@@ -65,10 +65,12 @@ A new service beside `SecretSource`, which a plugin may have:
 service CertificateSource {
   rpc Sign(SignRequest) returns (SignResponse);
 }
-message SignRequest  { string backend = 1; string location = 2; bytes public_key = 3;
-                       repeated string principals = 4; int64 ttl_seconds = 5; string key_id = 6; string run_id = 7; }
-message SignResponse { bytes certificate = 1; }
+message SignRequest  { string backend = 1; string location = 2; string public_key = 3; // as in authorized_keys
+                       string principal = 4; int64 ttl_seconds = 5; string key_id = 6; string run_id = 7; }
+message SignResponse { string certificate = 1; } // as in FILE-cert.pub
 ```
+
+As built, the key and the certificate are lines of text, as OpenSSH, OpenBao and Vault write them, and there is one principal, as sidera never asks for more. `sshd` lets a jump host forward only for a certificate with the extension `permit-port-forwarding`, which the role of the store has to give: the error says so.
 
 The private key never leaves the engine: the engine owns SSH, as before. The plugin `vault` implements it with the SSH secrets engine that OpenBao and Vault both have.
 
