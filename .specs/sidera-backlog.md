@@ -4,7 +4,7 @@ Work agreed for after v1. Each item names the spec section that describes it.
 
 | # | Item | Spec | Notes |
 | --- | --- | --- | --- |
-| B-3 | Identity of runs: a token of `sidera serve` that says which voyage runs, and SPIFFE on the command line | `sidera-identity.md`, proposed | One spec with B-26 |
+| B-3 | Identity of runs: SPIFFE on the command line first, then a token of `sidera serve` that says which voyage runs | `sidera-identity.md`, proposed | One spec with B-26 |
 | B-4 | Windows targets over WinRM | §1 (non-goals) | Transport abstraction leaves room for it |
 | B-5 | The name "Sidera": a search by a trademark professional, then keep it or change it | §14 | A web search on 2026-12-27 found the mark SIDERA of Sidera Bio ApS in classes 9 and 42, the classes of software: EU 019024250, reported as registered, and US 79417433, whose goods are software for medicine. The registers themselves were not read. Sidera ICTease in Bolzano sells business software and SICE a control system for tunnels, both as Sidera; Sidero Labs, close in name and in field, makes Talos Linux. To settle before 1.0.0, and before anything is sold under the name: a change costs less the sooner it is made |
 | B-23 | A module of the library: a k3s cluster, after `k3s-ansible` | §3, §6 | One node gives a token to the others: secrets between hosts, order between groups |
