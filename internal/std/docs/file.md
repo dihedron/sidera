@@ -181,12 +181,14 @@ Example:
 
 Makes sure that a text file has a line, or does not have it.
 
-Without match, the line is added unless it is there. With match, the last line that matches is replaced, or the line is added when none does; that is how to change a setting whose old value is not known. A new line goes after the last one that matches after, before the first one that matches before, or at the end; only one of after and before can be given. A line that is there already is not moved. With state = "absent" every line that is the same is removed, and with match those that match too.
+Without match, the line is added unless it is there. With match, the last line that matches is replaced, or the line is added when none does; that is how to change a setting whose old value is not known. A new line goes after the last one that matches after, before the first one that matches before, or at the end; only one of after and before can be given. A line that is there already is not moved. With state = "absent" every line that is the same is removed, and with match those that match too; a file that is not there has nothing to remove.
+
+In a file whose lines all end with CR LF, as on Windows, line and the expressions are compared without the CR, and a new line ends with CR LF too.
 
 The file is read, changed on the controller and put back in one step, if nobody changed it meanwhile. For a file that the course knows in full use file.content.
 
 Fails:
-  With precondition when there is no file and create is not set, or when the path is a symbolic link. With invalid_content when validate refuses the result, with concurrent_modification when somebody changed the file in the meantime, and with invalid_argument for a wrong expression, or for both after and before. The old file stays.
+  With precondition when there is no file and neither create nor state = "absent" is set, or when the path is a symbolic link. With invalid_content when validate refuses the result, with concurrent_modification when somebody changed the file in the meantime, and with invalid_argument for a wrong expression, or for both after and before. The old file stays.
 
 Example:
   file.line(h, path = "/etc/ssh/sshd_config", line = "PermitRootLogin no", match = "^#?PermitRootLogin ", validate = ["sshd", "-t", "-f", "{}"], _become = True)
@@ -196,10 +198,10 @@ Example:
 
 Makes sure that a text file has a block of lines between two markers.
 
-The markers are lines of the file that say where the block begins and ends, so that the next run finds it and replaces it, and the rest of the file is not touched. A new block goes after the last line that matches after, before the first one that matches before, or at the end; only one of after and before can be given. A block that is there already is not moved. An empty block removes the block and its markers. Two blocks in one file need different markers, each with {mark} in it.
+The markers are lines of the file that say where the block begins and ends, so that the next run finds it and replaces it, and the rest of the file is not touched. A new block goes after the last line that matches after, before the first one that matches before, or at the end; only one of after and before can be given. A block that is there already is not moved. An empty block removes the block and its markers. Two blocks in one file need different markers, each with {mark} in it. In a file whose lines all end with CR LF, the block gets the same ends.
 
 Fails:
-  With precondition when there is no file and create is not set, when the path is a symbolic link, or when only one of the markers is there or they are in the wrong order. With invalid_argument for a wrong expression, or for both after and before. With invalid_content when validate refuses the result, and with concurrent_modification when somebody changed the file in the meantime. The old file stays.
+  With precondition when there is no file and create is not set, when the path is a symbolic link, or when only one of the markers is there, one is there more than once, or they are in the wrong order. With invalid_argument for a wrong expression, or for both after and before. With invalid_content when validate refuses the result, and with concurrent_modification when somebody changed the file in the meantime. The old file stays.
 
 Example:
   file.block(h, path = "/etc/hosts", block = "10.0.0.11 db1\n10.0.0.12 db2", marker = "# {mark} shop", _become = True)
@@ -209,6 +211,8 @@ Example:
 Replaces all that matches a regular expression in a text file.
 
 The expression is one of Go (RE2), and ^ and $ match at every line. In repl, $1 or ${name} is a group. The result must not match in a way that would change it again: such an expression is refused, as every run would report a change. When nothing matches, nothing is done.
+
+In a file whose lines all end with CR LF, the expression does not see the CR, so $ matches at the end of a line, and a newline in repl becomes CR LF.
 
 Fails:
   With precondition when there is no file or the path is a symbolic link. With invalid_argument when the expression is wrong or would change its own result. With invalid_content when validate refuses the result, and with concurrent_modification when somebody changed the file in the meantime. The old file stays.

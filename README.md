@@ -157,11 +157,17 @@ The courses, modules and fleets you write are yours, under the license you choos
 - **Colours in the scripts** that the tab *command* of a run shows: comments, strings, variables, keywords and commands.
 - **When the connection breaks** in the middle of a request, the page says that the request may have been carried out. It said that it could not be sent, and who clicked again could start a second run.
 - **For programs that embed the engine:** `engine.Course` has `Summary` and `Doc`, also in its JSON.
+- **`file.line`, `file.block` and `file.replace` know lines that end with CR LF**, as on Windows: they compare without the CR, and what they add ends the same way.
+- **`file.line` with `state = "absent"`** has nothing to do when the file does not exist. It failed.
+- **`file.block` refuses a file that has the block twice**, where it changed the first one.
+- **Compared with Ansible** ([spec](.specs/sidera-ansible-comparison.md)): 256 cases run through both, on five systems. The manual has a chapter *Coming from Ansible*, with the differences that are meant.
+- **Fixed:** on Alpine, a user made by `user.user` could not sign in with an SSH key; `comment = ""` did not remove a comment; `masked = False` failed when the service itself does not exist.
 - **Fixed:** a detached command whose host stays away fails as `unreachable` also when the time ends in the middle of a try. It was of kind `error`.
 
 Before upgrading:
 
 - End or resume the interrupted runs first: a run resumes only with the version of sidera that started it.
+- An expression of `file.line`, `file.block` or `file.replace` that looks for the CR of a file with CR LF, such as `\r$`, no longer matches: leave the `\r` out.
 
 ### 0.27.0
 

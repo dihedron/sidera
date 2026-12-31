@@ -8,6 +8,7 @@ In sidera `file.line`, `file.block`, `file.replace`, `file.content`, `file.attrs
 * Files are bytes. A file that is not UTF-8 is changed like any other, where Ansible fails.
 * Directories above the path are made only with `parents = True`, and they get the usual mode. Ansible makes those above a directory without being asked, with the mode of the last one.
 * A simulation that finds something in the way gives a warning and goes on, as an earlier step of the course may put it right. The run fails. Ansible's check mode fails at once.
+* A file whose lines end with CR LF, as on Windows, keeps them, and a new line gets the same end. Ansible turns the whole file into lines that end with LF.
 
 ==== Lines
 
@@ -25,6 +26,8 @@ In sidera `file.block`, in Ansible `blockinfile`.
 * If one marker is missing or they are in the wrong order, the operation fails, as nobody can say which lines are the block. Ansible adds another block, or replaces what is between the markers.
 * `before` puts a new block before the first line that matches. Ansible's `insertbefore` takes the last one.
 * An empty block means that there is none, so `create` makes no file for it. Ansible makes an empty file.
+* If the block is in the file twice, the operation fails, as nobody can say which one counts. Ansible changes the last one.
+* In a file whose lines end with CR LF, the block and its markers get the same ends, and are found again. Ansible writes them with LF, and adds a second block if the one that is there has CR LF.
 
 ==== Expressions
 
@@ -81,3 +84,4 @@ In sidera `service.service`, in Ansible `service`, `systemd_service`.
 
 * A simulation predicts a change for a service that does not exist, with a warning: an earlier step of the course may bring it.
 * `masked = True` also disables the service. If the mask is taken away, it does not start at boot until the course enables it.
+* Stopping or disabling a service that does not exist fails on every system, as its name may be wrong. For Ansible, there is nothing to do on Alpine.
