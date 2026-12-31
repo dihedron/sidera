@@ -88,7 +88,7 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.28.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.29.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
@@ -99,6 +99,8 @@ Known limits:
 - In a simulation, `if`, `len()` or a loop on an Unknown stops the run at the next operation call, because Starlark cannot fail them where they happen; comparing an Unknown with a known value gives `False` silently. Test with `is_known()` first.
 - `re` has no backreferences or lookaround (RE2), and `re.sub` takes no function. A style applies to a whole message.
 - SSH has a post-quantum key exchange with hosts that offer `mlkem768x25519-sha256` (OpenSSH 9.9 and newer; Enterprise Linux 9 turns it off). OpenSSH 8.5 to 9.8 has only `sntrup761x25519-sha512`, which Go's SSH library lacks, so those hosts get a classical one.
+- `identity:` and the sign-in through SPIRE are for the command line. `sidera serve` gives its runs no identity yet, and refuses `identity:` in them (B-3).
+- `ssh.certificates` needs a plugin that signs. The first is sidera-vault-plugin 0.5.0, which follows this release.
 - `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.4.0).
 - Plugins come as packages for Linux from their own releases, starting with `lxd` 0.10.0; there is no repository for apt, dnf or apk, and `plugin install` takes no URL (B-38).
 - The operations of `disk` are for Linux, with ext4, xfs, swap and LVM. There is no RAID, no encryption, and nothing that removes or shrinks (B-72). A disk with anything on it has to be cleared by hand.
@@ -149,6 +151,18 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.29.0
+
+- **Who runs sidera, without a stored secret** ([spec](.specs/sidera-identity.md)): with `identity.spiffe` in `sidera.yaml`, sidera asks the SPIFFE agent of the machine, such as that of SPIRE, for a token that names the user, the controller and the program. `secret("identity:openbao")` is that token, made for the one service that the word after the colon names, and it ends after minutes. A plugin's own settings take it too, so a store of secrets can let sidera in without a token on the disk.
+- **SSH certificates**: with `ssh.certificates` in `sidera.yaml`, sidera makes an SSH key in memory for each run, and a store such as OpenBao or Vault signs it for some minutes, for the hosts of a rule. The hosts trust the store's authority, no key that opens them lies on the controller, and their logs name the run.
+- Both are used only where `sidera.yaml` asks for them. Key files, the agent, passwords and the `ssh_key` of a host work as before.
+- **For plugins:** a plugin can sign SSH certificates (`Plugin.Certificates`, `certificate_backends` in the manifest), and `sdktest.CertificateSource` tests it.
+
+Before upgrading:
+
+- End or resume the interrupted runs first: a run resumes only with the version of sidera that started it.
+- The new settings need the new version: an older sidera refuses a `sidera.yaml` that has them.
 
 ### 0.28.0
 
