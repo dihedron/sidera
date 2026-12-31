@@ -241,6 +241,21 @@ func TestDetachedLine(t *testing.T) {
 	if err != nil || got != `["unreachable"]` || time.Since(start) > 20*time.Second {
 		t.Errorf("%s, %v, after %s", got, err, time.Since(start))
 	}
+	// and says so too when the time ends in the middle of a try
+	b = detachable(t)
+	got, err = b.course(&line{on: func(s string, n int, ran bool) error {
+		if s == "ledger.sh" && !ran {
+			if n > 1 {
+				time.Sleep(3 * time.Second)
+				return context.DeadlineExceeded
+			}
+			return away
+		}
+		return nil
+	}}, `kind(cmd.sh, h, src = "ledger.sh", args = [W + "/f"], detach = True, _timeout = "1h")`)
+	if err != nil || got != `["unreachable"]` {
+		t.Errorf("%s, %v", got, err)
+	}
 }
 
 // TestDetachedFound: the same call of a resumed run waits for the command of
