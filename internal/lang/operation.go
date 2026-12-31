@@ -338,6 +338,9 @@ func (e opEvents) replayed(a *answer, err error) {
 		end = e.ok(a)
 	}
 	end["replayed"] = true
+	if e.host != nil && e.r.replayed != nil {
+		e.r.replayed(e.host.h)
+	}
 	e.start()
 	e.emit(event.OpEnd, end)
 }

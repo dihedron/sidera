@@ -8,6 +8,7 @@ import (
 	"maps"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -96,6 +97,7 @@ func TestReplayedCourse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var told atomic.Int32 // hosts named to Replayed
 	play := func(w *world, tape *durabilitytest.Tape) (string, *recEvents, []string, error) {
 		reg, err := NewRegistry(w)
 		if err != nil {
@@ -114,7 +116,8 @@ func TestReplayedCourse(t *testing.T) {
 				}
 				return nil
 			},
-			Protect: func(v string) { hidden = append(hidden, v) },
+			Replayed: func(*fleet.Host) { told.Add(1) },
+			Protect:  func(v string) { hidden = append(hidden, v) },
 		}
 		if tape != nil {
 			o.Sched.Durability = tape
@@ -147,6 +150,7 @@ func TestReplayedCourse(t *testing.T) {
 			t.Fatalf("cut %d: %v", cut, err)
 		}
 		tape.Cut = 0
+		told.Store(0)
 		got, ev, hidden, err := play(w, tape)
 		if err != nil || normal(got) != normal(want) || normal(got) == "" {
 			t.Fatalf("cut %d: %v\n got %s\nwant %s", cut, err, got, want)
@@ -160,11 +164,17 @@ func TestReplayedCourse(t *testing.T) {
 		if !strings.Contains(strings.Join(hidden, " "), "s3same") {
 			t.Errorf("cut %d: the secret is not hidden again", cut)
 		}
-		replayed := 0
+		replayed, onHosts := 0, int32(0)
 		for _, e := range ev.of(event.OpEnd) {
 			if e.Attrs["replayed"] == true {
 				replayed++
+				if h := e.Attrs["host"]; h == "h1" || h == "h2" {
+					onHosts++
+				}
 			}
+		}
+		if told.Load() != onHosts {
+			t.Errorf("cut %d: told of %d results on hosts, not %d", cut, told.Load(), onHosts)
 		}
 		if replayed == 0 {
 			t.Errorf("cut %d: no op.end says that it was replayed", cut)

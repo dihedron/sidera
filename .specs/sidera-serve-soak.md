@@ -1,6 +1,6 @@
 # sidera: the soak of the server
 
-Status: **run**, without a break (approved 2026-12-28; section 9). It completes step 3 of `sidera-serve.md`: production mode has been tried with one PostgreSQL and one killed worker, and not with a replicated database, a load balancer or random failures over hours.
+Status: **run** three times (approved 2026-12-28; section 9), the last with one defect found, which 0.26.2 fixes. It completes step 3 of `sidera-serve.md`: production mode has been tried with one PostgreSQL and one killed worker, and not with a replicated database, a load balancer or random failures over hours.
 
 ## 1. Purpose
 
@@ -102,7 +102,29 @@ Sign-in through LDAP, OpenID Connect or SAML (B-46), an upgrade from one release
 
 ## 9. Results
 
-### 9.1 The second run, with programs and schedules
+### 9.1 The third run, with notices, commands and requests
+
+Run on 2026-12-30 from 21:37, for 8 hours, on the released 0.26.1; seed 1798663037.
+
+| | |
+| --- | --- |
+| Runs | 3,811 ended and were checked: 3,604 succeeded, 207 failed, all but 4 for a reason that the course or the fault explains |
+| Asked for by programs | 1,114, of which 298 were asked for twice with the same key and ran once |
+| Started by a schedule | 951 times; 11 times were left out, as the run before was not over |
+| Cut short and gone on | 157 runs, one of them in five parts; 153 of those waited for a person, as they should |
+| Notices | 1,581 arrived, none of them twice, though the receiver refused 594 tries |
+| Tabs of commands, requests and responses opened | 809, each with what the step did |
+| Faults | 113, of all 16 kinds |
+| Requests that failed | 138 |
+| Breaks of section 5 | **4, of one cause** |
+
+The cause: the leader of the database was killed, and a worker took over a run whose steps on one host were all recorded. It replayed them, so it never connected to that host, and never gave back the lease that the first worker had taken there. The run succeeded, and the host stayed taken for the rest of the ten minutes of the lease: four other runs failed there. No step was lost or done twice. Since 0.26.2 a resumed run takes the lease of such a host again, and gives it back at its end.
+
+The rehearsal before it had a break that was not of sidera: other virtual machines wrote so much to the same disk that etcd waited 9.7 seconds for one write, and with it every commit of the database.
+
+A web process needs 64 MiB for each password that it checks: with several sign-ins at once one had 208 MiB, and 17 MiB a few minutes later.
+
+### 9.2 The second run, with programs and schedules
 
 Run on 2026-12-29 from 22:00, for 8 hours, on `main` before 0.24.0 (`8339833`); seed 1798578038.
 
@@ -118,7 +140,7 @@ Run on 2026-12-29 from 22:00, for 8 hours, on `main` before 0.24.0 (`8339833`); 
 
 Not in it: courses that wait for a person with `approve()`, which the driver does not have yet.
 
-### 9.2 The first run
+### 9.3 The first run
 
 This run was before the programs and schedules of section 3 and the checks 9 and 10 came.
 

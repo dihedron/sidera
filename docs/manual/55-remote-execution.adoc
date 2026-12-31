@@ -32,7 +32,7 @@ Records are written to file descriptor 3, which the scriptlet's braces join to s
 
 === Leases
 
-Before a run's first operation on a host, the pool takes its lease (`internal/remote/sh/lease_take.sh`): the directory `/tmp/.sidera-lease`, with a file that names the run, the controller and the expiry, by the host's clock. A run renews it while it works and releases it at its end. Taking a lease that is free or expired goes through a file created with `noclobber`, named after the holder it replaces, so that of two controllers racing for an expired lease only one wins; the script checks at the end that the directory it worked in is still the one in place. A lease held by another run fails the host with `host_leased`. `--no-lease` skips it.
+Before a run's first operation on a host, the pool takes its lease (`internal/remote/sh/lease_take.sh`): the directory `/tmp/.sidera-lease`, with a file that names the run, the controller and the expiry, by the host's clock. A run renews it while it works and releases it at its end. Taking a lease that is free or expired goes through a file created with `noclobber`, named after the holder it replaces, so that of two controllers racing for an expired lease only one wins; the script checks at the end that the directory it worked in is still the one in place. A lease held by another run fails the host with `host_leased`. A resumed run also takes the lease of a host where it only replays recorded results (`Pool.Hold`), as the controller that had it may be gone and nobody else would give it back. `--no-lease` skips it.
 
 === Cancellation
 

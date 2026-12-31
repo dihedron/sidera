@@ -88,11 +88,11 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.26.1, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.26.2, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
-- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours, twice, with a replicated PostgreSQL, a load balancer and three workers, the second time with programs and schedules, under 109 faults: every run ended, or waited for a person, no recorded step was done twice, and no scheduled time was run twice ([what was seen](.specs/sidera-serve-soak.md)). It has not been tried for longer, or with many people at once, and runs that wait for an approval were not part of it. Notices go to e-mail, Slack and what is like it, webhooks and the channels of plugins; the plugins for Microsoft Teams and Telegram are not released yet (B-65 of the [backlog](.specs/sidera-backlog.md)), and the eight hours were run without notices. A secret in the answer of a service, under a name that says nothing of it, is shown with the requests of a run until the plugin names the field. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
+- `sidera serve` has no sign-in through SAML itself, only through OpenID Connect, LDAP and a broker such as Keycloak. Its API is for programs only, with tokens that end after a year at most; it does not give what a course returned, cannot approve commits or administer, and has no webhooks ([spec](.specs/sidera-serve-api.md)). Signing in was tried with OpenLDAP and Keycloak, not with Active Directory ([what was tried](.specs/sidera-sign-in.md)). Its production mode ran for eight hours, three times, with a replicated PostgreSQL, a load balancer and three workers, the last time with programs, schedules and notices, under 113 faults: every run ended, or waited for a person, no recorded step was done twice, and no scheduled time was run twice ([what was seen](.specs/sidera-serve-soak.md)). It has not been tried for longer, or with many people at once, and runs that wait for an approval were not part of it. Notices go to e-mail, Slack and what is like it, webhooks and the channels of plugins; the plugins for Microsoft Teams and Telegram are not released yet (B-65 of the [backlog](.specs/sidera-backlog.md)). A secret in the answer of a service, under a name that says nothing of it, is shown with the requests of a run until the plugin names the field. The events of one run have no limit, and who only watches a run is signed out after 30 minutes.
 - `sidera lsp` shows no mistake that only running the top level of a module finds, such as a wrong default of a parameter: `course preflight` does. The [extension for VS Code](https://github.com/dihedron/sidera-vscode) is not in the marketplace yet.
 - `host_key` can be set in `fleet.star` and at run time, not in YAML or INI fleets.
 - A module from Git that calls `local.write` writes into the project that loads it, as any module does.
@@ -149,6 +149,14 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.26.2
+
+- **A resumed run gives back every host.** When a controller or a worker died and another one went on with its run, a host where nothing was left to do stayed taken for up to ten minutes after the run had ended, and other runs failed there with "leased by run ...".
+
+Before upgrading:
+
+- Nothing to change.
 
 ### 0.26.1
 
