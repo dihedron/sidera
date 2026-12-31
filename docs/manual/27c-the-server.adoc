@@ -717,11 +717,82 @@ The home directory of the worker is `/var/lib/sidera`: its SSH keys, `known_host
 | `channels`
 | Ways to tell people, each with `name`, `kind`, `settings` and, for a kind of a plugin, `plugin` (<<Notifications>>). The worker role only, which then also needs `public_url`, for the links.
 
+| `identity`
+| `spiffe`, the socket of a SPIFFE agent on this machine, and `attest`, the socket on which the worker tells it which run a process is, `/run/sidera/attest.sock` if not set (<<The identity of runs>>). Without it, runs have no identity. The web role takes it too, and then shows on the page of a voyage the entries that it needs.
+
 | `plugins`
 | Plugins that may start, each with `name`, `version` and `sha256`. None is allowed unless it is here. The hash is that of the platform of the worker, in the project's `sidera.lock`.
 |===
 
 An unknown setting is an error, and so is a missing one that the role needs. Both processes read the file when they start.
+
+==== The identity of runs
+
+All runs of a worker belong to the same user, on the same machine, with the same program. To a store of secrets they are one. With SPIRE each run can prove which voyage it is, and the store decides what this voyage may read. No voyage then needs a token in a file that all could read.
+
+This is off until the configuration names an agent, on Linux only. The worker and the agent of SPIRE run on the same machine, and with several workers each machine has its agent.
+
+. In `worker.yaml`, and the same in `web.yaml` for the page of a voyage:
++
+[source,yaml]
+----
+identity:
+  spiffe: unix:///run/spire/agent/public/api.sock
+----
+
+. In the configuration of the SPIRE agent, sidera itself as a workload attestor, a plugin that the agent starts. Its name has to be `sidera`:
++
+[source]
+----
+WorkloadAttestor "sidera" {
+  plugin_cmd = "/usr/bin/sidera"
+  plugin_args = ["serve", "--attest", "/run/sidera/attest.sock"]
+}
+----
+
+. In the SPIRE server, an entry for each voyage and mode that wants an identity. The page of a voyage shows them, to whoever may change it, in the format of the module `spire` of the library:
++
+[source,yaml]
+----
+- path: /sidera/shop/deploy/apply
+  selectors:
+    - "sidera:voyage:shop/deploy"
+    - "sidera:mode:apply"
+----
+
+. In the store, a role for each of these identities, and in the project's `sidera.yaml` the token for it, such as `token: identity:openbao` in `plugins.vault.jwt`.
+
+When a run asks for a token (<<Who runs sidera>>), the agent asks the attestor what this process is, and the attestor asks the worker, which started it. The answer comes from the database, never from the course. A program that a run starts is not the run, and gets nothing.
+
+[cols="1,2"]
+|===
+| Selector | What it says
+
+| `sidera:project:shop`
+| The project of the voyage.
+
+| `sidera:voyage:shop/deploy`
+| The voyage, with its project: two projects may have a voyage of the same name.
+
+| `sidera:mode:apply`
+| `apply` or `simulate`.
+
+| `sidera:approved:true`
+| Whether the project, and that of the fleet, are from Git at an approved commit. In production they always are.
+
+| `sidera:trigger:person`
+| What asked for the run: `person`, `program` or `schedule`.
+
+| `sidera:group:directory/ops`
+| A group of who asked, after the name of its provider, `local` for those of sidera. There is one selector for each group, and none for a schedule. A run that somebody else resumed has the groups that both are in.
+|===
+
+* A run that several entries fit has several identities, and sidera refuses to guess. So keep to one entry for each voyage and mode, and use a group only instead of it.
+* Whoever may change voyages may give one the name that an entry wants. These are the administrators of the account.
+* The name counts, also after a rename: change the entry with it. Runs that were asked for before keep the name that they had.
+* The socket answers root only, as the SPIRE agent runs as root. Its directory must not be writable by others.
+* Runs of one worker are not walls against each other: they have the same user, so a plugin that attacks the worker can pass for another voyage. Give voyages that must not trust each other a worker, and so a machine and an agent, of their own, or allow no plugin that you do not trust.
+* If the agent does not answer, or has no entry, a run that needs a token fails there. All others go on.
 
 ==== More than one
 

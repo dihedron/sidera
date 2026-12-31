@@ -31,6 +31,9 @@ type Source func(ctx context.Context, audience string) ([]byte, error)
 type SPIFFE struct {
 	Socket string // unix:///PATH of the agent; "" for none
 	ID     string // the one to ask for, of several; "" if the process has one
+	// Who is what the agent sees, for its refusals; "" for a user who runs
+	// sidera on the command line.
+	Who string
 }
 
 // Check refuses a socket that is not one of this machine, as the agent has to
@@ -88,7 +91,7 @@ func (s SPIFFE) token(ctx context.Context, audience string) ([]byte, error) {
 	svids, err := c.FetchJWTSVIDs(ctx, params)
 	switch {
 	case status.Code(err) == codes.PermissionDenied:
-		return nil, fmt.Errorf("the SPIFFE agent at %s has no identity for %s: it needs an entry on this machine", s.Socket, self())
+		return nil, fmt.Errorf("the SPIFFE agent at %s has no identity for %s: it needs an entry on this machine", s.Socket, s.who())
 	case err != nil:
 		return nil, fmt.Errorf("the SPIFFE agent at %s: %w", s.Socket, err)
 	case len(svids) > 1:
@@ -96,13 +99,20 @@ func (s SPIFFE) token(ctx context.Context, audience string) ([]byte, error) {
 		for i, v := range svids {
 			ids[i] = v.ID.String()
 		}
-		return nil, fmt.Errorf("the SPIFFE agent at %s has several identities for %s: name one in identity.id: %s", s.Socket, self(), strings.Join(ids, ", "))
+		advice := "name one in identity.id"
+		if s.Who != "" {
+			advice = "let only one of its entries fit"
+		}
+		return nil, fmt.Errorf("the SPIFFE agent at %s has several identities for %s: %s: %s", s.Socket, s.who(), advice, strings.Join(ids, ", "))
 	}
 	return []byte(svids[0].Marshal()), nil
 }
 
-// self is the process as an agent sees it.
-func self() string {
+// who is the process as an agent sees it.
+func (s SPIFFE) who() string {
+	if s.Who != "" {
+		return s.Who
+	}
 	who, program := fmt.Sprintf("user ID %d", os.Getuid()), "this program"
 	if u, err := user.Current(); err == nil {
 		who = "user " + u.Username

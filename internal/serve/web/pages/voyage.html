@@ -10,7 +10,10 @@
 {{template "rules" .Notify}}
 {{if or .Change .Administer}}<h2>Voyage</h2>
 <div class="actions">{{if .Change}}<a class="button button-secondary" href="/voyages/{{$v.ID}}/edit">Edit voyage</a>{{end}}
-{{if .Administer}}<button class="button-danger" hx-post="/voyages/{{$v.ID}}/remove" hx-confirm="Remove the voyage {{$v.Name}}? Its runs are kept." {{hx}}>Remove voyage</button>{{end}}</div>{{end}}{{end}}
+{{if .Administer}}<button class="button-danger" hx-post="/voyages/{{$v.ID}}/remove" hx-confirm="Remove the voyage {{$v.Name}}? Its runs are kept." {{hx}}>Remove voyage</button>{{end}}</div>{{end}}
+{{if .Identity}}<details class="more"><summary>Identity in SPIRE</summary>
+{{with .Entry}}<p class="hint">With these entries, SPIRE gives the runs of this voyage an identity, one for each mode. Leave out a mode that needs none, review the entries as you review code, and apply them with the module <span class="mono">spire</span>.</p>
+<pre>{{.}}</pre>{{else}}<p class="hint">A SPIFFE ID cannot contain @. Rename the project or the voyage to give its runs an identity.</p>{{end}}</details>{{end}}{{end}}
 
 {{define "about"}}{{$v := .Voyage}}<section id="about" class="about"{{if .Loading}} hx-get="/voyages/{{$v.ID}}/form{{with .Again}}?again={{.}}{{end}}" hx-trigger="load" hx-swap="outerHTML" {{hx}}{{end}}>
 {{$fields := or .Required .Optional}}{{if .Loading}}<p class="run muted" role="status">Reading the course…</p>

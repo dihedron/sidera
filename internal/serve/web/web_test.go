@@ -107,7 +107,7 @@ func newSite(t *testing.T) *site {
 	w.first, err = s.FirstUser(t.Context(), w.account, "admin")
 	w.do(err)
 	log := w.log()
-	h, err := New(Options{Store: s, Account: w.account, Development: true, Version: "v0.0.0", Source: "https://example.org/source", Log: log})
+	h, err := New(Options{Store: s, Account: w.account, Development: true, Version: "v0.0.0", Source: "https://example.org/source", Identity: true, Log: log})
 	w.do(err)
 	server := httptest.NewServer(h)
 	t.Cleanup(server.Close)

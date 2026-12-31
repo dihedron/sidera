@@ -49,6 +49,10 @@ type Options struct {
 	Records time.Duration
 	// Notices tells people what happens; nil: nobody is told.
 	Notices Notifier
+	// Agent is the socket of the SPIFFE agent that gives runs an identity, and
+	// Processes tells it which run a process is; "" and nil for none.
+	Agent     string
+	Processes *Processes
 }
 
 const (
@@ -330,7 +334,7 @@ func (o Options) child(ctx context.Context, j *store.Job) (<-chan line, error) {
 	if err := o.allowed(j.Directory); err != nil {
 		return nil, err
 	}
-	s := &spec{Job: j, Dir: o.dir(j), State: o.State, Password: o.Password, Key: o.Key}
+	s := &spec{Job: j, Dir: o.dir(j), State: o.State, Password: o.Password, Key: o.Key, Agent: o.Agent}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -366,10 +370,12 @@ func (o Options) start(ctx context.Context, s *spec, lost func(error) *end) (<-c
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	o.Processes.add(cmd.Process, s.Job) // before it knows what to do, and so before it asks
 	waited := make(chan error, 1)
 	go func() {
 		err := json.NewEncoder(stdin).Encode(s) //nolint:gosec // to our own child, and nowhere else
 		err = errors.Join(err, cmd.Wait())
+		o.Processes.remove(cmd.Process)
 		waited <- err
 		_ = out.Close()
 	}()

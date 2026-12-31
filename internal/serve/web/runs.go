@@ -196,8 +196,28 @@ func (s *server) voyage(w http.ResponseWriter, r *http.Request, by *asker) error
 	if data["Change"], err = s.may(r, by, store.Administer, store.Account); err != nil {
 		return err
 	}
+	if p, ok := data["Project"].(store.Project); ok && s.Identity && data["Change"] == true {
+		data["Identity"] = true
+		data["Entry"] = entry(p.Name, v.Name)
+	}
 	s.page(w, r, by, http.StatusOK, "voyage", "Voyage "+v.Name, data)
 	return nil
+}
+
+// entry is what SPIRE needs to give the runs of a voyage an identity, as the
+// module spire of the library takes it, with an ID for each mode; "" if a name
+// has an @, which a SPIFFE ID cannot have. Replacing it could give two voyages
+// the same ID. The names are safe in YAML (store.CheckName).
+func entry(project, voyage string) string {
+	name := project + "/" + voyage
+	if strings.Contains(name, "@") {
+		return ""
+	}
+	var b strings.Builder
+	for _, mode := range []string{store.Apply, store.Simulate} {
+		fmt.Fprintf(&b, "- path: /sidera/%s/%s\n  selectors:\n    - \"sidera:voyage:%s\"\n    - \"sidera:mode:%s\"\n", name, mode, name, mode)
+	}
+	return b.String()
 }
 
 // about is the voyage of a request, and what the top of its page says of it

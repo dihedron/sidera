@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -318,4 +319,38 @@ func TestSchedulesOfWhom(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "at most 20") {
 		t.Errorf("one more: %v", err)
 	}
+}
+
+// What asked for a run, and with which groups, as a SPIRE agent hears it.
+func TestWhatAsked(t *testing.T) {
+	p := newPlanned(t)
+	w, ctx := p.world, t.Context()
+	w.grant(t, Operator, Object{Kind: OfVoyage, ID: w.voyage})
+	group := func(name string, users ...int64) {
+		g := must[int64](t)(w.s.AddGroup(ctx, w.account, w.admin, Local, name))
+		for _, u := range users {
+			want(t, "member", w.s.SetMember(ctx, w.account, w.admin, g, u, true), nil)
+		}
+	}
+	group("ops", w.bob.ID, w.admin.ID)
+	group("night", w.bob.ID)
+	take := func(what, trigger string, groups ...string) *Job {
+		t.Helper()
+		j := must[*Job](t)(w.worker(t).Take(ctx, w.account))
+		if j == nil || j.Trigger != trigger || !slices.Equal(j.Groups, groups) || j.ProjectName != "ops" {
+			t.Fatalf("%s: %+v", what, j)
+		}
+		return j
+	}
+	must[int64](t)(w.s.Ask(ctx, w.account, w.bob, w.voyage, Apply, nil))
+	j := take("bob asks", ByPerson, "local/night", "local/ops")
+	want(t, "finish", w.worker(t).Finish(ctx, w.account, j.ID, Interrupted, "", 0, nil), nil)
+	want(t, "resume", w.s.Resume(ctx, w.account, w.admin, j.ID, false), nil)
+	take("another person resumes it", ByPerson, "local/ops")
+
+	must[int64](t)(w.s.Ask(ctx, w.account, Actor{ID: p.program, Name: "clock"}, w.voyage, Apply, nil))
+	take("a program asks", ByProgram)
+	p.due(time.Second)
+	p.come()
+	take("a schedule asks", BySchedule)
 }

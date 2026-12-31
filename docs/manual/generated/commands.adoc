@@ -534,6 +534,9 @@ Serve the pages from which people run courses (preview).
 
 | `--runs=N`
 | With `--dev`: runs that go on at once (default: 4)
+
+| `--attest=SOCKET`
+| Be the workload attestor sidera of a SPIRE agent, which starts this: ask the worker at SOCKET which run a process is
 |===
 
 ==== sidera version

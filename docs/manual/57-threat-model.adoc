@@ -56,6 +56,10 @@ The layers of this part answer threats that the spec names, chapter by chapter (
 | With `ssh.certificates` there is none: a key in memory for the run, and a certificate for one login user that ends after minutes, signed by a store that decides who may ask (`internal/remote/certificate.go`)
 | Use of the certificate until it ends, if the memory of sidera is read; the role of the store can limit it to an address
 
+| A run of `sidera serve` asks for the identity of another voyage
+| The kernel tells the SPIRE agent which process asks, and the worker which run it started as that process, from its database (`internal/serve/attest`). Only root can ask the worker
+| All runs of a worker have the same user: a plugin that attacks the worker, or puts its own socket in the place of the worker's, can pass for each voyage with an entry on that machine
+
 | The store signs for more than was asked
 | The engine refuses a certificate for other users, for another key or for a longer time
 | The authority itself: who has its key can open every host that trusts it

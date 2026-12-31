@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
@@ -20,8 +21,10 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dihedron/sidera/internal/durability/dbos"
+	"github.com/dihedron/sidera/internal/identity"
 	"github.com/dihedron/sidera/internal/plugin"
 	"github.com/dihedron/sidera/internal/secret"
+	"github.com/dihedron/sidera/internal/serve/attest"
 	"github.com/dihedron/sidera/internal/serve/notice"
 	"github.com/dihedron/sidera/internal/serve/signin"
 	"github.com/dihedron/sidera/internal/serve/store"
@@ -54,6 +57,10 @@ type file struct {
 		Plugin   string    `yaml:"plugin"`
 		Settings yaml.Node `yaml:"settings"`
 	} `yaml:"channels"`
+	Identity struct {
+		SPIFFE string `yaml:"spiffe"`
+		Attest string `yaml:"attest"`
+	} `yaml:"identity"`
 	SignIn signIn `yaml:"sign_in"`
 }
 
@@ -80,6 +87,7 @@ type settings struct {
 	channels                    []notice.Config
 	file                        string // the configuration
 	providers                   []signin.Provider
+	agent, attest               string // the sockets of the SPIFFE agent, and of the worker for it; "" for no identities
 	noLocal                     bool   // no local user may sign in
 	emergency                   string // the only one who may; "" for all
 }
@@ -154,6 +162,9 @@ func (c *file) settings(ctx context.Context, dir, role string) (*settings, error
 		return strings.TrimRight(string(v), "\r\n"), nil
 	}
 	var err error
+	if err := c.identity(set); err != nil {
+		return nil, err
+	}
 	if c.State.Password != "" {
 		if set.password, err = read("state.password", c.State.Password); err != nil {
 			return nil, err
@@ -202,6 +213,30 @@ func (c *file) settings(ctx context.Context, dir, role string) (*settings, error
 		return nil, err
 	}
 	return set, nil
+}
+
+// identity takes the agent that gives runs an identity into set, if there is
+// one (.specs/sidera-identity.md §3). The pages have to know too: they show the
+// entry that a voyage needs.
+func (c *file) identity(set *settings) error {
+	i := c.Identity
+	if i.SPIFFE == "" {
+		if i.Attest != "" {
+			return errors.New("identity.attest needs identity.spiffe")
+		}
+		return nil
+	}
+	if err := (identity.SPIFFE{Socket: i.SPIFFE}).Check(); err != nil {
+		return err
+	}
+	set.agent, set.attest = i.SPIFFE, cmp.Or(i.Attest, "/run/sidera/attest.sock")
+	if !filepath.IsAbs(set.attest) {
+		return fmt.Errorf("identity.attest %q: want an absolute path", set.attest)
+	}
+	if set.worker && !attest.Supported {
+		return errors.New("identity: runs get an identity on Linux only")
+	}
+	return nil
 }
 
 // notices takes the channels for notices into set. Their settings are read when
