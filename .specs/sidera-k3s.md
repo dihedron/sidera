@@ -1,6 +1,6 @@
 # A k3s cluster in the module library
 
-- **Status:** Approved, 2026-12-31. Backlog B-23
+- **Status:** Approved, 2026-12-31; built, 2027-01-01. Backlog B-23
 - **Repository:** `sidera-module-library`, a new module `k3s`. The engine does not change
 - **Related specs:** `sidera-lifecycle.md`, `sidera-module-platforms.md`, `sidera-identity.md`
 
@@ -51,7 +51,7 @@ As everywhere in the library, `stop`, `upgrade` and `remove` refuse, with nothin
 1. Everything that can be wrong is looked at on all hosts at once: system, processor, memory, clock, names, free ports, SELinux, and an earlier k3s that the module did not make.
 2. The program goes to all hosts at once.
 3. The first server starts, alone, and is waited for.
-4. The other servers join one at a time, as each changes the majority of etcd.
+4. The other servers join one at a time, as each changes the majority of etcd. When all of them were in the cluster and none runs, as after `uninstall.star`, they start together: etcd waits for its majority, so one alone never gets ready.
 5. The agents join together, in groups of 20: k3s recommends no more than 50.
 6. All nodes are waited for until they are `Ready`.
 
@@ -85,6 +85,7 @@ With `airgap=true` the images of k3s's own parts (195 MB) go to the hosts too, t
 - **The tokens are never arguments** of a command or part of a service's definition, where all users of a host could read them.
 - **`kubeconfig`** is full access without an end. `install` does not fetch it. `-p kubeconfig=secrets/k3s.yaml` does, mode `0600`, with the address of the cluster in it; the manual says how to make one with less rights.
 - The secrets of Kubernetes are encrypted in the datastore (`secrets-encryption`), from the start: turning it on later is a procedure of its own.
+- **The tokens cannot change** on a cluster that is there. k3s 1.37 takes another agent token, and refuses to start the next time; the lab showed it. The course compares the tokens of all nodes with its own before it changes anything.
 - The server token also opens the snapshots. Without it, no snapshot can be restored: the manual says to keep both, and apart.
 
 ## 5. The hosts
@@ -92,13 +93,13 @@ With `airgap=true` the images of k3s's own parts (195 MB) go to the hosts too, t
 | System | |
 | --- | --- |
 | Ubuntu 24.04 and 26.04, Debian 13 | Yes |
-| AlmaLinux and Rocky Linux 9 and 10 | Yes. With SELinux enforcing, which stays on, the policy `k3s-selinux` comes from Rancher's repository, whose key the module holds. On 10, `kernel-modules-extra` too. Whether that policy loads on 10 is the first thing to try: if not, 10 waits until it does, and SELinux is not turned off for it |
+| AlmaLinux and Rocky Linux 9 and 10 | Yes. With SELinux enforcing, which stays on, the policy `k3s-selinux` comes from Rancher's repository, whose key the module holds. On 10, `kernel-modules-extra` too. The policy for 9 loads on 10 too, without a denial in the audit log |
 | Alpine | Yes, with OpenRC and its cgroups |
 | BSDs | No: containers need Linux |
 
 amd64 and arm64. A server needs 2 GB of memory and an agent 512 MB; less is refused, unless `small=true`.
 
-**The firewall is not changed.** The course tries the TCP ports of the first server from every other node before it starts anything there, and a closed port is an error that names both hosts and the port. UDP gives no answer to try, so after the last node it has two pods on different nodes talk to each other, and removes them. The manual has the list for the module `firewall`:
+**The firewall is not changed.** The course tries the TCP ports of the first server from every other node before it starts anything there, and a closed port is an error that names both hosts and the port. UDP gives no answer to try, so at the end of every run each node pings the others through the network of the pods. That needs no pod and no image. The manual has the list for the module `firewall`:
 
 | Port | From, to |
 | --- | --- |
@@ -122,8 +123,9 @@ VXLAN (8472) carries the traffic between pods in plain text. `encrypt=true` uses
 | `encrypt` | `false` | WireGuard between the nodes |
 | `taint` | `false` | No workloads on servers |
 | `pods`, `services` | `10.42.0.0/16`, `10.43.0.0/16` | Networks. They cannot change later: the course refuses |
-| `snapshots` | Every 12 hours, 5 kept | k3s's default. On the server itself, so not a backup: copying them elsewhere is a voyage of its own |
-| `config` | `{}` | Any other setting of k3s, as in its file. One that the module sets itself is refused |
+| `snapshots`, `keep` | Every 12 hours, 5 kept | k3s's default. On the server itself, so not a backup: copying them elsewhere is a voyage of its own |
+| `hashes` | None | For a release that the module does not know |
+| `config` | `{}` | Any other setting of k3s, as a JSON object. One that the module sets itself is refused |
 | `airgap`, `small` | `false` | As above |
 
 Settings that all servers must share are written to all of them from one place, so they cannot differ.
@@ -135,7 +137,7 @@ Settings that all servers must share are written to all of them from one place, 
 | The download was changed on its way or at its source | The SHA-256 of each release is in the module; no script from the web runs | A release that was bad when the hash was taken |
 | Somebody between two nodes passes for the cluster | The long form of the token, with the hash of the CA that was read over SSH | Who controls the first server |
 | An agent is taken over | It has the agent token only: it can add nodes, not administer | It has the secrets of the pods that ran on it, as in any Kubernetes |
-| A taken-over agent adds nodes of its own | The manual says how to change the agent token; `status` lists nodes that are not in the fleet | Until somebody looks |
+| A taken-over agent adds nodes of its own | `status` lists nodes that are not in the fleet, and the manual says what to do | Until somebody looks. The token of the agents cannot change: k3s would then not start again on any server, so the course refuses it |
 | A token shows in a log or in the list of processes | Secrets of sidera, masked; in a file of root's on the host | Root on the host |
 | `kubeconfig` is copied from the controller | Not fetched unless asked for | It has no end: whoever fetched it has to guard it |
 | A snapshot is copied | Encrypted secrets, and the token is needed to restore | The rest of the objects is readable |
