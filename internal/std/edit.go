@@ -48,7 +48,8 @@ type replaceIn struct {
 func editOps() []sdk.Operation {
 	return []sdk.Operation{
 		planned("line", doc("file.line"), func(ctx sdk.Ctx, h sdk.Host, in lineIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
-			return edit(ctx, h, in.Path, in.Create, in.Mode, in.Owner, in.Group, in.Validate, func(s string) (string, error) { return editLine(s, in) })
+			none := in.Create || in.State == "absent" // nothing to remove from no file
+			return edit(ctx, h, in.Path, none, in.Mode, in.Owner, in.Group, in.Validate, func(s string) (string, error) { return editLine(s, in) })
 		}),
 		planned("block", doc("file.block"), func(ctx sdk.Ctx, h sdk.Host, in blockIn) (sdk.Plan[fileOut], func(*fileOut) error, error) {
 			return edit(ctx, h, in.Path, in.Create, in.Mode, in.Owner, in.Group, in.Validate, func(s string) (string, error) { return editBlock(s, in) })
@@ -60,8 +61,9 @@ func editOps() []sdk.Operation {
 }
 
 // edit reads a file, changes its text here and writes it back, unless someone
-// changed it in the meantime.
-func edit(ctx sdk.Ctx, h sdk.Host, path sdk.Path, create bool, mode, owner, group string, validate []string, f func(string) (string, error)) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
+// changed it in the meantime. With none, f may also get the empty text of a file
+// that is not there.
+func edit(ctx sdk.Ctx, h sdk.Host, path sdk.Path, none bool, mode, owner, group string, validate []string, f func(string) (string, error)) (p sdk.Plan[fileOut], _ func(*fileOut) error, err error) {
 	a, err := attrsOf(mode, owner, group)
 	if err != nil {
 		return p, nil, err
@@ -73,7 +75,7 @@ func edit(ctx sdk.Ctx, h sdk.Host, path sdk.Path, create bool, mode, owner, grou
 	if err != nil {
 		return p, nil, err
 	}
-	if s.Type == "absent" && !create {
+	if s.Type == "absent" && !none {
 		return p, nil, sdk.Errorf("precondition", "%s does not exist", path)
 	}
 	old, err := content(ctx, h, path, s)
@@ -92,6 +94,19 @@ func edit(ctx sdk.Ctx, h sdk.Host, path sdk.Path, create bool, mode, owner, grou
 		return p, nil, nil
 	}
 	return write(ctx, h, path, s, old, []byte(text), a, "", false, validate)
+}
+
+// unix does an edit on lines that end with LF. In a text whose lines all end with
+// CR LF, f does not see the CR, and the result has it at the end of every line. A
+// text that mixes both stays as it is, as nobody can say what a new line should
+// get.
+func unix(s string, f func(s string, crlf bool) (string, error)) (string, error) {
+	n := strings.Count(s, "\r\n")
+	if n == 0 || n != strings.Count(s, "\n") {
+		return f(s, false)
+	}
+	out, err := f(strings.ReplaceAll(s, "\r\n", "\n"), true)
+	return strings.ReplaceAll(out, "\n", "\r\n"), err
 }
 
 // pattern compiles a regular expression of a course.
@@ -160,6 +175,16 @@ func editLine(s string, in lineIn) (string, error) {
 	if strings.Contains(in.Line, "\n") {
 		return "", invalid("line: it has more than one line; use file.block")
 	}
+	return unix(s, func(s string, crlf bool) (string, error) {
+		if crlf {
+			in.Line = strings.TrimSuffix(in.Line, "\r")
+		}
+		return editLines(s, in)
+	})
+}
+
+// editLines is editLine for a text whose lines end with LF.
+func editLines(s string, in lineIn) (string, error) {
 	re, err := pattern("match", in.Match)
 	if err != nil {
 		return "", err
@@ -196,12 +221,23 @@ func editLine(s string, in lineIn) (string, error) {
 // editBlock makes sure that the text s has the block between its two markers,
 // or neither the block nor the markers if the block is empty. A block that is
 // there is replaced where it is; a new one goes to the place that after
-// or before names. With only one marker, or with the two in the wrong order, it
-// refuses: what lies between them cannot be known.
+// or before names. It refuses with only one marker, or with the two in the wrong
+// order, as what lies between them cannot be known, and with a block that is there
+// twice, as nobody can say which one counts.
 func editBlock(s string, in blockIn) (string, error) {
 	if strings.Count(in.Marker, "{mark}") != 1 || strings.Contains(in.Marker, "\n") {
 		return "", invalid("marker: want one line with {mark} in it")
 	}
+	return unix(s, func(s string, crlf bool) (string, error) {
+		if crlf {
+			in.Block = strings.ReplaceAll(in.Block, "\r\n", "\n")
+		}
+		return editBlockLines(s, in)
+	})
+}
+
+// editBlockLines is editBlock for a text whose lines end with LF.
+func editBlockLines(s string, in blockIn) (string, error) {
 	begin, end := strings.Replace(in.Marker, "{mark}", "BEGIN", 1), strings.Replace(in.Marker, "{mark}", "END", 1)
 	var block []string
 	if in.Block != "" {
@@ -213,6 +249,7 @@ func editBlock(s string, in blockIn) (string, error) {
 	}
 	ls := split(s)
 	from, to := slices.Index(ls, begin), slices.Index(ls, end)
+	again := func(i int, marker string) bool { return i >= 0 && slices.Contains(ls[i+1:], marker) }
 	switch {
 	case from < 0 && to < 0:
 		if block == nil {
@@ -225,6 +262,8 @@ func editBlock(s string, in blockIn) (string, error) {
 		return join(slices.Insert(ls, i, block...)), nil
 	case from < 0 || to < from:
 		return "", sdk.Errorf("precondition", "the markers of the block are damaged: put them right by hand")
+	case again(from, begin) || again(to, end):
+		return "", sdk.Errorf("precondition", "a marker of the block is there more than once: remove what is too much by hand")
 	case slices.Equal(ls[from:to+1], block):
 		return s, nil
 	}
@@ -242,9 +281,15 @@ func editReplace(s string, in replaceIn) (string, error) {
 	if re == nil {
 		return "", invalid("regex: no expression")
 	}
-	out := re.ReplaceAllString(s, in.Repl)
-	if again := re.ReplaceAllString(out, in.Repl); again != out {
-		return "", invalid("regex %q matches its own replacement: every run would change the file again", in.Regex)
-	}
-	return out, nil
+	return unix(s, func(s string, crlf bool) (string, error) {
+		repl := in.Repl
+		if crlf {
+			repl = strings.ReplaceAll(repl, "\r\n", "\n")
+		}
+		out := re.ReplaceAllString(s, repl)
+		if again := re.ReplaceAllString(out, repl); again != out {
+			return "", invalid("regex %q matches its own replacement: every run would change the file again", in.Regex)
+		}
+		return out, nil
+	})
 }

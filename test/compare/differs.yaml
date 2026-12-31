@@ -50,15 +50,15 @@
         file-write/link-over-a-full-directory: [simulation]
         file-write/attrs-nothing: [simulation]
         files-other/read-nothing: [simulation]
-    - open: true
-      why: Lines that end with CR and LF. sidera keeps them, but takes the CR for a part of the line.
+    - why: >-
+        A file whose lines end with CR LF, as on Windows, keeps them, and a new line
+        gets the same end. Ansible turns the whole file into lines that end with LF.
       cases:
         file-line/crlf: [state]
-        file-line/crlf-there: [simulation, changed, state]
         file-line/match-crlf: [state]
-        file-line/absent-crlf: [simulation, changed, state]
+        file-line/absent-crlf: [state]
         file-replace/crlf: [state]
-        file-replace/crlf-line-end: [simulation, changed, state]
+        file-replace/crlf-line-end: [state]
 - title: Lines
   operations: [file.line]
   modules: [lineinfile]
@@ -78,10 +78,6 @@
         would not find it. Use `file.block`.
       cases:
         file-line/two-lines: [simulation, failure, state, again]
-    - open: true
-      why: state = "absent" fails if the file is not there. For Ansible there is nothing to do.
-      cases:
-        file-line/absent-missing-file: [failure, again]
 - title: Blocks
   operations: [file.block]
   modules: [blockinfile]
@@ -110,10 +106,18 @@
         Ansible makes an empty file.
       cases:
         file-block/create-empty: [simulation, changed, state]
-    - open: true
-      why: If the block is in the file twice, sidera changes the first one and Ansible the last.
+    - why: >-
+        If the block is in the file twice, the operation fails, as nobody can say
+        which one counts. Ansible changes the last one.
       cases:
-        file-block/twice: [state]
+        file-block/twice: [simulation, failure, state, again]
+    - why: >-
+        In a file whose lines end with CR LF, the block and its markers get the same
+        ends, and are found again. Ansible writes them with LF, and adds a second
+        block if the one that is there has CR LF.
+      cases:
+        file-block/crlf: [state]
+        file-block/crlf-markers: [simulation, changed, state]
 - title: Expressions
   operations: [file.replace]
   modules: [replace]
@@ -268,8 +272,9 @@
         not start at boot until the course enables it.
       cases:
         services/masked-while-enabled: [state]
-    - open: true
-      why: On Alpine, stopping or disabling a service that does not exist fails. For Ansible there is nothing to do.
+    - why: >-
+        Stopping or disabling a service that does not exist fails on every system, as
+        its name may be wrong. For Ansible, there is nothing to do on Alpine.
       on: [alpine]
       cases:
         services/unknown-stopped: [simulation, failure, again]

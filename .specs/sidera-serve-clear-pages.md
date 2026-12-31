@@ -1,6 +1,6 @@
 # Clear pages of the server
 
-Status: proposed on 2026-12-31, built with it for a trial. An addition to [sidera-serve.md](sidera-serve.md).
+Status: **approved**, 2026-12-31. An addition to [sidera-serve.md](sidera-serve.md).
 
 ## 1. Purpose
 

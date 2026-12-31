@@ -34,6 +34,12 @@ func TestEditLine(t *testing.T) {
 		{"before, but there", "b\nn\n", lineIn{Line: "n", Before: "^b"}, "b\nn\n", ""},
 		{"match goes first", "b\nx1\n", lineIn{Line: "x2", Match: "^x", Before: "^b"}, "b\nx2\n", ""},
 		{"bad before", "", lineIn{Line: "a", Before: "("}, "", "before: "},
+		{"CRLF, there", "a\r\nb\r\n", lineIn{Line: "a"}, "a\r\nb\r\n", ""},
+		{"CRLF, new", "a\r\nb", lineIn{Line: "c"}, "a\r\nb\r\nc\r\n", ""},
+		{"CRLF, with its CR", "a\r\n", lineIn{Line: "b\r"}, "a\r\nb\r\n", ""},
+		{"CRLF, match", "x1\r\nb\r\n", lineIn{Line: "x2", Match: "^x.$"}, "x2\r\nb\r\n", ""},
+		{"CRLF, absent", "a\r\nb\r\n", lineIn{Line: "a", State: "absent"}, "b\r\n", ""},
+		{"mixed ends stay", "a\r\nb\n", lineIn{Line: "c"}, "a\r\nb\nc\n", ""},
 		{"both", "", lineIn{Line: "a", After: "a", Before: "b"}, "", "give one of them"},
 	} {
 		got, err := editLine(c.text, c.in)
@@ -73,6 +79,9 @@ func TestEditBlock(t *testing.T) {
 		{"marker in the block", "", blockIn{Block: "# END", Marker: m}, "", "has the marker"},
 		{"bad after", "", blockIn{Block: "x", Marker: m, After: "("}, "", "after: "},
 		{"before", "a\nb\nb\n", blockIn{Block: "x", Marker: m, Before: "b"}, "a\n# BEGIN\nx\n# END\nb\nb\n", ""},
+		{"twice", "# BEGIN\nx\n# END\n# BEGIN\nx\n# END\n", blockIn{Block: "y", Marker: m}, "", "more than once"},
+		{"two ends", "# BEGIN\nx\n# END\n# END\n", blockIn{Marker: m}, "", "more than once"},
+		{"CRLF", "a\r\n# BEGIN\r\nx\r\n# END\r\n", blockIn{Block: "y\r\nz\n", Marker: m}, "a\r\n# BEGIN\r\ny\r\nz\r\n# END\r\n", ""},
 		{"both", "", blockIn{Block: "x", Marker: m, After: "a", Before: "b"}, "", "give one of them"},
 	} {
 		got, err := editBlock(c.text, c.in)
@@ -87,6 +96,7 @@ func TestEditReplace(t *testing.T) {
 		want, err  string
 	}{
 		{"groups", "a=1\nb=2\n", replaceIn{Regex: `^b=(\d)$`, Repl: "c=$1$$"}, "a=1\nc=2$\n", ""},
+		{"CRLF", "a=1\r\nb=2\r\n", replaceIn{Regex: `=(\d)$`, Repl: ":$1\n"}, "a:1\r\n\r\nb:2\r\n\r\n", ""},
 		{"none", "a", replaceIn{Regex: "x", Repl: "y"}, "a", ""},
 		{"grows", "a", replaceIn{Regex: "a", Repl: "aa"}, "", "its own replacement"},
 		{"empty", "a", replaceIn{}, "", "no expression"},
@@ -102,6 +112,7 @@ func FuzzEdit(f *testing.F) {
 	f.Add("a\nb\n", "b", "^a", "", "")
 	f.Add("# BEGIN\n# END", "x", "", "#", "")
 	f.Add("a\nb\n", "n", "", "", "^b")
+	f.Add("a\r\nb\r\n", "n\r", "", "", "^b")
 	f.Fuzz(func(t *testing.T, text, line, match, after, before string) {
 		twice := func(what string, edit func(string) (string, error)) {
 			once, err := edit(text)
