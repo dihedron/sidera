@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"os/user"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -43,8 +42,9 @@ func (s SPIFFE) Check() error {
 		}
 		return nil
 	}
-	path, ok := strings.CutPrefix(s.Socket, "unix://")
-	if !ok || !filepath.IsAbs(path) || workloadapi.ValidateAddress(s.Socket) != nil {
+	// on Windows too, where a project of Linux is written and checked, though
+	// no agent has such a socket there
+	if !strings.HasPrefix(s.Socket, "unix:///") {
 		return fmt.Errorf("identity.spiffe: %q: want the socket of an agent on this machine, such as unix:///run/spire/agent/public/api.sock", s.Socket)
 	}
 	if s.ID != "" {

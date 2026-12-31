@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"net"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,9 @@ func (a *agent) serve(t *testing.T) string {
 }
 
 func TestToken(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an agent has no such socket there")
+	}
 	const ann, web = "spiffe://example.org/controller/y/ann", "spiffe://example.org/web"
 	for name, c := range map[string]struct {
 		ids       []string
@@ -111,7 +115,7 @@ func TestNoAgent(t *testing.T) {
 	if (SPIFFE{}).Source() != nil {
 		t.Error("a source without a socket")
 	}
-	socket := "unix://" + filepath.Join(t.TempDir(), "none")
+	const socket = "unix:///nobody/has/this.sock"
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	if _, err := (SPIFFE{Socket: socket}).Source()(ctx, "openbao"); err == nil || !strings.Contains(err.Error(), "the SPIFFE agent at "+socket) || ctx.Err() != nil {
