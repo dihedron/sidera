@@ -9,7 +9,7 @@ load("@op//pkg", "pkg")
 load("@op//service", "service")
 load("@op//system", "system")
 load("@op//user", "user")
-TOOLS = tools(optional = ["touch", "no-such-tool"], provides = provides(packages = ["*"]))
+TOOLS = tools(optional = ["head", "sleep", "touch", "no-such-tool"], provides = provides(packages = ["*"]))
 W = "WORK"
 def kind(f, *args, **kw):
     return attempt(f, *args, **kw).error.kind

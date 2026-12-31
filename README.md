@@ -88,7 +88,7 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.26.2, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.27.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
@@ -102,7 +102,7 @@ Known limits:
 - `vault:` and `sops:` references need their plugins, [sidera-vault-plugin](https://github.com/dihedron/sidera-vault-plugin) and [sidera-sops-plugin](https://github.com/dihedron/sidera-sops-plugin) (both 0.4.0).
 - Plugins come as packages for Linux from their own releases, starting with `lxd` 0.10.0; there is no repository for apt, dnf or apk, and `plugin install` takes no URL (B-38).
 - The operations of `disk` are for Linux, with ext4, xfs, swap and LVM. There is no RAID, no encryption, and nothing that removes or shrinks (B-72). A disk with anything on it has to be cleared by hand.
-- On Alpine, changing an existing user needs the `shadow` package (B-15).
+- On Alpine, changing an existing user needs the `shadow` package.
 - Targets are tested on Debian, Ubuntu (24.04 and 26.04), AlmaLinux and Rocky Linux (9 and 10), Alpine, openSUSE and Arch Linux, and on FreeBSD, OpenBSD and NetBSD (amd64). NetBSD cannot take a user out of a group. On those three, `state = "latest"` has not been tested on an outdated package.
 - As root, file operations refuse directories that another account can change, such as a home directory: use `_become = "user"` there.
 
@@ -149,6 +149,16 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.27.0
+
+- **Commands that survive a lost connection** ([spec](.specs/sidera-detached-commands.md)): `detach = True` on `cmd.run` and `cmd.sh`. The call waits for the end of the command as before, but the command no longer depends on the connection. If the connection is lost, sidera connects again and goes on waiting. If a durable run is cut short, the resumed run waits for the same command: it is not started twice, and no person is asked. `_timeout` holds on the host itself.
+- **The new error kind `lost`**: a detached command is gone and left no exit code, for example because its host restarted.
+- **For plugins:** an operation that acts can say with `FoundAgain` how a repeated call finds what the first one started, and `Ctx.Again()` tells it that there may be something to find.
+
+Before upgrading:
+
+- End or resume the interrupted runs first: a run resumes only with the version of sidera that started it.
 
 ### 0.26.2
 

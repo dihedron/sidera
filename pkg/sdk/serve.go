@@ -335,7 +335,7 @@ func (pr *provider) call(ctx context.Context, r *pluginv1.CallRequest, pick func
 		target = s.v
 	}
 	rec := &recording{handle: r.GetHandle(), events: events}
-	resp, err := pick(o)(Ctx{Context: context.WithValue(ctx, recordingKey{}, rec), handle: r.GetHandle(), key: r.GetKey(), events: events}, target, r)
+	resp, err := pick(o)(Ctx{Context: context.WithValue(ctx, recordingKey{}, rec), handle: r.GetHandle(), key: r.GetKey(), again: r.GetAgain(), events: events}, target, r)
 	if lost := rec.finish(); err == nil && lost != nil {
 		err = lost
 	}

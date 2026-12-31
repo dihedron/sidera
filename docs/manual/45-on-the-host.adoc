@@ -159,6 +159,8 @@ A target needs `sshd` and a POSIX `sh` only; anything beyond the utilities of th
 
 A run that is cut short in the middle of a call, and resumed, makes the call again. `Ctx.Key` is the same then, for `Check` and for `Apply`, and no other call has it: 32 characters, `0-9` and `a-f`, that nobody can guess. Name with it what the call makes, so that the repeated call finds it instead of making another, as `file.tempdir` does, or give it to a service that takes an idempotency token.
 
+An operation that acts is not repeated without a person's word, unless it can find what it had started. Such an operation names in `FoundAgain` the `bool` argument with which the course asks for this. `Ctx.Again()` is then true when the call may have been made before. If the call finds what that one started, it goes on from there. If not, it must start nothing, and fail with the kind `lost`: the run stops and asks the person, as for any other operation that acts.
+
 === Cleaning up
 
 `Host.AtEnd` leaves a scriptlet to run at the end of the run, whether it succeeds or not, last left first run: for what must not stay on the host, such as a temporary key. A failure there is a warning. A run that is cut short at that moment and resumed runs it again, so it must work when its job is already done. Leave it before the call makes what it removes: a call can be cut short in between.

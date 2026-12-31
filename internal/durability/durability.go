@@ -42,6 +42,9 @@ type StepSpec struct {
 	// Name says what the step does; Host is the target's name, if any, and
 	// Site the place in the course. A store shows them.
 	Name, Host, Site string
+	// Found: a call that was cut short can find what it had begun. Such a step
+	// is made again by a resumed run, in the state StepStarted.
+	Found bool
 	// Encode turns the outcome of a step into bytes; Decode turns them back
 	// into the result and the step's own error. Its last error says that the
 	// bytes are no outcome.
@@ -58,6 +61,10 @@ const (
 	StepNew StepState = iota
 	// StepRecorded: Step returns the recorded outcome and calls nothing.
 	StepRecorded
+	// StepStarted: its start is recorded and not its outcome, and it can be
+	// found again. Step calls its function, which goes on with it or returns
+	// ErrInDoubt.
+	StepStarted
 	// StepBeyond: the task ended before it; Step returns ErrEnded.
 	StepBeyond
 )
@@ -65,6 +72,11 @@ const (
 // ErrEnded is what Step returns, on replay, for a step that a task never got
 // to: the task ended before it, because a failure policy stopped it.
 var ErrEnded = errors.New("the task ended before this step")
+
+// ErrInDoubt is in the error of a step that started before and cannot be found
+// again: whether it was done is not known. A store that keeps state ends the
+// run as interrupted, and a person decides.
+var ErrInDoubt = errors.New("it is not known whether it was done")
 
 // Durability runs a run, its tasks and their steps. An implementation that
 // keeps state returns recorded outcomes on replay instead of calling the

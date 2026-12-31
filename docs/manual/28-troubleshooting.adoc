@@ -13,7 +13,10 @@ An operation that fails says why with an error kind, in the output, in its `op.e
 | Kind | What happened, and what to do
 
 | `unreachable`
-| sidera could not connect or log in to the host, or the connection was lost during the operation, or the fleet source has no address for the host. Check the address, the user and the keys (`sidera fleet show HOST`), and that the host key is known (<<SSH and leases>>). When the connection was lost mid-operation, what the operation did is not known: run again.
+| sidera could not connect or log in to the host, or the connection was lost during the operation, or the fleet source has no address for the host. Check the address, the user and the keys (`sidera fleet show HOST`), and that the host key is known (<<SSH and leases>>). When the connection was lost mid-operation, what the operation did is not known: run again. For a command that takes long, `detach = True` keeps it going without the connection.
+
+| `lost`
+| A command with `detach = True` is gone from the host and left no exit code: the host restarted, or somebody ended the command. What it had done is not known. Look at the host, then run again.
 
 | `become_failed`
 | `sudo` or `doas` refused to run the operation as the user asked. Check the host's `become`, its rules for the login user, and `become_password`.

@@ -281,6 +281,9 @@ message Operation {
   bool claimed = 12;
   // Of an operation on a host: what it changes is on the controller.
   bool changes_controller = 13;
+  // Of an operation that acts: the bool argument with which a call that was cut
+  // short can be found again (CallRequest.again). Empty: none can.
+  string found_again = 14;
 }
 
 // ---- Provider messages ----
@@ -306,6 +309,10 @@ message CallRequest {
   // The same when a resumed run repeats the call, and for its Check and its
   // Apply; no other call has it, and nobody can guess it.
   string key = 8;
+  // A call with this key may have been made before, by a part of the run that
+  // was cut short: the plugin finds it and goes on, or answers with an error of
+  // kind "lost", which leaves the decision to a person. It does not begin again.
+  bool again = 9;
 }
 
 message CallResponse {

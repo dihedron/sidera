@@ -168,15 +168,20 @@ func TestShellcheck(t *testing.T) {
 		"group": {"change"}, "user": {"change", "keep_out"}, "file_set": {"keep_out"}, "package": {"change"}, "hostname": {"change"},
 		"disk_filesystem": {"disk"}, "disk_lvm": {"disk"}, "disk_partitions": {"disk"}, "disk_list": {"disk"}, "swap": {"disk"},
 		"service": {"change", "backend"}, "service_do": {"change", "backend"},
+		"detach": {"detach_lib", "testdata/body"}, "detach_wait": {"detach_lib"}, "detach_end": {"detach_lib"},
 	}
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".sh")
-		if name == "change" || name == "backend" || name == "keep_out" || name == "disk" {
+		if name == "change" || name == "backend" || name == "keep_out" || name == "disk" || name == "detach_lib" {
 			continue // unused functions, alone
 		}
 		src := "#!/bin/sh\nSR_NONCE=x\n" + read("../remote/sh/srlib.sh")
 		for _, p := range preludes[name] {
-			src += read("sh/" + p + ".sh")
+			dir := "sh/"
+			if strings.HasPrefix(p, "testdata/") {
+				dir = "" // what Go adds
+			}
+			src += read(dir + p + ".sh")
 		}
 		c := exec.Command(bin, "-s", "sh", "-")
 		c.Stdin = strings.NewReader(src + read(f))

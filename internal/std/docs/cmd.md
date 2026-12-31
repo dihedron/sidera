@@ -6,8 +6,10 @@ The command gets its arguments as they are: no wildcards, no variables, no pipes
 
 The module declares the command in TOOLS, unless it is one of the base set.
 
+With detach = True the command does not depend on the connection, and a resumed run finds it again: see cmd.sh.
+
 Fails:
-  With exit_code when the command ends with a code that is not in ok_codes; the error has the end of what it said. What the command did until then stays.
+  With exit_code when the command ends with a code that is not in ok_codes; the error has the end of what it said. With detach, also with lost, timeout and missing_tool, as cmd.sh. What the command did until then stays.
 
 Example:
   cmd.run(h, argv = ["systemctl", "daemon-reload"], _become = True)
@@ -20,8 +22,10 @@ The script stops at the first command that fails (set -e) and at the first varia
 
 It always counts as a change and does not run in a simulation. To have a script run only when it is needed use cmd.ensure.
 
+A script that takes long gets detach = True, and a _timeout. The call waits for its end as usual, but the script no longer depends on the connection: when that is lost, sidera connects again and goes on waiting. When a durable run is cut short, the script goes on, and the resumed run waits for the same one, without a second start and without asking a person. At the end of the run, or when _timeout is over, a script that still runs is ended with its children; without _timeout, that is after seven days. What it writes stays in a private directory in /tmp until the run ends, so it must not print secrets.
+
 Fails:
-  With invalid_argument unless exactly one of script and src is given. With exit_code when the script ends with a code that is not in ok_codes, or with the kind that the script gives to sr_fail. What the script did until then stays.
+  With invalid_argument unless exactly one of script and src is given. With exit_code when the script ends with a code that is not in ok_codes, or with the kind that the script gives to sr_fail. With detach, also with lost when the script is gone without an exit code, for example because the host restarted, with timeout when its time was up, and with missing_tool where the host cannot tell the group of a process. What the script did until then stays.
 
 Example:
   cmd.sh(h, src = "shop/import.sh", args = ["/srv/shop"], secret_env = {"TOKEN": secret("env:SHOP_TOKEN")}, _become = True)

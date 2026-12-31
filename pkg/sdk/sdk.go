@@ -145,10 +145,14 @@ type TargetOp[In, Out any] struct {
 	// HostConcurrent lets it run on a host next to another operation.
 	HostConcurrent bool
 	RequiresBecome bool
-	Timeout        time.Duration // 0: the engine's default
-	Check          func(ctx Ctx, h Host, in In) (Plan[Out], error)
-	Apply          func(ctx Ctx, h Host, in In, p Plan[Out]) (Out, error)
-	Fused          func(ctx Ctx, h Host, in In) (Plan[Out], error)
+	// FoundAgain names a bool argument of an operation that acts. With it, a
+	// call that was cut short is made again when the run is resumed, and must
+	// find what it had begun: see Ctx.Again.
+	FoundAgain string
+	Timeout    time.Duration // 0: the engine's default
+	Check      func(ctx Ctx, h Host, in In) (Plan[Out], error)
+	Apply      func(ctx Ctx, h Host, in In, p Plan[Out]) (Out, error)
+	Fused      func(ctx Ctx, h Host, in In) (Plan[Out], error)
 }
 
 // build makes the operation that the provider serves.
@@ -156,7 +160,7 @@ func (o TargetOp[In, Out]) build() (*operation, error) {
 	return build(&pluginv1.Operation{
 		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_TARGET,
 		Effect: pluginv1.Effect(o.Effect), Claimed: o.Claimed, ChangesController: o.ChangesController, //nolint:gosec // the registry checks it
-		HostConcurrent: o.HostConcurrent, RequiresBecome: o.RequiresBecome,
+		HostConcurrent: o.HostConcurrent, RequiresBecome: o.RequiresBecome, FoundAgain: o.FoundAgain,
 	}, o.Timeout, o.Check, o.Apply, o.Fused)
 }
 
@@ -166,16 +170,19 @@ type APIOp[S, In, Out any] struct {
 	Name, Doc string
 	Effect    Effect
 	Claimed   bool // as in TargetOp
-	Timeout   time.Duration
-	Check     func(ctx Ctx, session S, in In) (Plan[Out], error)
-	Apply     func(ctx Ctx, session S, in In, p Plan[Out]) (Out, error)
-	Fused     func(ctx Ctx, session S, in In) (Plan[Out], error)
+	// FoundAgain is as in TargetOp: for a service that takes an idempotency
+	// token, which is Ctx.Key.
+	FoundAgain string
+	Timeout    time.Duration
+	Check      func(ctx Ctx, session S, in In) (Plan[Out], error)
+	Apply      func(ctx Ctx, session S, in In, p Plan[Out]) (Out, error)
+	Fused      func(ctx Ctx, session S, in In) (Plan[Out], error)
 }
 
 // build makes the operation that the provider serves.
 func (o APIOp[S, In, Out]) build() (*operation, error) {
 	return build(&pluginv1.Operation{
-		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_API, Effect: pluginv1.Effect(o.Effect), Claimed: o.Claimed, //nolint:gosec // the registry checks it
+		Name: o.Name, Doc: o.Doc, Kind: pluginv1.OperationKind_OPERATION_KIND_API, Effect: pluginv1.Effect(o.Effect), Claimed: o.Claimed, FoundAgain: o.FoundAgain, //nolint:gosec // the registry checks it
 	}, o.Timeout, o.Check, o.Apply, o.Fused)
 }
 
@@ -471,6 +478,7 @@ type Ctx struct {
 	context.Context
 	handle string
 	key    string
+	again  bool
 	events pluginv1.EventsClient
 }
 
@@ -478,6 +486,12 @@ type Ctx struct {
 // it: 32 characters, 0-9 and a-f, that nobody can guess. It names what a
 // repeated call must find again, or is the idempotency token of a service.
 func (c Ctx) Key() string { return c.key }
+
+// Again says that a call with this Key may have been made before, by a part of
+// the run that was cut short. An operation with FoundAgain then finds what that
+// call began and goes on with it. If it cannot, it answers with an error of
+// kind "lost", and a person decides; it never begins again by itself.
+func (c Ctx) Again() bool { return c.again }
 
 // Debug, Info, Warn and Progress add an event to the run's stream; fields
 // are name, value pairs. Never put a secret in them.

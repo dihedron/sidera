@@ -30,7 +30,10 @@ const (
 	runName     = "sidera.run"
 	taskName    = "sidera.task"
 	startSuffix = " (start)"
-	endStep     = "end"
+	// foundMark is ahead of the call site in the record of a start that can be
+	// found again (durability.StepSpec.Found); no path has it.
+	foundMark = "\x00"
+	endStep   = "end"
 )
 
 // Config says where runs are recorded.
@@ -80,7 +83,14 @@ var (
 // safe to run twice.
 type InFlight struct{ Task, Op, Host, Site string }
 
-// InFlightError stops a resume before it begins.
+// inFlight describes a step by its name in the store.
+func inFlight(task, name, site string) InFlight {
+	op, host, _ := strings.Cut(name, "@")
+	return InFlight{Task: task, Op: op, Host: host, Site: site}
+}
+
+// InFlightError stops a resume before it begins, or when an operation that
+// could be found again is not.
 type InFlightError struct{ Steps []InFlight }
 
 // Error lists the operations, with their host and the line that called them,
@@ -111,6 +121,7 @@ type task struct {
 	id      string
 	steps   []step
 	pending string // the start of a step without its outcome
+	found   bool   // that step can be found again
 	known   bool   // it has a workflow from an earlier part of the run
 	ended   bool
 
@@ -136,6 +147,7 @@ type Store struct {
 	tasks map[string]*task
 	run   context.Context
 	end   context.CancelCauseFunc
+	rerun bool  // a person said to begin again what was cut short
 	lost  error // set before Run: the reason to end it at once
 }
 
@@ -325,6 +337,7 @@ func (s *Store) load(rerun bool) (header []byte, err error) {
 	}
 	found := false
 	flight := &InFlightError{}
+	s.rerun = rerun
 	for _, w := range ws {
 		id := mainTask
 		if w.ID != s.runID {
@@ -378,8 +391,8 @@ func (s *Store) loadTask(t *task, workflowID string, flight *InFlightError) erro
 			if err != nil {
 				return fmt.Errorf("record %d: %w", i, err)
 			}
-			op, host, _ := strings.Cut(name, "@")
-			t.pending, started = name, InFlight{Task: t.id, Op: op, Host: host, Site: string(b)}
+			site, found := strings.CutPrefix(string(b), foundMark)
+			t.pending, t.found, started = name, found, inFlight(t.id, name, site)
 			continue
 		}
 		if t.ended || t.pending != "" && t.pending != row.StepName {
@@ -400,7 +413,7 @@ func (s *Store) loadTask(t *task, workflowID string, flight *InFlightError) erro
 		t.steps = append(t.steps, step{name: row.StepName, outcome: b, started: t.pending != ""})
 		t.pending = ""
 	}
-	if t.pending != "" {
+	if t.pending != "" && !t.found {
 		flight.Steps = append(flight.Steps, started)
 	}
 	return nil
@@ -605,6 +618,8 @@ func (s *Store) State(key durability.StepKey) durability.StepState {
 		return durability.StepRecorded
 	case t.ended:
 		return durability.StepBeyond
+	case t.pending != "" && t.found && !s.rerun:
+		return durability.StepStarted
 	}
 	return durability.StepNew
 }
@@ -624,10 +639,14 @@ func (s *Store) Begin(st durability.StepSpec) error {
 	if s.run.Err() != nil {
 		return context.Cause(s.run)
 	}
-	if t.pending == name { // run again: --rerun-inflight
+	if t.pending == name { // run again, or found again
 		return nil
 	}
-	if err := s.record(t, name+startSuffix, s.seal.seal(s.place(t.id, st.Key.Position, "start", name), []byte(st.Site))); err != nil {
+	site := st.Site
+	if st.Found {
+		site = foundMark + site
+	}
+	if err := s.record(t, name+startSuffix, s.seal.seal(s.place(t.id, st.Key.Position, "start", name), []byte(site))); err != nil {
 		return err
 	}
 	t.pending = name
@@ -657,6 +676,10 @@ func (s *Store) Step(ctx context.Context, st durability.StepSpec, call func(cont
 		}
 	}
 	v, err := call(ctx)
+	if errors.Is(err, durability.ErrInDoubt) {
+		err = &InFlightError{Steps: []InFlight{inFlight(t.id, name, st.Site)}}
+		s.interrupt(err)
+	}
 	if err != nil && s.run.Err() != nil {
 		return nil, err // interrupted: it is not known how the step ended
 	}

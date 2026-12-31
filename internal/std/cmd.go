@@ -2,6 +2,7 @@ package std
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"regexp"
 	"slices"
@@ -19,6 +20,7 @@ type runIn struct {
 	Env       map[string]string     `sidera:"env" doc:"environment variables"`
 	SecretEnv map[string]sdk.Secret `sidera:"secret_env" doc:"environment variables that are secrets"`
 	OK        []int                 `sidera:"ok_codes" doc:"exit codes that are a success (default: 0)"`
+	Detach    bool                  `sidera:"detach" doc:"run it apart from the connection: if that is lost, or the run is resumed, the command goes on and is found again"`
 }
 
 type shIn struct {
@@ -31,6 +33,7 @@ type shIn struct {
 	Env         map[string]string     `sidera:"env" doc:"environment variables"`
 	SecretEnv   map[string]sdk.Secret `sidera:"secret_env" doc:"environment variables that are secrets"`
 	OK          []int                 `sidera:"ok_codes" doc:"exit codes that are a success (default: 0)"`
+	Detach      bool                  `sidera:"detach" doc:"run it apart from the connection: if that is lost, or the run is resumed, the script goes on and is found again"`
 }
 
 type queryIn struct {
@@ -66,19 +69,19 @@ type runOut struct {
 func cmdOps(e Env) []sdk.Operation {
 	return []sdk.Operation{
 		sdk.TargetOp[runIn, runOut]{
-			Name: "run", Doc: doc("cmd.run"),
+			Name: "run", Doc: doc("cmd.run"), FoundAgain: "detach",
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in runIn, _ sdk.Plan[runOut]) (runOut, error) {
 				if len(in.Argv) == 0 || in.Argv[0] == "" {
 					return runOut{}, invalid("argv: no command")
 				}
-				return command(ctx, h, in.Argv[0], in.OK, sdk.Script{
+				return e.command(ctx, h, in.Argv[0], in.OK, in.Detach, sdk.Script{
 					Name: "cmd_run", Text: text("cmd_run"), Args: append([]string{string(in.Dir)}, in.Argv...),
 					Stdin: in.Stdin, Env: environment(in.Env, in.SecretEnv),
 				})
 			},
 		},
 		sdk.TargetOp[shIn, runOut]{
-			Name: "sh", Doc: doc("cmd.sh"),
+			Name: "sh", Doc: doc("cmd.sh"), FoundAgain: "detach",
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in shIn, _ sdk.Plan[runOut]) (runOut, error) {
 				return e.shell(ctx, h, in)
 			},
@@ -90,7 +93,7 @@ func cmdOps(e Env) []sdk.Operation {
 		sdk.TargetOp[rawIn, runOut]{
 			Name: "raw", Doc: doc("cmd.raw"),
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in rawIn, _ sdk.Plan[runOut]) (runOut, error) {
-				return command(ctx, h, "raw", in.OK, sdk.Script{Name: "cmd_raw", Text: in.Line, Interpreter: "raw"})
+				return e.command(ctx, h, "raw", in.OK, false, sdk.Script{Name: "cmd_raw", Text: in.Line, Interpreter: "raw"})
 			},
 		},
 	}
@@ -132,7 +135,7 @@ func (e Env) ensure(ctx sdk.Ctx, h sdk.Host, in ensureIn) (p sdk.Plan[none], _ f
 	}
 	p.Changed = o.ExitCode != 0
 	return p, func(*none) error {
-		if _, err := command(ctx, h, what, nil, change); err != nil {
+		if _, err := e.command(ctx, h, what, nil, false, change); err != nil {
 			return err
 		}
 		o, err := h.Exec(ctx, look)
@@ -180,7 +183,7 @@ func (e Env) shell(ctx sdk.Ctx, h sdk.Host, in shIn) (runOut, error) {
 		}
 		what, name, in.Script = in.Src, in.Src, string(b)
 	}
-	return command(ctx, h, what, in.OK, sdk.Script{
+	return e.command(ctx, h, what, in.OK, in.Detach, sdk.Script{
 		Name: name, Text: text("cmd_sh") + in.Script, Args: append([]string{string(in.Dir)}, in.Args...),
 		Interpreter: in.Interpreter, Stdin: in.Stdin, Env: environment(in.Env, in.SecretEnv),
 	})
@@ -200,9 +203,14 @@ func environment(plain map[string]string, secrets map[string]sdk.Secret) map[str
 	return out
 }
 
-// command runs what the course asks for and judges its exit code.
-func command(ctx sdk.Ctx, h sdk.Host, what string, ok []int, s sdk.Script) (runOut, error) {
-	r, err := h.Exec(ctx, s)
+// command runs what the course asks for, apart from the connection if detach
+// is set, and judges its exit code.
+func (e Env) command(ctx sdk.Ctx, h sdk.Host, what string, ok []int, detach bool, s sdk.Script) (runOut, error) {
+	exec := h.Exec
+	if detach {
+		exec = func(_ context.Context, s sdk.Script) (*sdk.Output, error) { return e.detached(ctx, h, s) }
+	}
+	r, err := exec(ctx, s)
 	if err != nil {
 		return runOut{}, err
 	}
