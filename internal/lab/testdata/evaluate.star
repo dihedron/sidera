@@ -1,3 +1,4 @@
+load("@op//cmd", "cmd")
 load("@op//conn", "conn")
 load("@op//facts", "facts")
 load("@op//file", "file")
@@ -6,7 +7,7 @@ load("@op//service", "service")
 load("@op//system", "system")
 load("@op//user", "user")
 
-TOOLS = tools(provides = provides(packages = ["rsync", "jq", "no-such-package-at-all"]))
+TOOLS = tools(optional = ["sleep"], provides = provides(packages = ["rsync", "jq", "no-such-package-at-all"]))
 
 def look(h):
     version = pkg.package(h, name = "rsync").out.version.split("-")[0]

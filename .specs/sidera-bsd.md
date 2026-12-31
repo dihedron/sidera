@@ -81,7 +81,7 @@ The other file operations, `system.reboot` and password hashes have not been tri
 
 - **FreeBSD:** `pw`, never `adduser`.
 - **OpenBSD and NetBSD:** `useradd` with the options they have. `system = True` passes the range `100..999`, and the login group is given explicitly, because NetBSD puts new users in `users`.
-- **Leaving a group:** `pw groupmod -d` on FreeBSD, and `usermod -S` on OpenBSD with the groups that stay. NetBSD has no tool for it: the operation refuses before it changes anything, as BusyBox does (B-15).
+- **Leaving a group:** `pw groupmod -d` on FreeBSD, and `usermod -S` on OpenBSD with the groups that stay. NetBSD has no tool for it: the operation refuses before it changes anything, as BusyBox does.
 - **Passwords:** the hash is in `/etc/master.passwd`. FreeBSD takes it on standard input (`pw usermod -H 0`). On the other two, `usermod -p` would show it to every user in `ps`, so the change goes through `vipw`, with an editor script that reads the hash from a private file.
 - **Kinds of hash:** each system knows its own. OpenBSD knows bcrypt (`$2b$`) only, so a `$6$` hash there would lock the account. The scriptlet refuses a kind that the system does not know.
 

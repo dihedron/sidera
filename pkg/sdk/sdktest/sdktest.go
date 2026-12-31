@@ -152,6 +152,7 @@ func (s Shell) target() *remote.Target {
 		argv := append(append([]string{}, s.Argv...), "sh", "-c", command)
 		c := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // a test runs the command it was given
 		c.Stdin, c.Stdout, c.Stderr = stdin, stdout, stderr
+		apart(c)
 		err := c.Run()
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() >= 0 {

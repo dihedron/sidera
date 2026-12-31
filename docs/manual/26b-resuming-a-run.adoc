@@ -61,7 +61,7 @@ The answer is for the question that the run waits with, under the name of the us
 | A parameter named like a secret (`+*password*+`, `+*token*+` and so on) is never recorded. Give it again with `-p`.
 
 | `operations that are not safe to repeat`, with the host and the line of each
-| An operation that acts, such as `cmd.sh`, was cut short. Look at the host. `--rerun-inflight` does it again; if it must not be done twice, discard the run.
+| An operation that acts, such as `cmd.sh`, was cut short. Look at the host. `--rerun-inflight` does it again; if it must not be done twice, discard the run. A command with `detach = True` does not end up here: the resumed run finds it on the host and waits for its end, unless the host restarted meanwhile.
 
 | Another controller works on the run
 | The run is still going on elsewhere. Let it end.

@@ -1607,8 +1607,11 @@ type Operation struct {
 	Claimed bool `protobuf:"varint,12,opt,name=claimed,proto3" json:"claimed,omitempty"`
 	// Of an operation on a host: what it changes is on the controller.
 	ChangesController bool `protobuf:"varint,13,opt,name=changes_controller,json=changesController,proto3" json:"changes_controller,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Of an operation that acts: the bool argument with which a call that was cut
+	// short can be found again (CallRequest.again). Empty: none can.
+	FoundAgain    string `protobuf:"bytes,14,opt,name=found_again,json=foundAgain,proto3" json:"found_again,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Operation) Reset() {
@@ -1732,6 +1735,13 @@ func (x *Operation) GetChangesController() bool {
 	return false
 }
 
+func (x *Operation) GetFoundAgain() string {
+	if x != nil {
+		return x.FoundAgain
+	}
+	return ""
+}
+
 type ConfigureRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -1848,7 +1858,11 @@ type CallRequest struct {
 	Plan       *CallResponse `protobuf:"bytes,7,opt,name=plan,proto3" json:"plan,omitempty"`                               // Apply: what Check answered
 	// The same when a resumed run repeats the call, and for its Check and its
 	// Apply; no other call has it, and nobody can guess it.
-	Key           string `protobuf:"bytes,8,opt,name=key,proto3" json:"key,omitempty"`
+	Key string `protobuf:"bytes,8,opt,name=key,proto3" json:"key,omitempty"`
+	// A call with this key may have been made before, by a part of the run that
+	// was cut short: the plugin finds it and goes on, or answers with an error of
+	// kind "lost", which leaves the decision to a person. It does not begin again.
+	Again         bool `protobuf:"varint,9,opt,name=again,proto3" json:"again,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1937,6 +1951,13 @@ func (x *CallRequest) GetKey() string {
 		return x.Key
 	}
 	return ""
+}
+
+func (x *CallRequest) GetAgain() bool {
+	if x != nil {
+		return x.Again
+	}
+	return false
 }
 
 type CallResponse struct {
@@ -4061,7 +4082,7 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"ttlSeconds\"(\n" +
 	"\x0eReleaseRequest\x12\x16\n" +
 	"\x06leases\x18\x01 \x03(\tR\x06leases\"\x11\n" +
-	"\x0fReleaseResponse\"\xfd\x03\n" +
+	"\x0fReleaseResponse\"\x9e\x04\n" +
 	"\tOperation\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x123\n" +
@@ -4077,7 +4098,9 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	" \x01(\tR\x0edefaultTimeout\x12\x10\n" +
 	"\x03doc\x18\v \x01(\tR\x03doc\x12\x18\n" +
 	"\aclaimed\x18\f \x01(\bR\aclaimed\x12-\n" +
-	"\x12changes_controller\x18\r \x01(\bR\x11changesController\"\x80\x02\n" +
+	"\x12changes_controller\x18\r \x01(\bR\x11changesController\x12\x1f\n" +
+	"\vfound_again\x18\x0e \x01(\tR\n" +
+	"foundAgain\"\x80\x02\n" +
 	"\x10ConfigureRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1f\n" +
 	"\vcallback_id\x18\x02 \x01(\rR\n" +
@@ -4087,7 +4110,7 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\fSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x13\n" +
-	"\x11ConfigureResponse\"\xeb\x02\n" +
+	"\x11ConfigureResponse\"\x81\x03\n" +
 	"\vCallRequest\x12\x1c\n" +
 	"\toperation\x18\x01 \x01(\tR\toperation\x12)\n" +
 	"\x04args\x18\x02 \x01(\v2\x15.sidera.plugin.v1.MapR\x04args\x12D\n" +
@@ -4097,7 +4120,8 @@ const file_pkg_plugin_v1_plugin_proto_rawDesc = "" +
 	"\vendpoint_id\x18\x06 \x01(\tR\n" +
 	"endpointId\x122\n" +
 	"\x04plan\x18\a \x01(\v2\x1e.sidera.plugin.v1.CallResponseR\x04plan\x12\x10\n" +
-	"\x03key\x18\b \x01(\tR\x03key\x1a:\n" +
+	"\x03key\x18\b \x01(\tR\x03key\x12\x14\n" +
+	"\x05again\x18\t \x01(\bR\x05again\x1a:\n" +
 	"\fSecretsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"\x9d\x02\n" +

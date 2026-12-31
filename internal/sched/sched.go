@@ -271,6 +271,8 @@ type Call struct {
 	Site string
 	// Once marks an operation that is not idempotent (Durability.Begin).
 	Once bool
+	// Found marks one that can be found again (StepSpec.Found).
+	Found bool
 	// Codec records the result; nil for calls that return nothing.
 	Codec Codec
 }
@@ -305,7 +307,7 @@ func (t *Task) Record(ctx context.Context, c Call, fn func(context.Context) (any
 
 // spec describes a call as the task's next step.
 func (t *Task) spec(c Call) durability.StepSpec {
-	st := durability.StepSpec{Key: t.Next(), Name: c.Op, Site: c.Site}
+	st := durability.StepSpec{Key: t.Next(), Name: c.Op, Site: c.Site, Found: c.Found}
 	if c.Host != nil {
 		st.Host = c.Host.Name
 	}
@@ -329,6 +331,10 @@ func (t *Task) step(ctx context.Context, c Call, st durability.StepSpec, fn func
 	}
 	return v, err
 }
+
+// Again says whether the task's next step started before, and is to be found
+// again. Ask before the call of Op.
+func (t *Task) Again() bool { return t.s.dur.State(t.Next()) == durability.StepStarted }
 
 // Next is the key of the task's next step.
 func (t *Task) Next() durability.StepKey { return durability.StepKey{TaskID: t.id, Position: t.steps} }

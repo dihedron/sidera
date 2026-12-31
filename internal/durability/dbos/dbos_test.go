@@ -247,6 +247,51 @@ func TestInFlight(t *testing.T) {
 	}
 }
 
+// TestFoundAgain: an operation that was cut short, and can be found again, does
+// not stop a resume. If it is not found, the run stops there as interrupted,
+// each time, until a person says to begin again.
+func TestFoundAgain(t *testing.T) {
+	pg := dbostest.Shared(t)
+	var again bool
+	run := func(ctx context.Context, s *Store, do func() (any, error)) (any, error) {
+		v, err := play(ctx, s, "found", func(ctx context.Context, tk *sched.Task) (any, error) {
+			again = tk.Again()
+			return tk.Op(ctx, sched.Call{Op: "t.long", Site: "main.star:7", Once: true, Found: true, Codec: raw{}}, func(context.Context) (any, error) { return do() })
+		})
+		return v, errors.Join(err, s.Close())
+	}
+	resume := func(rerun bool) *Store {
+		s, _, err := Resume(t.Context(), testConfig(pg.URL()), "found", rerun)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	lost := func() (any, error) { return nil, errors.Join(durability.ErrInDoubt, errors.New("nowhere")) }
+
+	ctx, cancel := context.WithCancel(t.Context())
+	if _, err := run(ctx, start(t, pg.URL(), "found"), func() (any, error) { cancel(); return nil, ctx.Err() }); err == nil || again {
+		t.Fatalf("the first part: %v, again %v", err, again)
+	}
+	for range 2 {
+		s := resume(false)
+		_, err := run(t.Context(), s, lost)
+		var in *InFlightError
+		if !again || !errors.As(err, &in) || len(in.Steps) != 1 || in.Steps[0] != (InFlight{Task: "main", Op: "t.long", Site: "main.star:7"}) || !s.Interrupted() {
+			t.Fatalf("not found: %v, again %v", err, again)
+		}
+	}
+	// a person who says to begin again is not asked twice, also when that is cut short
+	ctx, cancel = context.WithCancel(t.Context())
+	if _, err := run(ctx, resume(true), func() (any, error) { cancel(); return nil, ctx.Err() }); err == nil || again {
+		t.Fatalf("begun again: %v, again %v", err, again)
+	}
+	v, err := run(t.Context(), resume(false), func() (any, error) { return []byte("found"), nil })
+	if err != nil || !again || string(v.([]byte)) != "found" {
+		t.Fatalf("found: %v, %v, again %v", v, err, again)
+	}
+}
+
 func start(t *testing.T, url, id string) *Store {
 	t.Helper()
 	s, err := Start(t.Context(), testConfig(url), id, []byte("header of "+id))

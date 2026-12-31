@@ -75,6 +75,8 @@ DBOS records a step when it ends, not when it starts. For an operation that is n
 
 An idempotent operation has no intent, and runs again: it looks before it changes.
 
+An operation whose work can be found again, such as `cmd.sh` with `detach = True`, has an intent that says so (`sidera-detached-commands.md` §5). It does not stop a resume: the call is made again, and told that it may have been made before. Only if it finds nothing does the run stop, as in the last row.
+
 A file made by `file.tempdir` is gone when a run is interrupted in an orderly way. A resumed run would find a recorded path that no longer exists, so directories of `file.tempdir` are kept when a durable run is interrupted, and removed when it ends: what a call leaves for the end of the run is recorded with its result. Discarding a run contacts no host, so it leaves them.
 
 ### 4.4 One controller for a run

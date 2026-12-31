@@ -16,6 +16,7 @@ import (
 	"go.starlark.net/syntax"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/dihedron/sidera/internal/durability"
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/sched"
 	pluginv1 "github.com/dihedron/sidera/pkg/plugin/v1"
@@ -29,6 +30,7 @@ const closeTimeout = 10 * time.Second
 
 // The error kinds the engine gives; a plugin adds its own.
 const (
+	KindLost     = "lost"            // what a call began cannot be found again
 	KindPlugin   = "plugin"          // the plugin failed, not the operation
 	KindContract = "plugin_contract" // its answer breaks its own schema
 	KindEndpoint = "endpoint_unreachable"
@@ -201,12 +203,21 @@ func (o *Operation) call(thr *starlark.Thread, _ *starlark.Builtin, args starlar
 		return nil, fmt.Errorf("%s%w", o.Name(), prefixed(err))
 	}
 	ran := false
+	found, _ := in.values[o.Desc.GetFoundAgain()].(starlark.Bool)
+	if found {
+		scope.Again = tk.Again()
+	}
 	v, err := tk.Op(ctx, sched.Call{
 		Host: scope.Host, Op: o.Name(), Shared: o.Desc.GetHostConcurrent(), Timeout: opt.timeout,
-		Site: callSite(thr), Once: o.Desc.GetEffect() == pluginv1.Effect_EFFECT_ACTS, Codec: answerCodec{o, r},
+		Site: callSite(thr), Once: o.Desc.GetEffect() == pluginv1.Effect_EFFECT_ACTS, Found: bool(found), Codec: answerCodec{o, r},
 	}, func(ctx context.Context) (any, error) {
 		ran = true
-		return o.step(ctx, r, scope, ev, in, rp, mod)
+		a, err := o.step(ctx, r, scope, ev, in, rp, mod)
+		var oe *OpError
+		if scope.Again && errors.As(err, &oe) && oe.Kind == KindLost {
+			err = errors.Join(durability.ErrInDoubt, err)
+		}
+		return a, err
 	})
 	if r.testing() {
 		r.record(o.Name(), callValue(host, ep, in, opt))
@@ -477,7 +488,7 @@ func (o *Operation) run(ctx context.Context, r *runtime, scope Scope, ep *Endpoi
 	if err != nil {
 		return nil, err
 	}
-	req := &pluginv1.CallRequest{Operation: o.Name(), Args: args, Secrets: secrets, Key: scope.Key}
+	req := &pluginv1.CallRequest{Operation: o.Name(), Args: args, Secrets: secrets, Key: scope.Key, Again: scope.Again}
 	if scope.Host != nil {
 		req.Host = scope.Host.Name
 	}

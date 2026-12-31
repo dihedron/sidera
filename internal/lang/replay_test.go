@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dihedron/sidera/internal/durability"
 	"github.com/dihedron/sidera/internal/durability/durabilitytest"
 	"github.com/dihedron/sidera/internal/event"
 	"github.com/dihedron/sidera/internal/fleet"
@@ -182,6 +183,51 @@ func TestReplayedCourse(t *testing.T) {
 	}
 	if len(whole.calls) == 0 || !maps.Equal(map[string]int{"sleep": 2}, map[string]int{"sleep": whole.calls["sleep"]}) {
 		t.Fatalf("calls %v", whole.calls)
+	}
+}
+
+// begun is a store in which the next step was cut short.
+type begun struct {
+	durability.Direct
+	found bool // of the last step that began
+}
+
+func (*begun) State(durability.StepKey) durability.StepState { return durability.StepStarted }
+func (b *begun) Begin(s durability.StepSpec) error           { b.found = s.Found; return nil }
+
+// seeker is a plugin whose operation finds nothing again.
+type seeker struct{ world }
+
+func (*seeker) Manifest() *pluginv1.Manifest {
+	return &pluginv1.Manifest{Name: "p", Operations: []*pluginv1.Operation{{
+		Namespace: "t", Name: "seek", Kind: pluginv1.OperationKind_OPERATION_KIND_LOCAL, FoundAgain: "detach",
+		Input: &pluginv1.Schema{Fields: []*pluginv1.Field{{Name: "detach", Type: typ(pluginv1.Kind_KIND_BOOL)}}}, Output: &pluginv1.Schema{},
+	}}}
+}
+
+func (*seeker) Call(_ context.Context, _ Scope, _ bool, req *pluginv1.CallRequest) (*pluginv1.CallResponse, error) {
+	if req.GetAgain() {
+		return &pluginv1.CallResponse{Error: &pluginv1.Error{Kind: "lost", Message: "nowhere"}}, nil
+	}
+	return &pluginv1.CallResponse{}, nil
+}
+
+// TestAgain: a call is told that it may have been made before only if it asked
+// for it, and the store learns when it is then not found.
+func TestAgain(t *testing.T) {
+	reg, err := NewRegistry(&seeker{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for args, doubt := range map[string]bool{"detach = True": true, "detach = False": false, "": false} {
+		store := &begun{}
+		_, _, err := course(t, runCase{
+			files:  courseFiles("load(\"@op//t\", \"t\")\ndef main(ctx):\n    t.seek(" + args + ")\n"),
+			loader: LoaderOptions{Ops: reg.Ops}, opts: RunOptions{Sched: sched.Options{Durability: store}},
+		})
+		if errors.Is(err, durability.ErrInDoubt) != doubt || (err != nil) != doubt || store.found != doubt {
+			t.Errorf("%q: found %v, %v", args, store.found, err)
+		}
 	}
 }
 

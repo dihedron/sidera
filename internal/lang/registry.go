@@ -44,6 +44,7 @@ type Scope struct {
 	Host   *fleet.Host // nil unless the operation is on a host
 	Become string      // the user to become; empty: the login user
 	Key    string      // of the call: the same when a resumed run repeats it
+	Again  bool        // the call may have been made before, and is to be found
 }
 
 // Operation is an operation of a plugin, its schemas read and checked.
@@ -183,6 +184,8 @@ func operationsOf(m *pluginv1.Manifest) (map[string]map[string]*Operation, error
 			return nil, fmt.Errorf("%s: claimed is for operations that ensure or read", o.Name())
 		case d.GetChangesController() && (!onHost || effect == pluginv1.Effect_EFFECT_READS):
 			return nil, fmt.Errorf("%s: changes_controller is for operations on hosts that change something", o.Name())
+		case d.GetFoundAgain() != "" && (effect != pluginv1.Effect_EFFECT_ACTS || !hasFlag(d, d.GetFoundAgain())):
+			return nil, fmt.Errorf("%s: found_again is a bool argument of an operation that acts", o.Name())
 		}
 		if d.GetKind() != pluginv1.OperationKind_OPERATION_KIND_TARGET && (d.GetRequiresBecome() || d.GetHostConcurrent()) {
 			return nil, fmt.Errorf("%s: requires_become and host_concurrent are for operations on hosts", o.Name())
@@ -261,4 +264,11 @@ func (r *Registry) Ops(ns string) (starlark.StringDict, error) {
 		members[n] = starlark.NewBuiltin(o.Name(), o.call)
 	}
 	return starlark.StringDict{ns: &starlarkstruct.Module{Name: ns, Members: members}}, nil
+}
+
+// hasFlag says whether an operation has a bool argument of that name.
+func hasFlag(d *pluginv1.Operation, name string) bool {
+	return slices.ContainsFunc(d.GetInput().GetFields(), func(f *pluginv1.Field) bool {
+		return f.GetName() == name && f.GetType().GetKind() == pluginv1.Kind_KIND_BOOL
+	})
 }

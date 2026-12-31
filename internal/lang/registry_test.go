@@ -56,6 +56,8 @@ func TestManifests(t *testing.T) {
 		"claimed is for operations":                     {{Namespace: "a", Name: "b", Kind: local, Claimed: true}},
 		"changes_controller is for operations on hosts": {{Namespace: "a", Name: "b", Kind: local, Effect: pluginv1.Effect_EFFECT_ENSURES, ChangesController: true}},
 		"that change something":                         {{Namespace: "a", Name: "b", Kind: target, Effect: pluginv1.Effect_EFFECT_READS, ChangesController: true}},
+		"found_again is a bool argument of":             {{Namespace: "a", Name: "b", Kind: local, FoundAgain: "x", Input: &pluginv1.Schema{Fields: []*pluginv1.Field{{Name: "x", Type: text}}}}},
+		"argument of an operation that acts":            {{Namespace: "a", Name: "b", Kind: local, Effect: pluginv1.Effect_EFFECT_ENSURES, FoundAgain: "x", Input: &pluginv1.Schema{Fields: []*pluginv1.Field{{Name: "x", Type: typ(pluginv1.Kind_KIND_BOOL)}}}}},
 		"are for operations on hosts":                   {{Namespace: "a", Name: "b", Kind: local, RequiresBecome: true}},
 		"default timeout":                               {{Namespace: "a", Name: "b", Kind: local, DefaultTimeout: "soon"}},
 		"invalid field name \"_x\"":                     {in(&pluginv1.Field{Name: "_x", Type: text})},

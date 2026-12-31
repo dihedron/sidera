@@ -23,7 +23,7 @@ Each operation has one of three marks:
 | It does not run; a change is predicted.
 |===
 
-`cmd.query` reads and `cmd.ensure` ensures as the author of the script says: sidera does not check what a script does. After a crash, a resumed run repeats operations that read or ensure, and asks before it repeats one that acts (`--rerun-inflight`).
+`cmd.query` reads and `cmd.ensure` ensures as the author of the script says: sidera does not check what a script does. After a crash, a resumed run repeats operations that read or ensure, and asks before it repeats one that acts (`--rerun-inflight`). It does not have to ask for `cmd.run` and `cmd.sh` with `detach = True`, whose command it finds again on the host.
 
 `sidera course show FILE` lists what a course and each of its modules may do, and where, before you run somebody else's:
 

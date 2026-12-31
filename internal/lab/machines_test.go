@@ -111,6 +111,7 @@ func TestMachines(t *testing.T) {
 			mounts(t, f, h.Name, m, in)
 			parameters(t, f, m, in)
 			cutShort(t, pool, h)
+			detachedCut(t, f, remote.Options{RunID: "lab-cut", Identities: []string{filepath.Join(state, "id_ed25519")}, KnownHosts: []string{empty}}, h)
 			if in("selinuxenabled 2>/dev/null && echo yes || true") == "yes" {
 				labels(t, f, m, in)
 			}
@@ -118,12 +119,21 @@ func TestMachines(t *testing.T) {
 			const boot = "cat /proc/sys/kernel/random/boot_id 2>/dev/null || sysctl -n kern.boottime"
 			before := in(boot)
 			start := time.Now()
+			gone := make(chan error, 1)
+			go func() { // a detached command that the restart ends
+				_, err := evaluate(t, f.std, m, f.root, `cmd.sh(h, script = "echo >/tmp/gone; exec sleep 3000", detach = True)`)
+				gone <- err
+			}()
+			in("for i in 1 2 3 4 5 6 7 8 9 10; do [ ! -e /tmp/gone ] || exit 0; sleep 1; done; exit 1")
 			if _, err := evaluate(t, f.std, m, f.root, `system.reboot(h, timeout = "5m").out.seconds`); err != nil {
 				t.Fatalf("reboot: %v", err)
 			}
 			t.Logf("rebooted in %s", time.Since(start).Round(time.Second))
 			if after := in(boot); after == before {
 				t.Error("it did not reboot")
+			}
+			if err := <-gone; kind(err) != "lost" {
+				t.Errorf("a detached command after the reboot: %v", err)
 			}
 			if name := in("uname -n"); name != "lab-"+h.Name+".example.com" {
 				t.Errorf("the host name after the reboot is %s", name)
