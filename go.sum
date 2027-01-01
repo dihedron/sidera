@@ -100,8 +100,8 @@ github.com/rogpeppe/go-internal v1.16.0 h1:O9DK+vNMDVGLr2BeZqmpLeMjiMNkuXfcqntWb
 github.com/rogpeppe/go-internal v1.16.0/go.mod h1:DrUVZyrJU+txYW5/1kwtXQSMFio52ZOxX7yM1VHvnxs=
 github.com/spiffe/go-spiffe/v2 v2.11.0 h1:ulVvfEzfC4LciP8OxUBpSbqDyA6fxvoYZyufwPA5gME=
 github.com/spiffe/go-spiffe/v2 v2.11.0/go.mod h1:8M1L5mdmOJqNshL6Z40lT4LI4YheIaPyH+mqW+coEl8=
-github.com/spiffe/spire-plugin-sdk v1.16.0 h1:yvqQdwZRf0H3HEnaUBFqtAOqZg9XzTPWZ7UTUdj5Jg0=
-github.com/spiffe/spire-plugin-sdk v1.16.0/go.mod h1:t0XDS0NyQG1OBkW1qsFzX93mqCHhxt4FRgy22gjO40Q=
+github.com/spiffe/spire-plugin-sdk v1.17.0 h1:eOMcy195GUkFXHhnwEeTQ0BsacEug6bvfH6wvLSBuUY=
+github.com/spiffe/spire-plugin-sdk v1.17.0/go.mod h1:jB+UTsjo26uxHOtRpxNLm1LAXoP7PMsssMqrb+mxKDU=
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
 github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
 github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
