@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -161,9 +162,21 @@ func open(ctx context.Context, in requestIn) (*http.Response, error) {
 	}}
 	resp, err := client.Do(r) //nolint:bodyclose // the caller does
 	if err != nil {
-		return nil, sdk.Errorf("http", "%v", err)
+		return nil, sdk.Errorf("http", "%v", unsigned(err))
 	}
 	return resp, nil
+}
+
+// unsigned is the error of a request without the parameters of its address: after
+// a redirect that is one that the course never named, and a store of files signs
+// such an address, which then is as good as a password.
+func unsigned(err error) error {
+	var failed *url.Error
+	if !errors.As(err, &failed) {
+		return err
+	}
+	address, _, _ := strings.Cut(failed.URL, "?")
+	return &url.Error{Op: failed.Op, URL: address, Err: failed.Err}
 }
 
 // checkRedirect gives the rule for redirects: at most ten, never from https
