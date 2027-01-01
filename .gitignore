@@ -42,3 +42,6 @@ build/
 
 # keys and fleets of the lab of the operations of disk
 /test/lab/disk/.state/
+
+# local VSCode settings
+.vscode/
