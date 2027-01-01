@@ -143,7 +143,7 @@ As in B-75, the content is fetched when the row is opened, and a failed operatio
 Sidera masks; a plugin can only add to it. In this order:
 
 1. **Headers and metadata.** Only a list of known harmless names keeps its value: `Accept`, `Content-Type`, `Content-Length`, `Location`, `Retry-After`, `ETag`, `Date`, the numbers of requests (`X-Request-Id`, `X-Openstack-Request-Id`) and the versions of APIs. Every other one appears by name only.
-2. **Addresses.** User and password are removed. The values of parameters with a sensitive name are masked, with `*signature*` and `*credential*` beside the usual patterns.
+2. **Addresses.** User and password are removed. The values of parameters with a sensitive name are masked, with `*signature*` and `*credential*` beside the usual patterns, and the whole names `sig`, `jwt` and `hmac`, with which stores of files sign the address of a download. The same holds for addresses inside a title, a result, an error and the texts of a body in JSON.
 3. **Bodies in JSON, and forms.** Values under a sensitive name (`*password*`, `*token*`, `*secret*`, `*_key`, `*private*`, and `secret_fields`) are masked at any depth.
 4. **Other bodies** appear by type and size only.
 5. **Signing in.** A request with `sign_in` has no bodies. `openstack` does so for Keystone's tokens.

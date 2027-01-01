@@ -76,9 +76,9 @@ func TestRecordHTTP(t *testing.T) {
 		switch r.URL.Path {
 		case "/servers":
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.Header().Set("Location", "http://"+"u:hidden@x/1?signature=hidden&a=1")
+			w.Header().Set("Location", "http://"+"u:hidden@x/1?signature=hidden&a=1&sig=hidden&jwt=hidden")
 			w.WriteHeader(http.StatusAccepted)
-			_, _ = fmt.Fprintf(w, `{"z": %d, "adminPass": "hidden-1", "a": [{"private_key": {"hidden": 1}, "ok": 1.50, "apiKey": null}], "b": "<known-secret>"}`, len(b))
+			_, _ = fmt.Fprintf(w, `{"z": %d, "adminPass": "hidden-1", "a": [{"private_key": {"hidden": 1}, "ok": 1.50, "apiKey": null}], "b": "<known-secret>", "url": "https://x/f?sp=r&sig=hidden"}`, len(b))
 		case "/big":
 			_, _ = io.WriteString(w, big)
 		case "/login":
@@ -138,7 +138,7 @@ func TestRecordHTTP(t *testing.T) {
 		{0, "type", "http"}, {0, "title", "POST http://" + host + "/servers"}, {0, "result", "202 Accepted"}, {0, "http.status", int32(202)},
 		{0, "http.url", "http://" + host + "/servers?api_key=***&limit=5&q=***"},
 		{0, "http.request.text", `{"cert": "***"}`},
-		{0, "http.response.text", fmt.Sprintf(`{"z": %d, "adminPass": "***", "a": [{"private_key": "***", "ok": 1.50, "apiKey": null}], "b": "<***>"}`, len(secret))},
+		{0, "http.response.text", fmt.Sprintf(`{"z": %d, "adminPass": "***", "a": [{"private_key": "***", "ok": 1.50, "apiKey": null}], "b": "<***>", "url": "https://x/f?sp=r&sig=***"}`, len(secret))},
 		{1, "http.response.size", int64(3 << 20)}, {1, "http.response.text", nil}, {1, "http.request.text", nil}, {1, "http.request.size", int64(11)},
 		{2, "sign_in", true}, {2, "http.request", nil}, {2, "http.response", nil},
 		{3, "http.request.text", "user=a+b&password=***&***"},
@@ -152,7 +152,7 @@ func TestRecordHTTP(t *testing.T) {
 		t.Errorf("no answer: %q", e)
 	}
 	headers := fmt.Sprint(at(got[0], "http.request_headers"), at(got[0], "http.response_headers"))
-	for _, want := range []string{"[X-Auth-Token ***]", "[Content-Type application/json]", "[X-Subject-Token ***]", "[Location http://x/1?signature=***&a=1]"} {
+	for _, want := range []string{"[X-Auth-Token ***]", "[Content-Type application/json]", "[X-Subject-Token ***]", "[Location http://x/1?signature=***&a=1&sig=***&jwt=***]"} {
 		if !strings.Contains(headers, want) {
 			t.Errorf("no %s in %s", want, headers)
 		}
@@ -333,6 +333,26 @@ func TestReportRefused(t *testing.T) {
 
 // FuzzMask: nothing of what a sensitive field or a known secret holds comes out,
 // and what comes out is of the same kind.
+// The error of a download names the address that it was sent on to, which is as
+// good as a password while it lasts.
+func TestMaskAddressesInText(t *testing.T) {
+	m := newMask(nil, nil)
+	for in, want := range map[string]string{
+		`Get "https://x/f?sp=r&sig=abc&jwt=d.e.f": dial tcp: refused`: `Get "https://x/f?sp=r&sig=***&jwt=***": dial tcp: refused`,
+		"https://x/f?X-Amz-Signature=abc and http://y/?a=1 too":       "https://x/f?X-Amz-Signature=*** and http://y/?a=1 too",
+		"GET http://x/f":      "GET http://x/f",
+		"why? design=1&sig=2": "why? design=1&sig=2",
+	} {
+		if got := m.text(in); got != want {
+			t.Errorf("%q became %q, want %q", in, got, want)
+		}
+	}
+	// only whole names: these say something to a person
+	if got := m.address("http://x/?design=a&signal=b"); got != "http://x/?design=a&signal=b" {
+		t.Error(got)
+	}
+}
+
 func FuzzMask(f *testing.F) {
 	for _, s := range []string{`{"password": "zq7hidden"}`, `{"a": [{"x-token": ["zq7hidden"]}], "b": "zq7hidden"}`, `{"\u0070assword": "zq7hidden", "password": 1}`, `password=zq7hidden&a=%7aq7hidden`, "http://" + `zq7hidden:zq7hidden@h/p?api_key=zq7hidden#zq7hidden`, `"zq7\u0068idden"`} {
 		f.Add(s)

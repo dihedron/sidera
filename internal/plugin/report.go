@@ -99,7 +99,7 @@ func (c *callbacks) request(r *pluginv1.ReportRequest) (attrs map[string]any, sa
 	}
 	m := newMask(c.red, r.GetSecretFields())
 	line := func(s string) string {
-		s = m.red.String(s)
+		s = m.text(s)
 		if len(s) > maxLine {
 			s = strings.ToValidUTF8(s[:maxLine], "") + "..."
 		}

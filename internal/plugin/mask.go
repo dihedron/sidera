@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"mime"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -24,6 +25,14 @@ var shownHeaders = map[string]bool{
 // sensitiveNames are parts of the names of fields and parameters whose values are
 // secrets, besides those that the redactor knows.
 var sensitiveNames = []string{"private", "signature", "credential", "passwd", "passphrase", "apikey"}
+
+// sensitiveWords are whole names of the same kind, too short to look for inside
+// others. Stores of files sign addresses with them, and such an address is as good
+// as a password for some minutes: sig is Azure's, and jwt is GitHub's.
+var sensitiveWords = map[string]bool{"sig": true, "jwt": true, "hmac": true}
+
+// queried is an address with parameters, inside a text.
+var queried = regexp.MustCompile(`https?://[^\s"'<>?]+\?[^\s"'<>]+`)
 
 // mask takes the secrets out of a request, by the names of what holds them and
 // by the values that the run knows.
@@ -64,7 +73,7 @@ func snake(name string) string {
 // secret says whether the value under a name is one.
 func (m *mask) secret(name string) bool {
 	name = snake(name)
-	if m.names[name] || m.red.Sensitive(name) {
+	if m.names[name] || sensitiveWords[name] || m.red.Sensitive(name) {
 		return true
 	}
 	for _, part := range sensitiveNames {
@@ -103,6 +112,12 @@ func (m *mask) address(raw string) string {
 	}
 	u.RawQuery = m.form(u.RawQuery)
 	return m.red.String(u.String())
+}
+
+// text is a text without its secrets, also those in the addresses that it names, as
+// the error of a request does.
+func (m *mask) text(s string) string {
+	return m.red.String(queried.ReplaceAllStringFunc(s, m.address))
 }
 
 // form masks the values of a query or of a form, and keeps their order. The mask
@@ -192,7 +207,7 @@ func (m *mask) value(d *json.Decoder, b *bytes.Buffer) error {
 	open, nested := t.(json.Delim)
 	if !nested {
 		if s, ok := t.(string); ok {
-			t = m.red.String(s)
+			t = m.text(s)
 		}
 		return write(b, t)
 	}

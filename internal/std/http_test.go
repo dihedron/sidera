@@ -2,6 +2,7 @@ package std
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -40,5 +41,21 @@ func TestCheckRedirect(t *testing.T) {
 	}
 	if err := check(req("https://example.com/"), via); err == nil {
 		t.Error("expected error on 10 redirects")
+	}
+}
+
+// The address that a download is sent on to is signed, and no error shows it.
+func TestErrorAfterRedirectHidesParameters(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://127.0.0.1:1/file?sp=r&sig=hidden", http.StatusFound)
+	}))
+	defer srv.Close()
+	resp, err := open(t.Context(), requestIn{URL: srv.URL, Method: http.MethodGet})
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("somebody answered")
+	}
+	if s := err.Error(); strings.Contains(s, "hidden") || !strings.Contains(s, "http://127.0.0.1:1/file") || !strings.Contains(s, "refused") {
+		t.Error(s)
 	}
 }

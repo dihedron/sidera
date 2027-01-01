@@ -88,7 +88,7 @@ sidera completion bash             # also zsh, fish, powershell
 
 ## Status
 
-Version 0.30.0, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
+Version 0.30.1, a preview, for trying sidera out and commenting on it. Until 1.0.0, the language, the plugin protocol and the configuration may change between releases. The [plan](.specs/sidera-plan.md) says what comes next. The [changelog](#changelog) is at the end of this page.
 
 Known limits:
 
@@ -151,6 +151,15 @@ AGPL-3.0-only; see [LICENSE](LICENSE). Copyright (C) 2026 Andrea Funtò. Whoever
 The courses, modules and fleets you write are yours, under the license you choose: sidera reads them as data.
 
 ## Changelog
+
+### 0.30.1
+
+- **The address of a private download stays private.** GitHub and other stores send a download on to an address that is signed: for some minutes, whoever has it can fetch the file. The events, the logbook, the pages of `sidera serve` and the error of a failed download showed the signature, and it is masked now.
+
+Before upgrading:
+
+- End or resume the interrupted runs first: a run resumes only with the version of sidera that started it.
+- The logbooks of earlier runs stay as they are. The signatures in them have ended.
 
 ### 0.30.0
 
